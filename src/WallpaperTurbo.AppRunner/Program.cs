@@ -18,6 +18,7 @@ using WallpaperTurbo.Core.Wallpaper;
 using WallpaperTurbo.Core.Services.Stability;
 using WallpaperTurbo.Core.Services.Performance;
 using WallpaperTurbo.Core.Services.Watchdog;
+using WallpaperTurbo.Core.Services.DesktopHost;
 
 namespace WallpaperTurbo.AppRunner;
 
@@ -669,10 +670,10 @@ internal static class Program
             if (!skipDesktopAttach)
             {
                 //
-                // ATTACH TO DESKTOP
+                // ATTACH TO DESKTOP USING COLD START COORDINATOR
                 //
                 bool attached =
-                    wallpaperManager.AttachWindow(
+                    await ColdStartWorkerWCoordinator.AttachRenderWindowBeforePlaybackAsync(
                         _hwnd,
                         monitor);
 
@@ -690,36 +691,6 @@ internal static class Program
                     "[Diagnostics] Desktop attachment skipped; render window remains top-level.");
             }
             LogMemory("desktop.attached");
-
-            //
-            // VERY IMPORTANT:
-            // Re-apply fullscreen bounds AFTER parenting.
-            //
-            int relativeX = monitor.X;
-            int relativeY = monitor.Y;
-            if (_hwnd != IntPtr.Zero && NativeMethods.IsWindow(_hwnd))
-            {
-                IntPtr parent = NativeMethods.GetParent(_hwnd);
-                if (parent != IntPtr.Zero && NativeMethods.IsWindow(parent))
-                {
-                    NativeMethods.RECT prct = new NativeMethods.RECT { Left = monitor.X, Top = monitor.Y, Right = monitor.X + monitor.Width, Bottom = monitor.Y + monitor.Height };
-                    NativeMethods.MapWindowPoints(IntPtr.Zero, parent, ref prct, 2);
-                    relativeX = prct.Left;
-                    relativeY = prct.Top;
-                }
-            }
-
-            NativeMethods.SetWindowPos(
-                _hwnd,
-                IntPtr.Zero,
-                relativeX,
-                relativeY,
-                monitor.Width,
-                monitor.Height,
-                (uint)(
-                    NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
-                    NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW |
-                    NativeMethods.SetWindowPosFlags.SWP_NOZORDER));
 
             //
             // INIT MEDIA PIPELINE
@@ -916,8 +887,7 @@ internal static class Program
                                 }
 
                                 // Re-attach to the new Explorer desktop shell
-                                var freshManager = new WindowsWallpaperManager();
-                                bool freshAttached = freshManager.AttachWindow(_hwnd, freshMonitor);
+                                bool freshAttached = await ColdStartWorkerWCoordinator.AttachRenderWindowBeforePlaybackAsync(_hwnd, freshMonitor);
                                 if (!freshAttached)
                                 {
                                     Console.Error.WriteLine("[Stability] Failed to attach window to desktop. Retrying...");
@@ -1247,6 +1217,7 @@ internal static class Program
             };
 
             _foregroundWatcher = new ForegroundWindowWatcher(pauseMode);
+            _foregroundWatcher.ArmGracePeriod(TimeSpan.FromSeconds(3));
             _foregroundWatcher.ExcludedPid = _uiPid;
             Console.WriteLine($"[Performance] Active Performance Pause Mode: {pauseMode}");
             LogMemory("watchers.started");
@@ -1889,6 +1860,9 @@ internal static class Program
         WallpaperSessionManager? sessionManager,
         IntPtr hwnd)
     {
+        // Arm 3-second grace period inside AppRunner to suppress false-positive pauses during wallpaper switch
+        _foregroundWatcher?.ArmGracePeriod(TimeSpan.FromSeconds(3));
+
         // This method contains no true async work (the Task.Run below is fire-and-forget),
         // so it is deliberately not async to avoid CS1998 and unnecessary state machine allocation.
         if (sessionManager == null || hwnd == IntPtr.Zero)

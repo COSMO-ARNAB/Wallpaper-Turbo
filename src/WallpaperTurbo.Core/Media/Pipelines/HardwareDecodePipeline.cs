@@ -3,6 +3,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Threading;
 using LibVLCSharp.Shared;
 using WallpaperTurbo.Core.Media;
 using WallpaperTurbo.Core.Models;
@@ -33,6 +34,7 @@ public sealed class HardwareDecodePipeline
     private volatile string? _preloadedPath;
 
     private IntPtr _parentWindowHandle = IntPtr.Zero;
+    private int _firstFrameNudgeFired = 0;
 
     private readonly object _sync =
         new();
@@ -196,6 +198,8 @@ public sealed class HardwareDecodePipeline
             //
             _mediaPlayer.Fullscreen =
                 false;
+
+            HookFirstFrameNudge();
         }
     }
 
@@ -274,6 +278,55 @@ public sealed class HardwareDecodePipeline
             _media = preloaded ?? BuildMedia(_libVLC, filePath);
 
             _mediaPlayer.Media = _media;
+            HookFirstFrameNudge();
+        }
+    }
+
+    private void HookFirstFrameNudge()
+    {
+        _firstFrameNudgeFired = 0;
+        if (_mediaPlayer == null) return;
+
+        void Handler(object? sender, MediaPlayerTimeChangedEventArgs e)
+        {
+            if (e.Time > 0 && Interlocked.Exchange(ref _firstFrameNudgeFired, 1) == 0)
+            {
+                if (_mediaPlayer != null)
+                {
+                    _mediaPlayer.TimeChanged -= Handler; // prevent handler leak on swaps
+                }
+                TriggerFirstFrameNudge();
+            }
+        }
+
+        _mediaPlayer.TimeChanged += Handler;
+    }
+
+    private void TriggerFirstFrameNudge()
+    {
+        if (_parentWindowHandle != IntPtr.Zero && NativeMethods.IsWindow(_parentWindowHandle))
+        {
+            NativeMethods.SetWindowPos(
+                _parentWindowHandle,
+                IntPtr.Zero,
+                0,
+                0,
+                0,
+                0,
+                (uint)(NativeMethods.SetWindowPosFlags.SWP_NOMOVE |
+                       NativeMethods.SetWindowPosFlags.SWP_NOSIZE |
+                       NativeMethods.SetWindowPosFlags.SWP_NOZORDER |
+                       NativeMethods.SetWindowPosFlags.SWP_FRAMECHANGED |
+                       NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
+                       NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW));
+
+            NativeMethods.RedrawWindow(
+                _parentWindowHandle,
+                IntPtr.Zero,
+                IntPtr.Zero,
+                NativeMethods.RDW_INVALIDATE | NativeMethods.RDW_UPDATENOW | NativeMethods.RDW_ALLCHILDREN);
+
+            Console.WriteLine("[HardwareDecodePipeline] First-frame render nudge applied.");
         }
     }
 

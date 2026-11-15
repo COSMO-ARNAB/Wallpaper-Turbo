@@ -53,9 +53,20 @@ public sealed class ForegroundWindowWatcher : IDisposable
     /// </summary>
     public int ExcludedPid { get; set; } = 0;
 
+    private long _gracePeriodUntilTicks;
+
+    public void ArmGracePeriod(TimeSpan duration)
+    {
+        long targetTicks = DateTime.UtcNow.Add(duration).Ticks;
+        Interlocked.Exchange(ref _gracePeriodUntilTicks, targetTicks);
+    }
+
+    public bool IsInGracePeriod => DateTime.UtcNow.Ticks < Interlocked.Read(ref _gracePeriodUntilTicks);
+
     public ForegroundWindowWatcher(PauseMode mode = PauseMode.Maximized)
     {
         _pauseMode = mode;
+        ArmGracePeriod(TimeSpan.FromSeconds(3));
         _watcherTask = Task.Run(() => WatchLoopAsync(_cts.Token));
     }
 
@@ -69,7 +80,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
             try
             {
                 bool isObscured = false;
-                if (PauseMode != PauseMode.None)
+                if (PauseMode != PauseMode.None && !IsInGracePeriod)
                 {
                     if (IsSessionLocked())
                     {
@@ -95,6 +106,10 @@ public sealed class ForegroundWindowWatcher : IDisposable
                         }
                     }
                 }
+                else
+                {
+                    isObscured = false;
+                }
 
                 if (isObscured != _lastState)
                 {
@@ -115,6 +130,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
     {
         "WorkerW",
         "Progman",
+        "SHELLDLL_DefView",
         "WindowsDashboard",
         "Shell_TrayWnd",
         "Shell_SecondaryTrayWnd",

@@ -6,9 +6,16 @@ namespace WallpaperTurbo.Core.Interop;
 
 public static class NativeMethods
 {
-    public const int SM_CXSCREEN = 0; 
-    
+    public const int SM_CXSCREEN = 0;
     public const int SM_CYSCREEN = 1;
+    public const int SM_XVIRTUALSCREEN = 76;
+    public const int SM_YVIRTUALSCREEN = 77;
+    public const int SM_CXVIRTUALSCREEN = 78;
+    public const int SM_CYVIRTUALSCREEN = 79;
+
+    public const uint RDW_INVALIDATE = 0x0001;
+    public const uint RDW_ALLCHILDREN = 0x0080;
+    public const uint RDW_UPDATENOW = 0x0100;
 
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
@@ -156,6 +163,13 @@ public static class NativeMethods
         int cx,
         int cy,
         uint uFlags);
+
+    [DllImport("user32.dll")]
+    public static extern bool RedrawWindow(
+        IntPtr hWnd,
+        IntPtr lprcUpdate,
+        IntPtr hrgnUpdate,
+        uint flags);
 
     [DllImport(
         "user32.dll",

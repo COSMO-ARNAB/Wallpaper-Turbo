@@ -52,4 +52,23 @@ public class ForegroundWindowWatcherTests
 
         Assert.Empty(events);
     }
+
+    [Fact]
+    public void ArmGracePeriod_SetsGracePeriodActive()
+    {
+        using var watcher = new ForegroundWindowWatcher(PauseMode.Maximized);
+        watcher.ArmGracePeriod(TimeSpan.FromSeconds(5));
+        Assert.True(watcher.IsInGracePeriod);
+    }
+
+    [Fact]
+    public void DesktopClasses_ContainsCriticalColdStartClasses()
+    {
+        var field = typeof(ForegroundWindowWatcher).GetField("DesktopClasses", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(field);
+        var classes = (HashSet<string>)field.GetValue(null)!;
+        Assert.Contains("SHELLDLL_DefView", classes);
+        Assert.Contains("Progman", classes);
+        Assert.Contains("WorkerW", classes);
+    }
 }
