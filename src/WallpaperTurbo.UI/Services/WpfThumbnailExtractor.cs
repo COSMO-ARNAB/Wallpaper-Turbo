@@ -13,11 +13,17 @@ public class WpfThumbnailExtractor : IThumbnailExtractor
 {
     private static readonly string[] VideoExtensions = { ".mp4", ".webm", ".mkv" };
 
-    public Task<string> ExtractThumbnailAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
+    public async Task<string> ExtractThumbnailAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
+    {
+        var result = await ExtractThumbnailWithMetadataAsync(mediaPath, outputDirectory, cancellationToken);
+        return result.ThumbnailPath;
+    }
+
+    public Task<ThumbnailExtractionResult> ExtractThumbnailWithMetadataAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(mediaPath) || !File.Exists(mediaPath))
         {
-            return Task.FromException<string>(new FileNotFoundException($"Source media not found: {mediaPath}"));
+            return Task.FromException<ThumbnailExtractionResult>(new FileNotFoundException($"Source media not found: {mediaPath}"));
         }
 
         string ext = Path.GetExtension(mediaPath).ToLowerInvariant();
@@ -25,17 +31,17 @@ public class WpfThumbnailExtractor : IThumbnailExtractor
 
         if (isVideo)
         {
-            return ExtractVideoFrameAsync(mediaPath, outputDirectory, cancellationToken);
+            return ExtractVideoFrameWithMetadataAsync(mediaPath, outputDirectory, cancellationToken);
         }
         else
         {
-            return ExtractImageFrameAsync(mediaPath, outputDirectory, cancellationToken);
+            return ExtractImageFrameWithMetadataAsync(mediaPath, outputDirectory, cancellationToken);
         }
     }
 
-    private async Task<string> ExtractVideoFrameAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
+    private async Task<ThumbnailExtractionResult> ExtractVideoFrameWithMetadataAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
     {
-        var tcs = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tcs = new TaskCompletionSource<ThumbnailExtractionResult>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         // We need a dedicated STA thread with its OWN Dispatcher for MediaPlayer.
         // Using Dispatcher.PushFrame is fragile: if MediaOpened fires before PushFrame
@@ -125,8 +131,8 @@ public class WpfThumbnailExtractor : IThumbnailExtractor
                             encoder.Save(fs);
                         }
 
-                        tcs.TrySetResult(outputPath);
-                        System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Saved '{outputPath}' ({new FileInfo(outputPath).Length} bytes)");
+                        tcs.TrySetResult(new ThumbnailExtractionResult(outputPath, width, height));
+                        System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Saved '{outputPath}' ({new FileInfo(outputPath).Length} bytes) [{width}x{height}]");
                     }
                     catch (OperationCanceledException)
                     {
@@ -193,7 +199,7 @@ public class WpfThumbnailExtractor : IThumbnailExtractor
         throw new TimeoutException($"Video thumbnail extraction exceeded 6000ms for '{mediaPath}'.");
     }
 
-    private Task<string> ExtractImageFrameAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
+    private Task<ThumbnailExtractionResult> ExtractImageFrameWithMetadataAsync(string mediaPath, string outputDirectory, CancellationToken cancellationToken)
     {
         return Task.Run(() =>
         {
@@ -225,8 +231,8 @@ public class WpfThumbnailExtractor : IThumbnailExtractor
                     encoder.Save(fs);
                 }
 
-                System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Image '{outputPath}' ({new FileInfo(outputPath).Length} bytes)");
-                return outputPath;
+                System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Image '{outputPath}' ({new FileInfo(outputPath).Length} bytes) [{width}x{height}]");
+                return new ThumbnailExtractionResult(outputPath, width, height);
             }
             catch (Exception ex)
             {

@@ -225,7 +225,7 @@ public class SettingsViewModelGpuPreferenceTests
         fixture.SettingsViewModel.SelectedGpuPreference = GpuPreference.Dedicated;
 
         // Wait for all async operations to settle (debounce is 600ms in production)
-        await Task.Delay(800);
+        for (int i = 0; i < 20 && fixture.GpuService.SetCalls.Count == 0; i++) await Task.Delay(100);
 
         // Assert: Only Dedicated should have been applied to the GPU service
         var appliedModes = fixture.GpuService.SetCalls.ConvertAll(c => c.Mode);
@@ -241,7 +241,7 @@ public class SettingsViewModelGpuPreferenceTests
         fixture.SettingsViewModel.SelectedGpuPreference = GpuPreference.Integrated;
 
         // Wait for debounce and apply
-        await Task.Delay(800);
+        for (int i = 0; i < 20 && fixture.GpuService.SetCalls.Count == 0; i++) await Task.Delay(100);
 
         var loaded = fixture.SettingsStore.Load();
         Assert.Equal(GpuPreference.Integrated, loaded.GpuPreference);
@@ -257,7 +257,7 @@ public class SettingsViewModelGpuPreferenceTests
         await fixture.SettingsViewModel.ResetAllSettingsCommand.ExecuteAsync(null);
 
         // Wait for any pending GPU apply
-        await Task.Delay(800);
+        for (int i = 0; i < 20 && fixture.GpuService.SetCalls.Count == 0; i++) await Task.Delay(100);
 
         Assert.Equal(GpuPreference.Auto, fixture.SettingsViewModel.SelectedGpuPreference);
         var loaded = fixture.SettingsStore.Load();

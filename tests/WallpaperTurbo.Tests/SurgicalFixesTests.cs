@@ -250,4 +250,15 @@ public class SurgicalFixesTests
         Assert.Equal(360, WallpaperTurbo.UI.Converters.ThumbnailImageConverter.OptimalCardDecodePixelWidth);
         Assert.Equal(64, WallpaperTurbo.UI.Converters.ThumbnailImageConverter.MaxCachedThumbnails);
     }
+
+    [Fact]
+    public async Task IThumbnailExtractor_ExtractThumbnailWithMetadataAsync_DefaultImplementationReturnsExpectedResult()
+    {
+        IThumbnailExtractor dummy = new DummyThumbnailExtractor();
+        var result = await dummy.ExtractThumbnailWithMetadataAsync("fake.mp4", "fakeOut", CancellationToken.None);
+        Assert.NotNull(result);
+        Assert.Equal(string.Empty, result.ThumbnailPath);
+        Assert.Equal(1920, result.Width);
+        Assert.Equal(1080, result.Height);
+    }
 }

@@ -293,7 +293,9 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                                     try
                                     {
                                         System.Diagnostics.Debug.WriteLine($"[Thumbnail Gen] Running auto-recovery extraction for user wallpaper '{wpCopy.Title}'...");
-                                        string thumb = await _thumbnailExtractor.ExtractThumbnailAsync(wpCopy.Video, dir, _shutdownCts.Token);
+                                        var thumbResult = await _thumbnailExtractor.ExtractThumbnailWithMetadataAsync(wpCopy.Video, dir, _shutdownCts.Token);
+                                        string thumb = thumbResult.ThumbnailPath;
+                                        wpCopy.Resolution = $"{thumbResult.Width} x {thumbResult.Height}";
                                         
                                         if (File.Exists(thumb))
                                         {
@@ -301,7 +303,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                                             wpCopy.IsFallbackThumbnail = false;
                                             System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Auto-recovery extraction succeeded for '{wpCopy.Title}'. Saved to: '{thumb}'");
                                             
-                                            await UpdateUserManifestThumbnailAsync(wpCopy.Id, thumb);
+                                            await UpdateUserManifestThumbnailAsync(wpCopy.Id, thumb, wpCopy.Resolution);
                                             await WriteMetadataJsonAsync(dir, wpCopy, CancellationToken.None);
                                         }
                                         else
@@ -449,7 +451,9 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                     try
                     {
                         System.Diagnostics.Debug.WriteLine($"[Thumbnail Gen] Running extraction for imported wallpaper '{newWp.Title}'...");
-                        string finalThumb = await _thumbnailExtractor.ExtractThumbnailAsync(targetVideoPath, targetDir, _shutdownCts.Token);
+                        var thumbResult = await _thumbnailExtractor.ExtractThumbnailWithMetadataAsync(targetVideoPath, targetDir, _shutdownCts.Token);
+                        string finalThumb = thumbResult.ThumbnailPath;
+                        newWp.Resolution = $"{thumbResult.Width} x {thumbResult.Height}";
                         
                         if (File.Exists(finalThumb))
                         {
@@ -458,7 +462,8 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                             System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Imported wallpaper thumbnail generation succeeded for '{newWp.Title}'. Path: '{finalThumb}'");
 
                             // Update manifest atomically
-                            await UpdateUserManifestThumbnailAsync(guid, finalThumb);
+                            await UpdateUserManifestThumbnailAsync(guid, finalThumb, newWp.Resolution);
+                            await WriteMetadataJsonAsync(targetDir, newWp, CancellationToken.None);
 
                             // Notify UI ViewModels of completion
                             onThumbnailCompleted?.Invoke(newWp);
@@ -883,7 +888,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
         }
     }
 
-    private async Task UpdateUserManifestThumbnailAsync(string guid, string thumbnailPath)
+    private async Task UpdateUserManifestThumbnailAsync(string guid, string thumbnailPath, string? resolution = null)
     {
         await _manifestLock.WaitAsync();
         try
@@ -898,6 +903,10 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                     if (wp != null)
                     {
                         wp.Thumbnail = thumbnailPath;
+                        if (!string.IsNullOrEmpty(resolution))
+                        {
+                            wp.Resolution = resolution;
+                        }
                         await SaveManifestAtomicAsync(manifest, CancellationToken.None);
                     }
                 }
