@@ -2,6 +2,7 @@ using System;
 using System.Threading.Tasks;
 using WallpaperTurbo.Core.Display;
 using WallpaperTurbo.Core.Interop;
+using WallpaperTurbo.Core.Rendering;
 
 namespace WallpaperTurbo.Core.Services.DesktopHost;
 
@@ -112,8 +113,8 @@ public static class ColdStartWorkerWCoordinator
 
     /// <summary>
     /// Attaches the render window to the desktop host BEFORE any media playback or swapchain binding occurs.
-    /// Safely handles cold boot (0x052C missing-only check + 150ms settle delay), virtual screen coordinate
-    /// calculation, and Win11 24H2 Z-order layering.
+    /// Safely handles cold boot (0x052C missing-only check + 150ms settle delay), DPI/coordinate
+    /// mapping via MapWindowPoints, and Win11 24H2 Z-order layering.
     /// </summary>
     public static async Task<bool> AttachRenderWindowBeforePlaybackAsync(
         IntPtr renderHwnd,
@@ -130,6 +131,12 @@ public static class ColdStartWorkerWCoordinator
 
         // Step 1: Discover desktop host first
         var hostInfo = DiscoverDesktopHost(progman);
+
+        // Lock shellView handle for WndProc Z-order enforcement early
+        if (hostInfo.ShellDefViewHwnd != IntPtr.Zero)
+        {
+            NativeRenderWindow.ShellViewHandle = hostInfo.ShellDefViewHwnd;
+        }
 
         // Subtle Bug Fix 1: Only send 0x052C and wait 150ms if WorkerW is missing (true Cold Start).
         // Avoids re-poking Progman on subsequent wallpaper switches.
@@ -150,32 +157,25 @@ public static class ColdStartWorkerWCoordinator
 
             // Rediscover topology with newly spawned WorkerW
             hostInfo = DiscoverDesktopHost(hostInfo.ProgmanHwnd);
+            if (hostInfo.ShellDefViewHwnd != IntPtr.Zero)
+            {
+                NativeRenderWindow.ShellViewHandle = hostInfo.ShellDefViewHwnd;
+            }
         }
 
-        // Compute client coordinates relative to virtual desktop screen origin (SM_XVIRTUALSCREEN / SM_YVIRTUALSCREEN)
-        // This ensures secondary monitors positioned to the left or top of primary monitor never clip to black.
-        int virtualX = NativeMethods.GetSystemMetrics(NativeMethods.SM_XVIRTUALSCREEN);
-        int virtualY = NativeMethods.GetSystemMetrics(NativeMethods.SM_YVIRTUALSCREEN);
-        int clientX = monitor.X - virtualX;
-        int clientY = monitor.Y - virtualY;
+        // Step 2: Sanitize window styles to borderless child BEFORE parenting.
+        WindowUtil.BorderlessWinStyle(renderHwnd);
 
-        // Sanitize styles to borderless child
-        int style = NativeMethods.GetWindowLong(renderHwnd, NativeMethods.GWL_STYLE);
-        style &= unchecked((int)~(uint)NativeMethods.WindowStyles.WS_POPUP);
-        style |= (int)(
-            NativeMethods.WindowStyles.WS_CHILD |
-            NativeMethods.WindowStyles.WS_VISIBLE |
-            NativeMethods.WindowStyles.WS_CLIPSIBLINGS |
-            NativeMethods.WindowStyles.WS_CLIPCHILDREN);
-        NativeMethods.SetWindowLong(renderHwnd, NativeMethods.GWL_STYLE, style);
-
-        int exStyle = NativeMethods.GetWindowLong(renderHwnd, NativeMethods.GWL_EXSTYLE);
-        exStyle &= unchecked((int)~(uint)NativeMethods.WindowStyles.WS_EX_APPWINDOW);
-        exStyle |= (int)(
-            NativeMethods.WindowStyles.WS_EX_TOOLWINDOW |
-            NativeMethods.WindowStyles.WS_EX_NOACTIVATE |
-            NativeMethods.WindowStyles.WS_EX_TRANSPARENT);
-        NativeMethods.SetWindowLong(renderHwnd, NativeMethods.GWL_EXSTYLE, exStyle);
+        // First absolute fullscreen positioning (before parenting) to ensure window geometry is full display size.
+        NativeMethods.SetWindowPos(
+            renderHwnd,
+            IntPtr.Zero,
+            monitor.X,
+            monitor.Y,
+            monitor.Width,
+            monitor.Height,
+            (uint)(NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
+                   NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW));
 
         IntPtr targetParent;
 
@@ -183,37 +183,51 @@ public static class ColdStartWorkerWCoordinator
         {
             targetParent = hostInfo.ProgmanHwnd;
 
-            // Subtle Bug Fix 2: Apply WS_EX_LAYERED + Alpha 255 BEFORE SetParent(renderHwnd, progman)
+            // Make child window and set WS_EX_LAYERED transparency to 255 BEFORE SetParent(renderHwnd, progman)
             // so Win11 24H2's WS_EX_NOREDIRECTIONBITMAP Progman composites the child D3D11 swapchain on 1st apply.
+            WindowUtil.SetWindowStyle(renderHwnd, (long)NativeMethods.WindowStyles.WS_CHILD);
+            WindowUtil.SetWindowExStyle(renderHwnd, (long)(NativeMethods.WindowStyles.WS_EX_NOACTIVATE | NativeMethods.WindowStyles.WS_EX_TRANSPARENT));
             WindowUtil.SetWindowTransparency(renderHwnd, 255);
 
-            if (NativeMethods.SetParent(renderHwnd, targetParent) == IntPtr.Zero)
+            // Compute client coordinates relative to targetParent using MapWindowPoints
+            NativeMethods.RECT prct = new NativeMethods.RECT
+            {
+                Left = monitor.X,
+                Top = monitor.Y,
+                Right = monitor.X + monitor.Width,
+                Bottom = monitor.Y + monitor.Height
+            };
+            NativeMethods.MapWindowPoints(IntPtr.Zero, targetParent, ref prct, 2);
+
+            if (!WindowUtil.TrySetParent(renderHwnd, targetParent))
             {
                 return false;
             }
 
-            // Insert renderHwnd behind SHELLDLL_DefView (desktop icons)
+            // Insert renderHwnd behind SHELLDLL_DefView (desktop icons) and set relative bounds in one atomic call
             if (hostInfo.ShellDefViewHwnd != IntPtr.Zero)
             {
                 NativeMethods.SetWindowPos(
                     renderHwnd,
                     hostInfo.ShellDefViewHwnd,
-                    clientX,
-                    clientY,
+                    prct.Left,
+                    prct.Top,
                     monitor.Width,
                     monitor.Height,
-                    (uint)NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE);
+                    (uint)(NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
+                           NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW));
             }
             else
             {
                 NativeMethods.SetWindowPos(
                     renderHwnd,
                     IntPtr.Zero,
-                    clientX,
-                    clientY,
+                    prct.Left,
+                    prct.Top,
                     monitor.Width,
                     monitor.Height,
                     (uint)(NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
+                           NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW |
                            NativeMethods.SetWindowPosFlags.SWP_NOZORDER));
             }
 
@@ -239,7 +253,17 @@ public static class ColdStartWorkerWCoordinator
         {
             targetParent = hostInfo.WorkerWHwnd != IntPtr.Zero ? hostInfo.WorkerWHwnd : hostInfo.ProgmanHwnd;
 
-            if (NativeMethods.SetParent(renderHwnd, targetParent) == IntPtr.Zero)
+            // Compute client coordinates relative to targetParent using MapWindowPoints
+            NativeMethods.RECT prct = new NativeMethods.RECT
+            {
+                Left = monitor.X,
+                Top = monitor.Y,
+                Right = monitor.X + monitor.Width,
+                Bottom = monitor.Y + monitor.Height
+            };
+            NativeMethods.MapWindowPoints(IntPtr.Zero, targetParent, ref prct, 2);
+
+            if (!WindowUtil.TrySetParent(renderHwnd, targetParent))
             {
                 return false;
             }
@@ -247,11 +271,12 @@ public static class ColdStartWorkerWCoordinator
             NativeMethods.SetWindowPos(
                 renderHwnd,
                 IntPtr.Zero,
-                clientX,
-                clientY,
+                prct.Left,
+                prct.Top,
                 monitor.Width,
                 monitor.Height,
                 (uint)(NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
+                       NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW |
                        NativeMethods.SetWindowPosFlags.SWP_NOZORDER));
         }
 

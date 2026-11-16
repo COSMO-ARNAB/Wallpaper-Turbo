@@ -35,6 +35,24 @@ public sealed class HardwareDecodePipeline
 
     private IntPtr _parentWindowHandle = IntPtr.Zero;
     private int _firstFrameNudgeFired = 0;
+    private TaskCompletionSource<bool> _firstFrameTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public event EventHandler? FirstFrameRendered;
+
+    public bool IsFirstFrameRendered => Volatile.Read(ref _firstFrameNudgeFired) == 1;
+
+    public async Task<bool> WaitForFirstFrameAsync(TimeSpan timeout)
+    {
+        var tcs = _firstFrameTcs;
+        if (tcs.Task.IsCompleted)
+        {
+            return await tcs.Task.ConfigureAwait(false);
+        }
+
+        using var cts = new CancellationTokenSource(timeout);
+        using var reg = cts.Token.Register(() => tcs.TrySetResult(false));
+        return await tcs.Task.ConfigureAwait(false);
+    }
 
     private readonly object _sync =
         new();
@@ -277,6 +295,7 @@ public sealed class HardwareDecodePipeline
             _media?.Dispose();
             _media = preloaded ?? BuildMedia(_libVLC, filePath);
 
+            _firstFrameTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _mediaPlayer.Media = _media;
             HookFirstFrameNudge();
         }
@@ -320,14 +339,13 @@ public sealed class HardwareDecodePipeline
                        NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
                        NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW));
 
-            NativeMethods.RedrawWindow(
-                _parentWindowHandle,
-                IntPtr.Zero,
-                IntPtr.Zero,
-                NativeMethods.RDW_INVALIDATE | NativeMethods.RDW_UPDATENOW | NativeMethods.RDW_ALLCHILDREN);
+            WindowUtil.MakeChildrenTransparent(_parentWindowHandle);
 
             Console.WriteLine("[HardwareDecodePipeline] First-frame render nudge applied.");
         }
+
+        _firstFrameTcs.TrySetResult(true);
+        FirstFrameRendered?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Builds and configures a <see cref="LibVLCSharp.Shared.Media"/> for wallpaper playback.</summary>

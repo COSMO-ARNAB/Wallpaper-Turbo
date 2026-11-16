@@ -100,6 +100,7 @@ internal static class Program
     private static int _lastStateIndex = -1;
     private static string _lastStateTitle = "No Active Wallpaper";
     private static bool _lastStateIsPlaying = false;
+    private static bool _lastStateIsReady = false;
 
     // ── Idea 2: Manifest cache + FileSystemWatcher invalidation ──────────────────
     // The manifests are only re-read from disk when the watcher fires, not on every swap.
@@ -693,6 +694,36 @@ internal static class Program
             LogMemory("desktop.attached");
 
             //
+            // VERY IMPORTANT:
+            // Re-apply fullscreen bounds AFTER parenting.
+            //
+            int relativeX = monitor.X;
+            int relativeY = monitor.Y;
+            if (_hwnd != IntPtr.Zero && NativeMethods.IsWindow(_hwnd))
+            {
+                IntPtr parent = NativeMethods.GetParent(_hwnd);
+                if (parent != IntPtr.Zero && NativeMethods.IsWindow(parent))
+                {
+                    NativeMethods.RECT prct = new NativeMethods.RECT { Left = monitor.X, Top = monitor.Y, Right = monitor.X + monitor.Width, Bottom = monitor.Y + monitor.Height };
+                    NativeMethods.MapWindowPoints(IntPtr.Zero, parent, ref prct, 2);
+                    relativeX = prct.Left;
+                    relativeY = prct.Top;
+                }
+            }
+
+            NativeMethods.SetWindowPos(
+                _hwnd,
+                IntPtr.Zero,
+                relativeX,
+                relativeY,
+                monitor.Width,
+                monitor.Height,
+                (uint)(
+                    NativeMethods.SetWindowPosFlags.SWP_NOACTIVATE |
+                    NativeMethods.SetWindowPosFlags.SWP_SHOWWINDOW |
+                    NativeMethods.SetWindowPosFlags.SWP_NOZORDER));
+
+            //
             // INIT MEDIA PIPELINE
             //
             Console.WriteLine(
@@ -700,6 +731,7 @@ internal static class Program
 
             _activePipeline =
                 new HardwareDecodePipeline(useSoftwareDecode, videoOutputModule, _muteAudio);
+            _activePipeline.FirstFrameRendered += OnFirstFrameRendered;
 
             LogMemory("pipeline.before-initialize");
             _activePipeline.Initialize(_hwnd);
@@ -757,7 +789,7 @@ internal static class Program
             //
             LogMemory("playback.before-play");
             session.Play();
-            UpdateActiveStateFile(finalWallpaperIndex, wallpaper.Title, true);
+            UpdateActiveStateFile(finalWallpaperIndex, wallpaper.Title, isPlaying: true, isReady: false);
             LogMemory("playback.after-play");
 
             //
@@ -1449,7 +1481,7 @@ internal static class Program
                     try
                     {
                         await Task.Delay(60000, cts.Token);
-                        UpdateActiveStateFile(_lastStateIndex, _lastStateTitle, _lastStateIsPlaying);
+                        UpdateActiveStateFile(_lastStateIndex, _lastStateTitle, _lastStateIsPlaying, _lastStateIsReady);
                     }
                     catch (OperationCanceledException)
                     {
@@ -1709,6 +1741,9 @@ internal static class Program
                 // Liveness handshake used by the UI's startup coordinator
                 return "pong";
 
+            case "is-ready":
+                return _activePipeline?.IsFirstFrameRendered == true ? "ready" : "loading";
+
             case "swap":
                 if (int.TryParse(args, out int newIndex))
                 {
@@ -1854,7 +1889,18 @@ internal static class Program
         }
     }
 
-    private static Task<string> HandleSwapCommandAsync(
+    private static void OnFirstFrameRendered(object? sender, EventArgs e)
+    {
+        string activeTitle = "No Active Wallpaper";
+        if (_finalWallpaperIndex > 0 && _finalWallpaperIndex <= _mergedWallpapers.Count)
+        {
+            activeTitle = _mergedWallpapers[_finalWallpaperIndex - 1].Title;
+        }
+        UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, isPlaying: true, isReady: true);
+        Console.WriteLine($"[State] First frame rendered and visible on screen for wallpaper #{_finalWallpaperIndex}.");
+    }
+
+    private static async Task<string> HandleSwapCommandAsync(
         int newIndex,
         List<WallpaperEntry> wallpapers,
         WallpaperSessionManager? sessionManager,
@@ -1863,22 +1909,20 @@ internal static class Program
         // Arm 3-second grace period inside AppRunner to suppress false-positive pauses during wallpaper switch
         _foregroundWatcher?.ArmGracePeriod(TimeSpan.FromSeconds(3));
 
-        // This method contains no true async work (the Task.Run below is fire-and-forget),
-        // so it is deliberately not async to avoid CS1998 and unnecessary state machine allocation.
         if (sessionManager == null || hwnd == IntPtr.Zero)
         {
-            return Task.FromResult("error: session manager or window handle not initialized");
+            return "error: session manager or window handle not initialized";
         }
 
         // Reload manifests so newly imported wallpapers are visible without restarting AppRunner
         if (!ReloadMergedWallpapers(wallpapers))
         {
-            return Task.FromResult("error: manifest reload failed");
+            return "error: manifest reload failed";
         }
 
         if (newIndex < 1 || newIndex > wallpapers.Count)
         {
-            return Task.FromResult($"error: invalid wallpaper index. Must be between 1 and {wallpapers.Count}");
+            return $"error: invalid wallpaper index. Must be between 1 and {wallpapers.Count}";
         }
 
         WallpaperEntry newWallpaper = wallpapers[newIndex - 1];
@@ -1886,7 +1930,7 @@ internal static class Program
 
         if (!File.Exists(videoPath))
         {
-            return Task.FromResult($"error: video file not found: {videoPath}");
+            return $"error: video file not found: {videoPath}";
         }
 
         Console.WriteLine($"\n[HotSwap] Initiating swap to wallpaper #{newIndex}: '{newWallpaper.Title}'...");
@@ -1894,7 +1938,7 @@ internal static class Program
         var sessions = sessionManager.Sessions;
         if (sessions.Count == 0)
         {
-            return Task.FromResult("error: no active wallpaper sessions found");
+            return "error: no active wallpaper sessions found";
         }
 
         var oldSession = sessions[0];
@@ -1930,7 +1974,10 @@ internal static class Program
             _finalWallpaperIndex = newIndex;
 
             newSession.Play();
-            UpdateActiveStateFile(newIndex, newWallpaper.Title, true);
+            UpdateActiveStateFile(newIndex, newWallpaper.Title, isPlaying: true, isReady: false);
+
+            // Wait until VLC decodes and presents the first frame to the desktop display
+            await activePipeline.WaitForFirstFrameAsync(TimeSpan.FromSeconds(2.5)).ConfigureAwait(false);
 
             // Run post-swap transparency and trimming in background without blocking IPC acknowledgement response
             _ = Task.Run(async () =>
@@ -1951,11 +1998,11 @@ internal static class Program
             Console.ForegroundColor = ConsoleColor.Green;
             Console.WriteLine($"[HotSwap] Successfully hot-swapped to '{newWallpaper.Title}'!");
             Console.ResetColor();
-            return Task.FromResult("success");
+            return "success";
         }
         catch (Exception ex)
         {
-            return Task.FromResult($"error: failed to complete hot-swap: {ex.Message}");
+            return $"error: failed to complete hot-swap: {ex.Message}";
         }
     }
 
@@ -2431,7 +2478,7 @@ internal static class Program
         }
     }
 
-    private static void UpdateActiveStateFile(int index, string title, bool isPlaying)
+    private static void UpdateActiveStateFile(int index, string title, bool isPlaying, bool isReady = false)
     {
         lock (_stateFileLock)
         {
@@ -2439,6 +2486,7 @@ internal static class Program
             _lastStateIndex = index;
             _lastStateTitle = title;
             _lastStateIsPlaying = isPlaying;
+            _lastStateIsReady = isReady;
 
             try
             {
@@ -2452,6 +2500,7 @@ internal static class Program
                     { "ActiveWallpaperIndex", index },
                     { "ActiveWallpaperTitle", title },
                     { "IsPlaying", isPlaying },
+                    { "IsReady", isReady },
                     { "IpcPipeName", IpcPipeName },
                     { "UpdatedAtUtc", DateTime.UtcNow.ToString("o") }
                 };

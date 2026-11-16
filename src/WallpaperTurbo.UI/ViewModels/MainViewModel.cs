@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -91,6 +92,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         var timeout = WallpaperVisibilityTimeout;
         var sw = Stopwatch.StartNew();
+        var transitionStartTime = DateTime.UtcNow;
         StartupDiagnostics.LogWithMemory($"RunWallpaperTransitionAsync START (timeout={timeout.TotalSeconds}s) [Stopwatch]");
         IsApplyingWallpaper = true;
         try
@@ -116,6 +118,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
             {
                 IsEngineStartupTimedOut = false;
                 EngineStartupMessage = string.Empty;
+
+                // Adjust applying animation working until the actual wallpaper is seen on screen
+                var remainingBudget = timeout - sw.Elapsed;
+                if (remainingBudget > TimeSpan.FromSeconds(1))
+                {
+                    await WaitForFirstFrameOnScreenAsync(remainingBudget, transitionStartTime);
+                }
             }
 
             StartupDiagnostics.LogWithMemory($"RunWallpaperTransitionAsync END in {sw.ElapsedMilliseconds}ms: visible={visible} [Stopwatch]");
@@ -124,6 +133,53 @@ public partial class MainViewModel : ObservableObject, IDisposable
         finally
         {
             IsApplyingWallpaper = false;
+        }
+    }
+
+    private async Task WaitForFirstFrameOnScreenAsync(TimeSpan timeout, DateTime transitionStartTime)
+    {
+        if (!_wallpaperService.IsEngineRunning())
+        {
+            return;
+        }
+
+        string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo");
+        string stateFilePath = Path.Combine(appDataDir, "active_state.json");
+
+        if (!File.Exists(stateFilePath))
+        {
+            return;
+        }
+
+        var deadline = DateTime.UtcNow + (timeout < TimeSpan.FromSeconds(2.5) ? timeout : TimeSpan.FromSeconds(2.5));
+        while (DateTime.UtcNow < deadline)
+        {
+            try
+            {
+                if (File.Exists(stateFilePath))
+                {
+                    using var fs = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    using var doc = System.Text.Json.JsonDocument.Parse(fs);
+                    var root = doc.RootElement;
+
+                    if (root.TryGetProperty("IsReady", out var isReadyProp) && isReadyProp.GetBoolean())
+                    {
+                        if (root.TryGetProperty("UpdatedAtUtc", out var updatedProp) &&
+                            DateTime.TryParse(updatedProp.GetString(), out var updatedAt) &&
+                            updatedAt >= transitionStartTime.AddSeconds(-2))
+                        {
+                            StartupDiagnostics.Log($"[MainViewModel] First frame confirmed on screen after {DateTime.UtcNow - transitionStartTime}.");
+                            return;
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // File lock contention while engine writes active_state.json; retry
+            }
+
+            await Task.Delay(50);
         }
     }
 

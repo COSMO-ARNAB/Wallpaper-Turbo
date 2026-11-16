@@ -3,17 +3,27 @@ using System.Threading.Tasks;
 using WallpaperTurbo.Core.Display;
 using WallpaperTurbo.Core.Interop;
 using WallpaperTurbo.Core.Services.DesktopHost;
+using WallpaperTurbo.Core.Rendering.Host;
 using Xunit;
+using Xunit.Abstractions;
 
 namespace WallpaperTurbo.Tests;
 
 public class ColdStartWorkerWCoordinatorTests
 {
+    private readonly ITestOutputHelper _output;
+
+    public ColdStartWorkerWCoordinatorTests(ITestOutputHelper output)
+    {
+        _output = output;
+    }
+
     [Fact]
     public void DiscoverDesktopHost_ReturnsHostInfo()
     {
         var hostInfo = ColdStartWorkerWCoordinator.DiscoverDesktopHost();
         Assert.NotNull(hostInfo);
+        _output.WriteLine($"[TEST] Progman=0x{hostInfo.ProgmanHwnd:X}, WorkerW=0x{hostInfo.WorkerWHwnd:X}, ShellDefView=0x{hostInfo.ShellDefViewHwnd:X}, Win11={hostInfo.IsWin1124H2LayeredMode}");
         // In interactive or non-interactive environments, returns a populated or default struct
         if (hostInfo.ProgmanHwnd == IntPtr.Zero)
         {

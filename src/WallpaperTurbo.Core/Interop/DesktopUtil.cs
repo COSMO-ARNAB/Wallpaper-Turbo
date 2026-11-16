@@ -50,8 +50,6 @@ public static class DesktopUtil
 
     public static IntPtr GetDesktopWorkerW()
     {
-        EnsureWorkerW();
-
         IntPtr progman =
             GetProgman();
 
@@ -85,6 +83,57 @@ public static class DesktopUtil
         // If desktop icons are not under Progman,
         // enumerate WorkerW hierarchy.
         //
+        if (shellView == IntPtr.Zero)
+        {
+            do
+            {
+                workerW =
+                    NativeMethods.FindWindowEx(
+                        NativeMethods.GetDesktopWindow(),
+                        workerW,
+                        "WorkerW",
+                        null);
+
+                shellView =
+                    NativeMethods.FindWindowEx(
+                        workerW,
+                        IntPtr.Zero,
+                        "SHELLDLL_DefView",
+                        null);
+
+            } while (
+                shellView == IntPtr.Zero &&
+                workerW != IntPtr.Zero);
+        }
+
+        if (workerW != IntPtr.Zero)
+        {
+            return workerW;
+        }
+
+        // Only dispatch WM_SPAWN_WORKER if WorkerW does not exist anywhere yet
+        EnsureWorkerW();
+
+        if (IsRaisedDesktop())
+        {
+            IntPtr childWorker = NativeMethods.FindWindowEx(
+                progman,
+                IntPtr.Zero,
+                "WorkerW",
+                null);
+            if (childWorker != IntPtr.Zero)
+            {
+                return childWorker;
+            }
+        }
+
+        workerW = IntPtr.Zero;
+        shellView = NativeMethods.FindWindowEx(
+            progman,
+            IntPtr.Zero,
+            "SHELLDLL_DefView",
+            null);
+
         if (shellView == IntPtr.Zero)
         {
             do
