@@ -77,7 +77,7 @@ public class WallpaperStartupCoordinatorAdoptionTests
     /// Writes a state file that names <paramref name="enginePid"/> as the live engine, stamped now
     /// so it passes the coordinator's 5-minute freshness check.
     /// </summary>
-    private static string WriteStateFile(string dir, int enginePid, int wallpaperIndex)
+    private static string WriteStateFile(string dir, int enginePid, int wallpaperIndex, bool isReady = true)
     {
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, "active_state.json");
@@ -87,10 +87,50 @@ public class WallpaperStartupCoordinatorAdoptionTests
             ActiveWallpaperIndex = wallpaperIndex,
             ActiveWallpaperTitle = "First",
             IsPlaying = true,
+            IsReady = isReady,
             IpcPipeName = $"WallpaperTurbo_IPC_{enginePid}",
             UpdatedAtUtc = DateTime.UtcNow
         }));
         return path;
+    }
+
+    [Fact]
+    public async Task ColdStart_WaitsForTheSelectedWallpaperToDisplayAFrame()
+    {
+        const int enginePid = 424242;
+        var dir = Path.Combine(Path.GetTempPath(), "wt-cold-start-" + Guid.NewGuid().ToString("N"));
+        var statePath = WriteStateFile(dir, enginePid, wallpaperIndex: 1, isReady: false);
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            var library = new FakeWallpaperLibraryService();
+            library.Wallpapers.Add(new WallpaperEntry { Id = "wp-1", Title = "First", Video = "a.mp4" });
+            var store = new FakeSettingsStore(new AppSettings { AutoStartWallpaperEngine = true });
+            var service = new WallpaperService(library, store, new FakeGpuPreferenceService());
+            service.IpcCommandOverride = new FakeEngineIpc().Handle;
+            bool launched = false;
+            var coordinator = new WallpaperStartupCoordinator(library, service, store)
+            {
+                StateFilePathProvider = () => statePath,
+                AppRunnerPidProbe = () => launched ? new HashSet<int> { enginePid } : new(),
+                LaunchPlayback = _ => Task.FromResult(launched = true),
+                OnBatteryProbe = () => false
+            };
+
+            var startup = coordinator.EnsureWallpaperRunningAsync(cancellation.Token);
+            Assert.NotSame(startup, await Task.WhenAny(startup, Task.Delay(250)));
+            WriteStateFile(dir, enginePid, wallpaperIndex: 2);
+            Assert.NotSame(startup, await Task.WhenAny(startup, Task.Delay(250)));
+            WriteStateFile(dir, enginePid + 1, wallpaperIndex: 1);
+            Assert.NotSame(startup, await Task.WhenAny(startup, Task.Delay(250)));
+            WriteStateFile(dir, enginePid, wallpaperIndex: 1);
+            Assert.True((await startup.WaitAsync(TimeSpan.FromSeconds(3))).IsEngineRunning);
+        }
+        finally
+        {
+            cancellation.Cancel();
+            Directory.Delete(dir, recursive: true);
+        }
     }
 
     /// <summary>

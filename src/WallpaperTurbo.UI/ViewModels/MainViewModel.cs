@@ -88,47 +88,40 @@ public partial class MainViewModel : ObservableObject, IDisposable
     /// (watchdog), capped at <see cref="WallpaperVisibilityTimeout"/> before falling back
     /// to the "still starting / Retry" state.
     /// </summary>
-    public async Task<bool> RunWallpaperTransitionAsync(Func<Task<bool>> operation)
+    internal async Task<bool> RunWallpaperTransitionAsync(Func<Task<int?>> operation)
     {
-        var timeout = WallpaperVisibilityTimeout;
-        var sw = Stopwatch.StartNew();
-        var transitionStartTime = DateTime.UtcNow;
-        StartupDiagnostics.LogWithMemory($"RunWallpaperTransitionAsync START (timeout={timeout.TotalSeconds}s) [Stopwatch]");
+        if (IsApplyingWallpaper)
+        {
+            return false;
+        }
+
+        var elapsed = Stopwatch.StartNew();
         IsApplyingWallpaper = true;
         try
         {
-            bool launched = await operation();
-            if (!launched)
+            var index = await operation();
+            if (index == null)
             {
-                StartupDiagnostics.Log($"RunWallpaperTransitionAsync no launch after {sw.ElapsedMilliseconds}ms [Stopwatch]");
                 return false;
             }
 
             _wallpaperVisibility.SetEngineExpected(true);
-            var waitSw = Stopwatch.StartNew();
-            StartupDiagnostics.Log($"WaitForVisible START (timeout={timeout.TotalSeconds}s) [Stopwatch]");
-            bool visible = await _wallpaperVisibility.WaitForVisibleAsync(timeout);
-            StartupDiagnostics.Log($"WaitForVisible END in {waitSw.ElapsedMilliseconds}ms: visible={visible} (budget={timeout.TotalSeconds}s) [Stopwatch]");
-            if (!visible)
+            bool visible = await _wallpaperVisibility.WaitForVisibleAsync(WallpaperVisibilityTimeout);
+            var remaining = WallpaperVisibilityTimeout - elapsed.Elapsed;
+            var frameBudget = remaining > TimeSpan.FromSeconds(3) ? remaining : TimeSpan.FromSeconds(3);
+            bool displayed = visible && await (FirstFrameWaitOverride?.Invoke(index.Value, frameBudget) ??
+                WaitForFirstFrameOnScreenAsync(index.Value, frameBudget));
+            if (displayed && Presentation.BackdropMode == WindowBackdropMode.Tabbed)
             {
-                IsEngineStartupTimedOut = true;
-                EngineStartupMessage = "Wallpaper engine is still starting. Please wait or click Retry.";
+                _wallpaperService.IsEngineRunning();
             }
-            else
+            IsEngineStartupTimedOut = !displayed;
+            EngineStartupMessage = displayed ? string.Empty : "Wallpaper engine is still starting. Please wait or click Retry.";
+            if (!displayed)
             {
-                IsEngineStartupTimedOut = false;
-                EngineStartupMessage = string.Empty;
-
-                // Adjust applying animation working until the actual wallpaper is seen on screen
-                var remainingBudget = timeout - sw.Elapsed;
-                if (remainingBudget > TimeSpan.FromSeconds(1))
-                {
-                    await WaitForFirstFrameOnScreenAsync(remainingBudget, transitionStartTime);
-                }
+                _wallpaperVisibility.SetEngineExpected(false);
             }
-
-            StartupDiagnostics.LogWithMemory($"RunWallpaperTransitionAsync END in {sw.ElapsedMilliseconds}ms: visible={visible} [Stopwatch]");
-            return visible;
+            return displayed;
         }
         finally
         {
@@ -136,50 +129,35 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task WaitForFirstFrameOnScreenAsync(TimeSpan timeout, DateTime transitionStartTime)
+    internal Func<int, TimeSpan, Task<bool>>? FirstFrameWaitOverride { get; set; }
+
+    internal async Task<bool> WaitForFirstFrameOnScreenAsync(int index, TimeSpan timeout)
     {
-        if (!_wallpaperService.IsEngineRunning())
+        if (DebugFlags.SafeDebugMode)
         {
-            return;
+            return true;
         }
 
-        string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo");
-        string stateFilePath = Path.Combine(appDataDir, "active_state.json");
-
-        if (!File.Exists(stateFilePath))
+        var elapsed = Stopwatch.StartNew();
+        using var deadline = new System.Threading.CancellationTokenSource(timeout);
+        try
         {
-            return;
-        }
-
-        var deadline = DateTime.UtcNow + (timeout < TimeSpan.FromSeconds(2.5) ? timeout : TimeSpan.FromSeconds(2.5));
-        while (DateTime.UtcNow < deadline)
-        {
-            try
+            while (true)
             {
-                if (File.Exists(stateFilePath))
+                deadline.Token.ThrowIfCancellationRequested();
+                if (await _wallpaperService.IsReadyIpcAsync(index).WaitAsync(deadline.Token).ConfigureAwait(false))
                 {
-                    using var fs = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-                    using var doc = System.Text.Json.JsonDocument.Parse(fs);
-                    var root = doc.RootElement;
-
-                    if (root.TryGetProperty("IsReady", out var isReadyProp) && isReadyProp.GetBoolean())
-                    {
-                        if (root.TryGetProperty("UpdatedAtUtc", out var updatedProp) &&
-                            DateTime.TryParse(updatedProp.GetString(), out var updatedAt) &&
-                            updatedAt >= transitionStartTime.AddSeconds(-2))
-                        {
-                            StartupDiagnostics.Log($"[MainViewModel] First frame confirmed on screen after {DateTime.UtcNow - transitionStartTime}.");
-                            return;
-                        }
-                    }
+                    StartupDiagnostics.Log($"[MainViewModel] First displayed frame confirmed via IPC for wallpaper #{index} after {elapsed.ElapsedMilliseconds} ms.");
+                    return true;
                 }
-            }
-            catch
-            {
-                // File lock contention while engine writes active_state.json; retry
-            }
 
-            await Task.Delay(50);
+                await Task.Delay(50, deadline.Token).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            StartupDiagnostics.Log($"[MainViewModel] First displayed frame timed out for wallpaper #{index}.");
+            return false;
         }
     }
 
@@ -433,20 +411,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 var wallpaperToLaunch = await ResolveWallpaperToLaunchAsync();
                 if (wallpaperToLaunch == null)
                 {
-                    return false;
+                    return null;
                 }
 
                 var list = await _wallpaperService.GetWallpapersAsync();
                 int index = list.IndexOf(wallpaperToLaunch) + 1;
                 if (index <= 0)
                 {
-                    return false;
+                    return null;
                 }
 
-                await _wallpaperService.LaunchWallpaperAsync(index);
+                if (!await _wallpaperService.LaunchWallpaperAsync(index)) return null;
                 SetActiveWallpaperInfo(wallpaperToLaunch.Title, $"{wallpaperToLaunch.Resolution} • {wallpaperToLaunch.Fps}");
                 _dashboardViewModel.LastDisplayedWallpaper = wallpaperToLaunch;
-                return true;
+                return index;
             });
         }
         UpdateEngineStatus();
@@ -563,19 +541,19 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     var wallpaperToLaunch = await ResolveWallpaperToLaunchAsync();
                     if (wallpaperToLaunch == null)
                     {
-                        return false;
+                        return null;
                     }
 
                     var list = await _wallpaperService.GetWallpapersAsync();
                     int index = list.IndexOf(wallpaperToLaunch) + 1;
                     if (index <= 0)
                     {
-                        return false;
+                        return null;
                     }
 
-                    await _wallpaperService.LaunchWallpaperAsync(index);
+                    if (!await _wallpaperService.LaunchWallpaperAsync(index)) return null;
                     SetActiveWallpaperInfo(wallpaperToLaunch.Title, $"{wallpaperToLaunch.Resolution} • {wallpaperToLaunch.Fps}");
-                    return true;
+                    return index;
                 });
 
                 if (recovered)
@@ -644,22 +622,45 @@ public partial class MainViewModel : ObservableObject, IDisposable
             }
         }
         UpdateEngineStatus();
+        if (engineExpected)
+        {
+            Presentation.ApplyMicaWallpaper(result.ActiveWallpaper!.Thumbnail);
+        }
+    }
+
+    internal async Task<StartupResult> StartWallpaperEngineAsync(WallpaperStartupCoordinator coordinator, bool retry = false)
+    {
+        bool ownsAnimation = false;
+        try
+        {
+            var result = await coordinator.EnsureWallpaperRunningAsync(onLaunchStarting: () =>
+            {
+                ownsAnimation = !IsApplyingWallpaper;
+                IsApplyingWallpaper = true;
+            }, retry: retry);
+            ApplyStartupResult(result);
+            return result;
+        }
+        finally
+        {
+            if (ownsAnimation)
+            {
+                IsApplyingWallpaper = false;
+            }
+        }
     }
 
     [RelayCommand]
     private async Task RetryEngineStartAsync()
     {
-        IsEngineStartupTimedOut = false;
-        EngineStartupMessage = string.Empty;
-
-        var coordinator = App.GetService<WallpaperStartupCoordinator>();
-        if (coordinator == null)
+        if (IsApplyingWallpaper || App.GetService<WallpaperStartupCoordinator>() is not { } coordinator)
         {
             return;
         }
 
-        var result = await coordinator.EnsureWallpaperRunningAsync();
-        ApplyStartupResult(result);
+        IsEngineStartupTimedOut = false;
+        EngineStartupMessage = string.Empty;
+        await StartWallpaperEngineAsync(coordinator, retry: true);
     }
 
     [RelayCommand]
@@ -989,10 +990,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private static readonly System.Collections.Generic.List<string> CurrentVersionHighlights = new()
     {
-        "v1.5.2 Power & Performance Optimization Release",
-        "Battery saver auto-pause freezes the engine instantly without cold restarts",
-        "Dynamic UI process adoption and PID re-targeting on UI restarts",
-        "Optimized pause profile synchronization and PauseMode.None support"
+        "v2.0.0 Major Milestone Release",
+        "Deterministic cold-start WorkerW attachment with Windows 11 24H2 layered mode support",
+        "Hardware-accelerated first-frame render synchronization and seamless desktop transitions",
+        "Suppressed false-positive watchdog pauses during wallpaper swaps and cold boot",
+        "Probed media resolution capture during thumbnail extraction"
     };
 
     private void CheckForVersionUpdate()

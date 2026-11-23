@@ -669,18 +669,18 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                     int index = list.IndexOf(target) + 1;
                     if (index <= 0)
                     {
-                        return false;
+                        return null;
                     }
 
                     RegisterPlayedWallpaper(target);
                     LastDisplayedWallpaper = target;
-                    await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None");
+                    if (!await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None")) return null;
                     ActiveWallpaper = target;
                     IsPlaying = true;
 
                     // Notify MainViewModel of active wallpaper details
                     mainVm.SetActiveWallpaperInfo(target.Title, $"{target.Resolution} • {target.Fps}");
-                    return true;
+                    return index;
                 });
             }
             else
@@ -773,7 +773,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             int index = list.IndexOf(wp) + 1;
             if (index <= 0)
             {
-                return false;
+                return null;
             }
 
             RegisterPlayedWallpaper(wp);
@@ -787,13 +787,13 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             }
 
             // 2. Play the new wallpaper fresh from scratch (forcing fresh process)
-            await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None", forceFreshLaunch: true);
+            if (!await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None", forceFreshLaunch: true)) return null;
             ActiveWallpaper = wp;
 
             // 3. Update main status details
             mainVm.UpdateEngineStatus();
             mainVm.SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
-            return true;
+            return index;
         });
     }
 

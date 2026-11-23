@@ -229,6 +229,7 @@ public class MainViewModelImportDialogTests
                 LayoutHostViewModel,
                 PresentationManager,
                 WallpaperVisibility);
+            MainViewModel.FirstFrameWaitOverride = (_, _) => Task.FromResult(true);
         }
 
         public void Dispose()
@@ -275,7 +276,7 @@ public class MainViewModelImportDialogTests
         var transition = fixture.MainViewModel.RunWallpaperTransitionAsync(async () =>
         {
             await release.Task;
-            return true;
+            return 1;
         });
 
         Assert.True(fixture.MainViewModel.IsApplyingWallpaper);
@@ -294,7 +295,7 @@ public class MainViewModelImportDialogTests
     {
         using var fixture = new MainViewModelFixture();
 
-        bool result = await fixture.MainViewModel.RunWallpaperTransitionAsync(() => Task.FromResult(false));
+        bool result = await fixture.MainViewModel.RunWallpaperTransitionAsync(() => Task.FromResult<int?>(null));
 
         Assert.False(result);
         Assert.Equal(0, fixture.WallpaperVisibility.WaitForVisibleCalls);
@@ -307,11 +308,80 @@ public class MainViewModelImportDialogTests
         using var fixture = new MainViewModelFixture();
         fixture.WallpaperVisibility.WaitForVisibleResult = false;
 
-        bool result = await fixture.MainViewModel.RunWallpaperTransitionAsync(() => Task.FromResult(true));
+        bool result = await fixture.MainViewModel.RunWallpaperTransitionAsync(() => Task.FromResult<int?>(1));
 
         Assert.False(result);
         Assert.True(fixture.MainViewModel.IsEngineStartupTimedOut);
         Assert.NotEmpty(fixture.MainViewModel.EngineStartupMessage);
+    }
+
+    [Fact]
+    public async Task RunWallpaperTransitionAsync_KeepsApplyingStateUntilFirstFrameConfirmed()
+    {
+        using var fixture = new MainViewModelFixture();
+        var frameRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        bool observedApplyingDuringFrameWait = false;
+
+        fixture.MainViewModel.FirstFrameWaitOverride = async (index, timeout) =>
+        {
+            observedApplyingDuringFrameWait = fixture.MainViewModel.IsApplyingWallpaper;
+            await frameRelease.Task;
+            return true;
+        };
+
+        var transition = fixture.MainViewModel.RunWallpaperTransitionAsync(() => Task.FromResult<int?>(1));
+
+        // Operation is completed, window is visible, but first-frame wait is still pending
+        Assert.True(fixture.MainViewModel.IsApplyingWallpaper);
+
+        frameRelease.SetResult();
+        bool result = await transition;
+
+        Assert.True(result);
+        Assert.True(observedApplyingDuringFrameWait, "IsApplyingWallpaper must stay true during the first-frame wait");
+        Assert.False(fixture.MainViewModel.IsApplyingWallpaper, "IsApplyingWallpaper should only clear after first frame completes");
+    }
+
+    [Fact]
+    public async Task RunWallpaperTransitionAsync_ShowsRetryWhenTheFirstFrameTimesOut()
+    {
+        using var fixture = new MainViewModelFixture();
+        fixture.MainViewModel.FirstFrameWaitOverride = (index, _) =>
+        {
+            Assert.Equal(2, index);
+            return Task.FromResult(false);
+        };
+
+        Assert.False(await fixture.MainViewModel.RunWallpaperTransitionAsync(() => Task.FromResult<int?>(2)));
+        Assert.False(fixture.MainViewModel.IsApplyingWallpaper);
+        Assert.True(fixture.MainViewModel.IsEngineStartupTimedOut);
+        Assert.Contains("Retry", fixture.MainViewModel.EngineStartupMessage);
+    }
+
+    [Fact]
+    public async Task WaitForFirstFrameOnScreenAsync_ExitsPromptly_WhenIpcReadyConfirmed()
+    {
+        using var fixture = new MainViewModelFixture();
+        fixture.WallpaperService.IpcCommandOverride = cmd =>
+        {
+            if (cmd == "is-ready 2") return Task.FromResult("ready 2");
+            return Task.FromResult("error: unknown");
+        };
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        Assert.True(await fixture.MainViewModel.WaitForFirstFrameOnScreenAsync(2, TimeSpan.FromSeconds(5)));
+        sw.Stop();
+
+        Assert.True(sw.ElapsedMilliseconds < 1500, $"Expected prompt exit on IPC ready, but took {sw.ElapsedMilliseconds}ms");
+    }
+
+    [Fact]
+    public async Task WaitForFirstFrameOnScreenAsync_RejectsReadinessForThePreviousWallpaper()
+    {
+        using var fixture = new MainViewModelFixture();
+        fixture.WallpaperService.IpcCommandOverride = _ => Task.FromResult("ready 1");
+
+        Assert.False(await fixture.MainViewModel.WaitForFirstFrameOnScreenAsync(2, TimeSpan.FromMilliseconds(150)));
     }
 
     // ── Watchdog recovery policy ─────────────────────────────────────────────
@@ -337,6 +407,7 @@ public class MainViewModelImportDialogTests
         fixture.SettingsStore.Save(new AppSettings { LastActiveWallpaperId = "wp-2" });
         fixture.LibraryService.Wallpapers.Add(new WallpaperEntry { Id = "wp-1", Title = "First", Video = "a.mp4" });
         fixture.LibraryService.Wallpapers.Add(new WallpaperEntry { Id = "wp-2", Title = "Last", Video = "b.mp4" });
+        fixture.WallpaperService.IpcCommandOverride = cmd => Task.FromResult(cmd == "swap 2" ? "success" : "error");
         fixture.MainViewModel.IsEngineRunning = true;
         fixture.WallpaperVisibility.SetEngineExpected(true);
 

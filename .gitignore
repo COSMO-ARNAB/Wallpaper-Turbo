@@ -92,6 +92,10 @@ gpu_preference_revised_design.md
 *_wpftmp.csproj
 *.md
 !README.md
+!/AGENTS.md
+!/CLAUDE.md
+!/GEMINI.md
+!/PROGRESS.md
 .claude/settings.json
 .claude/settings.local.json
 .github/hooks/impeccable.json

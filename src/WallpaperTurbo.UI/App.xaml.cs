@@ -287,15 +287,11 @@ public partial class App : Application
             #if DEBUG
             Console.WriteLine("DEBUG: Starting wallpaper engine coordination");
             #endif
-            var result = await startupCoordinator.EnsureWallpaperRunningAsync();
+            var mainVm = _serviceProvider.GetRequiredService<ViewModels.MainViewModel>();
+            var result = await mainVm.StartWallpaperEngineAsync(startupCoordinator);
             #if DEBUG
             Console.WriteLine($"DEBUG: Wallpaper coordination result: running={result.IsEngineRunning}, timeout={result.TimedOut}");
             #endif
-
-            // Surface the outcome to the UI: on timeout the user gets
-            // "Engine is still starting" with a Retry command instead of a silent hang
-            var mainVm = _serviceProvider.GetService<ViewModels.MainViewModel>();
-            mainVm?.ApplyStartupResult(result);
 
             // If startup declined to launch because of Battery Saver, tell the power service so it
             // treats this as *its own* suppression. Otherwise plugging in looks identical to the

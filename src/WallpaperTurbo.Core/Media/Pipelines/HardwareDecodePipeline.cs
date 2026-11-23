@@ -34,12 +34,19 @@ public sealed class HardwareDecodePipeline
     private volatile string? _preloadedPath;
 
     private IntPtr _parentWindowHandle = IntPtr.Zero;
-    private int _firstFrameNudgeFired = 0;
+    private bool _observingFirstFrame;
     private TaskCompletionSource<bool> _firstFrameTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public event EventHandler? FirstFrameRendered;
 
-    public bool IsFirstFrameRendered => Volatile.Read(ref _firstFrameNudgeFired) == 1;
+    public bool IsFirstFrameRendered
+    {
+        get
+        {
+            var frame = Volatile.Read(ref _firstFrameTcs).Task;
+            return frame.IsCompletedSuccessfully && frame.Result;
+        }
+    }
 
     public async Task<bool> WaitForFirstFrameAsync(TimeSpan timeout)
     {
@@ -49,9 +56,12 @@ public sealed class HardwareDecodePipeline
             return await tcs.Task.ConfigureAwait(false);
         }
 
-        using var cts = new CancellationTokenSource(timeout);
-        using var reg = cts.Token.Register(() => tcs.TrySetResult(false));
-        return await tcs.Task.ConfigureAwait(false);
+        var completedTask = await Task.WhenAny(tcs.Task, Task.Delay(timeout)).ConfigureAwait(false);
+        if (completedTask == tcs.Task)
+        {
+            return await tcs.Task.ConfigureAwait(false);
+        }
+        return false;
     }
 
     private readonly object _sync =
@@ -170,7 +180,7 @@ public sealed class HardwareDecodePipeline
                 // there is nothing to blend; on Optimus laptops (dGPU decode, iGPU display)
                 // hardware blending forces a per-frame cross-adapter composite that shows up
                 // as chronic 4K stutter on Dedicated while Auto/iGPU stays smooth.
-                "--no-stats",
+                "--stats",
                 "--no-snapshot-preview",
                 "--deinterlace=0",
                 "--video-filter=",
@@ -217,7 +227,6 @@ public sealed class HardwareDecodePipeline
             _mediaPlayer.Fullscreen =
                 false;
 
-            HookFirstFrameNudge();
         }
     }
 
@@ -281,6 +290,7 @@ public sealed class HardwareDecodePipeline
             }
 
             // Stop the current player before swapping media to avoid racing disposal.
+            ResetFirstFrame();
             _mediaPlayer.Stop();
 
             // Idea 1: Use pre-built Media if available for this path, otherwise build sync.
@@ -295,30 +305,73 @@ public sealed class HardwareDecodePipeline
             _media?.Dispose();
             _media = preloaded ?? BuildMedia(_libVLC, filePath);
 
-            _firstFrameTcs = new(TaskCreationOptions.RunContinuationsAsynchronously);
             _mediaPlayer.Media = _media;
             HookFirstFrameNudge();
         }
     }
 
+    private EventHandler<MediaPlayerTimeChangedEventArgs>? _activeTimeChangedHandler;
+
+    private void ResetFirstFrame()
+    {
+        _firstFrameTcs.TrySetResult(false);
+        Volatile.Write(ref _firstFrameTcs, new(TaskCreationOptions.RunContinuationsAsynchronously));
+        _observingFirstFrame = false;
+        if (_mediaPlayer != null && _activeTimeChangedHandler != null)
+        {
+            _mediaPlayer.TimeChanged -= _activeTimeChangedHandler;
+            _activeTimeChangedHandler = null;
+        }
+    }
+
     private void HookFirstFrameNudge()
     {
-        _firstFrameNudgeFired = 0;
-        if (_mediaPlayer == null) return;
-
-        void Handler(object? sender, MediaPlayerTimeChangedEventArgs e)
+        var frame = _firstFrameTcs;
+        int nudged = 0;
+        _activeTimeChangedHandler = (_, args) =>
         {
-            if (e.Time > 0 && Interlocked.Exchange(ref _firstFrameNudgeFired, 1) == 0)
+            if (args.Time > 0 && ReferenceEquals(frame, Volatile.Read(ref _firstFrameTcs)) &&
+                Interlocked.Exchange(ref nudged, 1) == 0)
             {
-                if (_mediaPlayer != null)
-                {
-                    _mediaPlayer.TimeChanged -= Handler; // prevent handler leak on swaps
-                }
                 TriggerFirstFrameNudge();
+            }
+        };
+        _mediaPlayer!.TimeChanged += _activeTimeChangedHandler;
+    }
+
+    private async Task ObserveFirstDisplayedFrameAsync(LibVLCSharp.Shared.Media media, int initialDisplayedPictures,
+        TaskCompletionSource<bool> frame)
+    {
+        var elapsed = Stopwatch.StartNew();
+        while (elapsed.Elapsed < TimeSpan.FromSeconds(10))
+        {
+            await Task.Delay(25).ConfigureAwait(false);
+            lock (_sync)
+            {
+                if (!ReferenceEquals(frame, _firstFrameTcs) || frame.Task.IsCompleted)
+                {
+                    return;
+                }
+
+                var desktopHost = NativeMethods.GetParent(_parentWindowHandle);
+                if (media.Statistics.DisplayedPictures > initialDisplayedPictures &&
+                    desktopHost != IntPtr.Zero && NativeMethods.IsWindow(desktopHost) &&
+                    NativeMethods.IsWindowVisible(_parentWindowHandle))
+                {
+                    frame.TrySetResult(true);
+                    FirstFrameRendered?.Invoke(this, EventArgs.Empty);
+                    return;
+                }
             }
         }
 
-        _mediaPlayer.TimeChanged += Handler;
+        lock (_sync)
+        {
+            if (ReferenceEquals(frame, _firstFrameTcs))
+            {
+                _observingFirstFrame = false;
+            }
+        }
     }
 
     private void TriggerFirstFrameNudge()
@@ -344,8 +397,6 @@ public sealed class HardwareDecodePipeline
             Console.WriteLine("[HardwareDecodePipeline] First-frame render nudge applied.");
         }
 
-        _firstFrameTcs.TrySetResult(true);
-        FirstFrameRendered?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Builds and configures a <see cref="LibVLCSharp.Shared.Media"/> for wallpaper playback.</summary>
@@ -386,7 +437,13 @@ public sealed class HardwareDecodePipeline
                     "MediaPlayer not initialized.");
             }
 
-            _mediaPlayer.Play();
+            var media = _media;
+            int initialDisplayedPictures = media?.Statistics.DisplayedPictures ?? 0;
+            if (_mediaPlayer.Play() && media != null && !_firstFrameTcs.Task.IsCompleted && !_observingFirstFrame)
+            {
+                _observingFirstFrame = true;
+                _ = ObserveFirstDisplayedFrameAsync(media, initialDisplayedPictures, _firstFrameTcs);
+            }
 
             // Wait for VLC to spawn its child windows and make them transparent
             System.Threading.Tasks.Task.Run(async () =>
@@ -555,6 +612,7 @@ public sealed class HardwareDecodePipeline
     {
         lock (_sync)
         {
+            ResetFirstFrame();
             try
             {
                 _mediaPlayer?.Stop();

@@ -29,10 +29,10 @@ public class StartupResult
 public class WallpaperStartupCoordinator
 {
     /// <summary>Gap between readiness polls while waiting for the engine to come up.</summary>
-    internal const int ReadinessPollIntervalMs = 100;
+    internal const int ReadinessPollIntervalMs = 50;
 
     /// <summary>Number of readiness polls before giving up.</summary>
-    internal const int ReadinessMaxAttempts = 100;
+    internal const int ReadinessMaxAttempts = 200;
 
     /// <summary>
     /// Total readiness budget, derived from the poll interval and attempt count so the value used
@@ -103,44 +103,25 @@ public class WallpaperStartupCoordinator
         LaunchPlayback = index => _wallpaperService.LaunchWallpaperAsync(index);
     }
 
-    public Task<StartupResult> EnsureWallpaperRunningAsync(CancellationToken ct = default)
+    public Task<StartupResult> EnsureWallpaperRunningAsync(CancellationToken ct = default,
+        Action? onLaunchStarting = null, bool retry = false)
     {
         StartupDiagnostics.LogWithMemory("EnsureWallpaperRunningAsync START");
         lock (_startupLock)
         {
-            if (_startupTask != null)
+            if (_startupTask is { IsCompleted: false } ||
+                (!retry && _startupTask is { IsCompletedSuccessfully: true } && _startupTask.Result.IsEngineRunning))
             {
                 StartupDiagnostics.LogWithMemory("EnsureWallpaperRunningAsync returning cached task");
                 return _startupTask;
             }
 
-            _startupTask = RunStartupAndCacheResultAsync(ct);
+            _startupTask = RunStartupAsync(ct, onLaunchStarting);
             return _startupTask;
         }
     }
 
-    private async Task<StartupResult> RunStartupAndCacheResultAsync(CancellationToken ct)
-    {
-        var swEnsure = Stopwatch.StartNew();
-        StartupDiagnostics.LogWithMemory("RunStartupAndCacheResultAsync START");
-        var result = await RunStartupAsync(ct);
-        StartupDiagnostics.LogWithMemory($"RunStartupAndCacheResultAsync END in {swEnsure.ElapsedMilliseconds}ms: running={result.IsEngineRunning}, timeout={result.TimedOut}");
-
-        // Only cache a healthy result. On timeout/failure, clear the cached task so a
-        // later call (e.g. the UI's Retry button) actually re-runs the startup sequence.
-        if (!result.IsEngineRunning)
-        {
-            lock (_startupLock)
-            {
-                _startupTask = null;
-            }
-        }
-
-        StartupDiagnostics.LogWithMemory($"EnsureWallpaperRunningAsync END in {swEnsure.ElapsedMilliseconds}ms");
-        return result;
-    }
-
-    private async Task<StartupResult> RunStartupAsync(CancellationToken ct)
+    private async Task<StartupResult> RunStartupAsync(CancellationToken ct, Action? onLaunchStarting)
     {
         var sw = Stopwatch.StartNew();
         Log("Startup coordinator starting");
@@ -246,6 +227,7 @@ public class WallpaperStartupCoordinator
 
             var launchSw = Stopwatch.StartNew();
             StartupDiagnostics.LogWithMemory($"LaunchWithReadinessCheck START: {wallpaperToLaunch.Title} (ID: {wallpaperToLaunch.Id})");
+            onLaunchStarting?.Invoke();
             var launchResult = await LaunchWithReadinessCheckAsync(wallpaperToLaunch, wallpapers, ct);
             StartupDiagnostics.LogWithMemory($"LaunchWithReadinessCheck END in {launchSw.ElapsedMilliseconds}ms: running={launchResult.IsEngineRunning}, timeout={launchResult.TimedOut}");
             Log($"Launch completed in {sw.ElapsedMilliseconds}ms: running={launchResult.IsEngineRunning}, timeout={launchResult.TimedOut}");
@@ -297,6 +279,12 @@ public class WallpaperStartupCoordinator
         {
             Log("active_state.json validation failed — stale state");
             _wallpaperService.ClearCachedIpcPipeName();
+            return null;
+        }
+
+        if (!state.IsReady)
+        {
+            Log("Existing engine has not confirmed a displayed frame");
             return null;
         }
 
@@ -377,14 +365,15 @@ public class WallpaperStartupCoordinator
                 return null;
             }
 
+            DateTimeOffset updatedAt = default;
             // Validate UpdatedAtUtc is recent (within 5 minutes)
             if (root.TryGetProperty("UpdatedAtUtc", out var updatedProp))
             {
-                if (DateTime.TryParse(updatedProp.GetString(), out var updated))
+                if (updatedProp.TryGetDateTimeOffset(out updatedAt))
                 {
-                    if (DateTime.UtcNow - updated > TimeSpan.FromMinutes(5))
+                    if (DateTimeOffset.UtcNow - updatedAt > TimeSpan.FromMinutes(5))
                     {
-                        Log($"State file older than 5 minutes ({updated}) — stale");
+                        Log($"State file older than 5 minutes ({updatedAt}) — stale");
                         return null;
                     }
                 }
@@ -401,6 +390,8 @@ public class WallpaperStartupCoordinator
                     ? titleProp.GetString() ?? string.Empty
                     : string.Empty,
                 IsPlaying = root.TryGetProperty("IsPlaying", out var playProp) && playProp.GetBoolean(),
+                IsReady = root.TryGetProperty("IsReady", out var readyProp) && readyProp.ValueKind == JsonValueKind.True,
+                UpdatedAt = updatedAt,
                 IpcPipeName = root.TryGetProperty("IpcPipeName", out var pipeProp)
                     ? pipeProp.GetString() ?? string.Empty
                     : string.Empty
@@ -433,6 +424,8 @@ public class WallpaperStartupCoordinator
     {
         var index = ResolveLaunchIndex(wallpapers, wallpaperToLaunch);
 
+        var launchStartedAt = DateTimeOffset.UtcNow;
+
         // Launch the wallpaper
         var launched = await LaunchPlayback(index);
         if (!launched)
@@ -446,39 +439,34 @@ public class WallpaperStartupCoordinator
             };
         }
 
-        // Poll for readiness. The pings dial the explicit launch pipe agreed with the child
-        // at spawn, so a healthy engine answers within the first attempts; the full sweep
-        // only burns when the engine never serves (each attempt ≈ process probe +
-        // up-to-150ms pipe connect + 100ms delay, i.e. ~30s worst case, not 10s).
-        for (int attempt = 0; attempt < ReadinessMaxAttempts; attempt++)
+        using var readiness = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        readiness.CancelAfter(ReadinessTimeout);
+        try
         {
-            ct.ThrowIfCancellationRequested();
-
-            // Check if process exists
-            var pids = AppRunnerPidProbe();
-
-            if (pids.Count > 0)
+            while (true)
             {
-                // Try IPC ping
-                var ipcOk = await _wallpaperService.PingIpcAsync();
-                if (ipcOk)
+                readiness.Token.ThrowIfCancellationRequested();
+                var pids = AppRunnerPidProbe();
+                var state = pids.Count > 0 ? await ReadAndValidateStateFileAsync(pids, readiness.Token) : null;
+                if (state is { IsReady: true } && state.ActiveWallpaperIndex == index &&
+                    state.UpdatedAt >= launchStartedAt && _wallpaperService.MatchesLaunchPipe(state.IpcPipeName))
                 {
-                    // Read state to confirm
-                    var state = await ReadAndValidateStateFileAsync(pids, ct);
-                    if (state != null && state.ActiveWallpaperIndex == index)
+                    StartupDiagnostics.Log($"[WallpaperStartupCoordinator] First displayed frame confirmed for wallpaper #{index}, AppRunner PID {state.ProcessId}.");
+                    await PersistLastActiveWallpaperIdAsync(wallpaperToLaunch.Id);
+                    return new StartupResult
                     {
-                        await PersistLastActiveWallpaperIdAsync(wallpaperToLaunch.Id);
-                        return new StartupResult
-                        {
-                            IsEngineRunning = true,
-                            ActiveWallpaper = wallpaperToLaunch,
-                            TimedOut = false
-                        };
-                    }
+                        IsEngineRunning = true,
+                        ActiveWallpaper = wallpaperToLaunch,
+                        TimedOut = false
+                    };
                 }
-            }
 
-            await Task.Delay(ReadinessPollIntervalMs, ct);
+                await Task.Delay(ReadinessPollIntervalMs, readiness.Token);
+            }
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+        {
+            // The first-frame deadline expired.
         }
 
         // Timeout — engine is still starting
@@ -642,6 +630,8 @@ public class WallpaperStartupCoordinator
         public int ActiveWallpaperIndex { get; set; }
         public string ActiveWallpaperTitle { get; set; } = string.Empty;
         public bool IsPlaying { get; set; }
+        public bool IsReady { get; set; }
+        public DateTimeOffset UpdatedAt { get; set; }
         public string IpcPipeName { get; set; } = string.Empty;
     }
 }

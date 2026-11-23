@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using WallpaperTurbo.Core.Hardware;
 using WallpaperTurbo.UI;
 using WallpaperTurbo.UI.Models;
@@ -66,6 +69,55 @@ public class PresentationManagerTests
                 receiver.Method.Invoke(receiver.Target, new object[] { service, args });
             }
         }
+    }
+
+    [Fact]
+    public void MicaGlowChangesHueAndKeepsItsDarkGradientAcrossWallpaperSwitches()
+    {
+        var store = new FakeSettingsStore();
+        var service = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        using var presentation = new PresentationManager(service, store);
+        string bluePath = Path.GetTempFileName();
+        string orangePath = Path.GetTempFileName();
+        try
+        {
+            WriteThumbnail(bluePath, Colors.DodgerBlue);
+            WriteThumbnail(orangePath, Colors.DarkOrange);
+
+            SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Blue", bluePath, true, true));
+            var blue = Assert.IsType<RadialGradientBrush>(presentation.MicaGlow);
+            Assert.True(blue.GradientStops[0].Color.B > blue.GradientStops[0].Color.R);
+
+            SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Orange", orangePath, true, true));
+            var orange = Assert.IsType<RadialGradientBrush>(presentation.MicaGlow);
+            Assert.True(orange.GradientStops[0].Color.R > orange.GradientStops[0].Color.B);
+            Assert.Equal(blue.Center, orange.Center);
+            Assert.Equal(blue.GradientStops[1].Color, orange.GradientStops[1].Color);
+            Assert.Equal(WindowBackdropMode.Tabbed, presentation.BackdropMode);
+
+            store.Save(new AppSettings { GlassBackdrop = "Glass" });
+            Assert.Null(presentation.MicaGlow);
+            Assert.Equal(WindowBackdropMode.Transient, presentation.BackdropMode);
+
+            store.Save(new AppSettings { GlassBackdrop = "Mica" });
+            SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Missing", bluePath + ".missing", true, true));
+            Assert.Null(presentation.MicaGlow);
+        }
+        finally
+        {
+            File.Delete(bluePath);
+            File.Delete(orangePath);
+        }
+    }
+
+    private static void WriteThumbnail(string path, Color color)
+    {
+        var source = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null,
+            new byte[] { color.B, color.G, color.R, color.A }, 4);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(source));
+        using var stream = File.Create(path);
+        encoder.Save(stream);
     }
 
     [Fact]

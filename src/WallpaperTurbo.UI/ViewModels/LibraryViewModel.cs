@@ -168,15 +168,15 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
             int index = _allWallpapers.IndexOf(wp) + 1;
             if (index <= 0)
             {
-                return false;
+                return null;
             }
 
-            await _wallpaperService.LaunchWallpaperAsync(index);
+            if (!await _wallpaperService.LaunchWallpaperAsync(index)) return null;
 
             // Update main status details
             mainVm.UpdateEngineStatus();
             mainVm.SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
-            return true;
+            return index;
         });
     }
 
@@ -191,7 +191,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
             int index = _allWallpapers.IndexOf(wp) + 1;
             if (index <= 0)
             {
-                return false;
+                return null;
             }
 
             // 1. Force close any previous wallpaper completely first
@@ -202,12 +202,12 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
             }
 
             // 2. Play the new wallpaper fresh from scratch (forcing fresh process)
-            await _wallpaperService.LaunchWallpaperAsync(index, forceFreshLaunch: true);
+            if (!await _wallpaperService.LaunchWallpaperAsync(index, forceFreshLaunch: true)) return null;
 
             // 3. Update main status details
             mainVm.UpdateEngineStatus();
             mainVm.SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
-            return true;
+            return index;
         });
     }
 

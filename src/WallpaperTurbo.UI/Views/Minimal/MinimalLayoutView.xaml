@@ -27,7 +27,7 @@
         </ResourceDictionary>
     </UserControl.Resources>
 
-    <Grid Background="Transparent">
+    <Grid Background="Transparent" PreviewMouseMove="OnMicaPointerMove" MouseEnter="OnMicaPointerMove">
         <Grid.Style>
             <Style TargetType="Grid">
                 <Style.Triggers>
@@ -43,6 +43,8 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
+
+        <Border x:Name="MicaGlowBorder" Grid.RowSpan="3" IsHitTestVisible="False" />
 
         <!-- Dynamic glass background tint overlay border at bottom of Z-order (Solid dark when idle, glassmorphic overlay when playing) -->
         <Border Grid.RowSpan="3"

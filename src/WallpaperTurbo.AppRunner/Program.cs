@@ -441,6 +441,9 @@ internal static class Program
                 }
                 return 0;
             }
+
+            // Invalidate any stale active_state.json from prior sessions immediately
+            UpdateActiveStateFile(wallpaperIndex ?? 1, "Starting...", isPlaying: false, isReady: false);
         }
 
         if (isStop)
@@ -788,8 +791,8 @@ internal static class Program
             // START PLAYBACK
             //
             LogMemory("playback.before-play");
-            session.Play();
             UpdateActiveStateFile(finalWallpaperIndex, wallpaper.Title, isPlaying: true, isReady: false);
+            session.Play();
             LogMemory("playback.after-play");
 
             //
@@ -1517,9 +1520,7 @@ internal static class Program
                             await _ipcLock.WaitAsync(cts.Token);
                             try
                             {
-                                using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
-                                timeoutCts.CancelAfter(5000); // 5-second command timeout
-                                string response = await ProcessCommandAsync(trimmedCmd, _mergedWallpapers, _sessionManager, _hwnd, timeoutCts.Token);
+                                string response = ProcessCommand(trimmedCmd, _mergedWallpapers, _sessionManager, _hwnd);
                                 await writer.WriteLineAsync(response);
                             }
                             catch (Exception ex)
@@ -1609,7 +1610,7 @@ internal static class Program
                     await _ipcLock.WaitAsync(cts.Token);
                     try
                     {
-                        await ProcessCommandAsync(line, _mergedWallpapers, _sessionManager, _hwnd, cts.Token);
+                        ProcessCommand(line, _mergedWallpapers, _sessionManager, _hwnd);
                     }
                     finally
                     {
@@ -1722,12 +1723,11 @@ internal static class Program
         }
     }
 
-    private static async Task<string> ProcessCommandAsync(
+    private static string ProcessCommand(
         string commandLine,
         List<WallpaperEntry> wallpapers,
         WallpaperSessionManager? sessionManager,
-        IntPtr hwnd,
-        CancellationToken cancellationToken)
+        IntPtr hwnd)
     {
         var parts = commandLine.Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length == 0) return "error: empty command";
@@ -1742,12 +1742,15 @@ internal static class Program
                 return "pong";
 
             case "is-ready":
-                return _activePipeline?.IsFirstFrameRendered == true ? "ready" : "loading";
+                if (_activePipeline?.IsFirstFrameRendered != true) return "loading";
+                if (string.IsNullOrEmpty(args)) return "ready";
+                return int.TryParse(args, out int expectedIndex) && expectedIndex == _finalWallpaperIndex
+                    ? $"ready {expectedIndex}" : "loading";
 
             case "swap":
                 if (int.TryParse(args, out int newIndex))
                 {
-                    return await HandleSwapCommandAsync(newIndex, wallpapers, sessionManager, hwnd);
+                    return HandleSwapCommand(newIndex, wallpapers, sessionManager, hwnd);
                 }
                 else
                 {
@@ -1768,7 +1771,7 @@ internal static class Program
                     {
                         activeTitle = wallpapers[_finalWallpaperIndex - 1].Title;
                     }
-                    UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, false);
+                    UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, false, _activePipeline?.IsFirstFrameRendered == true);
 
                     // A host pause lasts as long as the user stays on battery, so give back the
                     // working set the decoder no longer needs. Same trim the watcher's pause does.
@@ -1792,7 +1795,7 @@ internal static class Program
                     {
                         activeTitle = wallpapers[_finalWallpaperIndex - 1].Title;
                     }
-                    UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, true);
+                    UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, true, _activePipeline?.IsFirstFrameRendered == true);
                     return "success";
                 }
                 return "error: session manager not initialized";
@@ -1891,16 +1894,18 @@ internal static class Program
 
     private static void OnFirstFrameRendered(object? sender, EventArgs e)
     {
+        if (!ReferenceEquals(sender, _activePipeline)) return;
+
         string activeTitle = "No Active Wallpaper";
         if (_finalWallpaperIndex > 0 && _finalWallpaperIndex <= _mergedWallpapers.Count)
         {
             activeTitle = _mergedWallpapers[_finalWallpaperIndex - 1].Title;
         }
         UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, isPlaying: true, isReady: true);
-        Console.WriteLine($"[State] First frame rendered and visible on screen for wallpaper #{_finalWallpaperIndex}.");
+        Console.WriteLine($"[State] First frame displayed by the desktop-hosted video output for wallpaper #{_finalWallpaperIndex}.");
     }
 
-    private static async Task<string> HandleSwapCommandAsync(
+    private static string HandleSwapCommand(
         int newIndex,
         List<WallpaperEntry> wallpapers,
         WallpaperSessionManager? sessionManager,
@@ -1973,11 +1978,8 @@ internal static class Program
             _activePipeline = activePipeline;
             _finalWallpaperIndex = newIndex;
 
-            newSession.Play();
             UpdateActiveStateFile(newIndex, newWallpaper.Title, isPlaying: true, isReady: false);
-
-            // Wait until VLC decodes and presents the first frame to the desktop display
-            await activePipeline.WaitForFirstFrameAsync(TimeSpan.FromSeconds(2.5)).ConfigureAwait(false);
+            newSession.Play();
 
             // Run post-swap transparency and trimming in background without blocking IPC acknowledgement response
             _ = Task.Run(async () =>
@@ -1996,7 +1998,7 @@ internal static class Program
             });
 
             Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine($"[HotSwap] Successfully hot-swapped to '{newWallpaper.Title}'!");
+            Console.WriteLine($"[HotSwap] Playback started for '{newWallpaper.Title}'.");
             Console.ResetColor();
             return "success";
         }

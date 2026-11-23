@@ -1,5 +1,6 @@
 using System;
 using System.Windows;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using WallpaperTurbo.UI.Models;
 using WallpaperTurbo.UI.Services.Theme;
@@ -31,6 +32,8 @@ public partial class PresentationManager : ObservableObject, IDisposable
     private readonly ISettingsStore _settingsStore;
     private readonly IThemeResolver _themeResolver;
     private bool _disposed;
+    private string? _micaGlowPath;
+    private Brush? _cachedMicaGlow;
 
     [ObservableProperty]
     private bool _isWallpaperVisible;
@@ -43,6 +46,9 @@ public partial class PresentationManager : ObservableObject, IDisposable
 
     [ObservableProperty]
     private double _overlayOpacity = 1.0;
+
+    [ObservableProperty]
+    private Brush? _micaGlow;
 
     public PresentationManager(WallpaperService wallpaperService, ISettingsStore settingsStore)
         : this(wallpaperService, settingsStore, new ThemeResolver())
@@ -118,6 +124,24 @@ public partial class PresentationManager : ObservableObject, IDisposable
         {
             MaterialMode = result.MaterialMode;
         }
+
+        ApplyMicaWallpaper(session?.ThumbnailPath);
+    }
+
+    internal void ApplyMicaWallpaper(string? path)
+    {
+        if (BackdropMode != WindowBackdropMode.Tabbed || string.IsNullOrWhiteSpace(path))
+        {
+            MicaGlow = null;
+            return;
+        }
+
+        if (!string.Equals(_micaGlowPath, path, StringComparison.OrdinalIgnoreCase))
+        {
+            _cachedMicaGlow = MicaWallpaperGlow.TryCreate(path);
+            _micaGlowPath = _cachedMicaGlow == null ? null : path;
+        }
+        MicaGlow = _cachedMicaGlow;
     }
 
     public void Dispose()

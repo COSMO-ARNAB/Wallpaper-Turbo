@@ -773,6 +773,7 @@ private void SyncActiveStateFromFile()
                     var newSession = new WallpaperSessionEventArgs(title, thumbnail, isPlaying, isVisible);
                     if (ActiveSession == null || 
                         ActiveSession.WallpaperTitle != newSession.WallpaperTitle || 
+                        ActiveSession.ThumbnailPath != newSession.ThumbnailPath ||
                         ActiveSession.IsPlaying != newSession.IsPlaying || 
                         ActiveSession.IsActive != newSession.IsActive)
                     {
@@ -845,6 +846,22 @@ private void SyncActiveStateFromFile()
             {
                 var result = await SendIpcCommandAsync("ping");
                 return result == "pong";
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        internal bool MatchesLaunchPipe(string pipeName) =>
+            string.IsNullOrEmpty(_explicitIpcPipeName) || string.Equals(_explicitIpcPipeName, pipeName, StringComparison.Ordinal);
+
+        internal async Task<bool> IsReadyIpcAsync(int index)
+        {
+            try
+            {
+                var result = await SendIpcCommandAsync($"is-ready {index}");
+                return result == $"ready {index}";
             }
             catch
             {
