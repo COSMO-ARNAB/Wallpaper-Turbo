@@ -159,56 +159,17 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private async Task PlayWallpaperAsync(WallpaperEntry? wp)
     {
-        if (wp == null) return;
-
-        // Launch via background detached model
-        var mainVm = App.GetService<MainViewModel>();
-        await mainVm.RunWallpaperTransitionAsync(async () =>
-        {
-            int index = _allWallpapers.IndexOf(wp) + 1;
-            if (index <= 0)
-            {
-                return null;
-            }
-
-            if (!await _wallpaperService.LaunchWallpaperAsync(index)) return null;
-
-            // Update main status details
-            mainVm.UpdateEngineStatus();
-            mainVm.SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
-            return index;
-        });
+        var dashboard = App.GetService<DashboardViewModel>();
+        if (dashboard != null)
+            await dashboard.ApplyWallpaperAsync(wp);
     }
 
     [RelayCommand]
     private async Task TripleClickPlayWallpaperAsync(WallpaperEntry? wp)
     {
-        if (wp == null) return;
-
-        var mainVm = App.GetService<MainViewModel>();
-        await mainVm.RunWallpaperTransitionAsync(async () =>
-        {
-            int index = _allWallpapers.IndexOf(wp) + 1;
-            if (index <= 0)
-            {
-                return null;
-            }
-
-            // 1. Force close any previous wallpaper completely first
-            if (mainVm.IsEngineRunning)
-            {
-                await _wallpaperService.StopPlaybackAsync();
-                await Task.Delay(500); // Give it a short delay for OS process cleanup
-            }
-
-            // 2. Play the new wallpaper fresh from scratch (forcing fresh process)
-            if (!await _wallpaperService.LaunchWallpaperAsync(index, forceFreshLaunch: true)) return null;
-
-            // 3. Update main status details
-            mainVm.UpdateEngineStatus();
-            mainVm.SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
-            return index;
-        });
+        var dashboard = App.GetService<DashboardViewModel>();
+        if (dashboard != null)
+            await dashboard.ApplyWallpaperAsync(wp, forceFreshLaunch: true);
     }
 
     [RelayCommand]

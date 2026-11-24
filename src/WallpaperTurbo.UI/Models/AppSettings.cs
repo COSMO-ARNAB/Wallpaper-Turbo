@@ -29,10 +29,19 @@ public class AppSettings
     public bool RememberLastWallpaper { get; set; } = true;
 
     public string GlassBackdrop { get; set; } = "Mica";
+    [JsonIgnore]
     public double GlassOpacity
     {
         get => _glassOpacity;
-        set => _glassOpacity = NormalizeGlassOpacity(value);
+        set => _glassOpacity = double.IsFinite(value) ? Math.Clamp(Math.Round(value), 0.0, 90.0) : 40.0;
+    }
+
+    // Persist fractions on disk so legacy files and a round-tripped 1% stay unambiguous.
+    [JsonInclude, JsonPropertyName("GlassOpacity")]
+    internal double SerializedGlassOpacity
+    {
+        get => GlassOpacity / 100.0;
+        set => GlassOpacity = NormalizeGlassOpacity(value);
     }
 
     public bool UseHardwareAcceleration { get; set; } = true;

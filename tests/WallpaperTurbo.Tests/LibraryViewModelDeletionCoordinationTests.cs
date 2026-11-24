@@ -130,7 +130,10 @@ public class LibraryViewModelDeletionCoordinationTests
         var wp = new WallpaperEntry { Id = "1", Title = "Active Wallpaper", Video = "wp1.mp4" };
         libraryService.Wallpapers.Add(wp);
 
-        var wallpaperService = new WallpaperService(libraryService, settingsStore, gpuService);
+        var wallpaperService = new WallpaperService(libraryService, settingsStore, gpuService)
+        {
+            AppRunnerProcessProbe = () => false
+        };
         var telemetryService = new TelemetryService();
         var diagnosticsService = new DiagnosticsService();
 

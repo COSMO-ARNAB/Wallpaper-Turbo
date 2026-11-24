@@ -396,10 +396,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         if (IsEngineRunning)
         {
-            // Intentional stop — the watchdog must not auto-restart.
-            _wallpaperVisibility.SetEngineExpected(false);
-            await _wallpaperService.StopPlaybackAsync();
-            ActiveWallpaperTitle = "No Active Wallpaper";
+            await StopAsync();
+            return;
         }
         else
         {
@@ -689,8 +687,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
         if (IsEngineRunning)
         {
             // Intentional stop — the watchdog must not auto-restart.
+            bool wasExpected = _wallpaperVisibility.IsEngineExpected;
             _wallpaperVisibility.SetEngineExpected(false);
-            await _wallpaperService.StopPlaybackAsync();
+            if (!await _wallpaperService.StopPlaybackAsync())
+            {
+                _wallpaperVisibility.SetEngineExpected(wasExpected);
+                return;
+            }
             ActiveWallpaperTitle = "No Active Wallpaper";
             ActiveWallpaperSpecs = "None";
             IsPlaying = true;
@@ -1047,13 +1050,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 bool pause = settings.PauseOnMaximized;
 
                 // Stop any current playback first for clean transition
-                if (IsEngineRunning)
-                {
-                    await _wallpaperService.StopPlaybackAsync();
-                    await Task.Delay(500);
-                }
+                if (IsEngineRunning && !await _wallpaperService.StopPlaybackAsync())
+                    return;
 
-                await _wallpaperService.LaunchWallpaperAsync(index, pause ? "Maximized" : "None", forceFreshLaunch: true);
+                if (!await _wallpaperService.LaunchWallpaperAsync(index, pause ? "Maximized" : "None", forceFreshLaunch: true))
+                    return;
 
                 // Refresh library selections in view models
                 await _dashboardViewModel.LoadLibraryAsync();

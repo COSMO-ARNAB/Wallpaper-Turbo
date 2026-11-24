@@ -869,7 +869,7 @@ private void SyncActiveStateFromFile()
             }
         }
 
-public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null, bool? softwareDecode = null, bool forceFreshLaunch = false)
+        public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null, bool? softwareDecode = null, bool forceFreshLaunch = false, bool rememberWallpaper = true)
         {
             DiagnosticsService.SetAction($"Wallpaper Service Launching Wallpaper: Index {index} (ForceFresh: {forceFreshLaunch})");
 
@@ -944,7 +944,7 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
 
                     // Persist the confirmed active wallpaper ID, but only if this launch is
                     // still the current generation (a newer launch would have overwritten state)
-                    if (launchedId != null && generation == _launchGeneration)
+                    if (rememberWallpaper && launchedId != null && generation == _launchGeneration)
                     {
                         await PersistLastActiveWallpaperIdAsync(launchedId);
                     }
@@ -1018,7 +1018,7 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
                 });
 
                 // Only persist if this is still the current generation (no newer launch started)
-                if (result && generation == _launchGeneration && launchedWallpaperId != null)
+                if (rememberWallpaper && result && generation == _launchGeneration && launchedWallpaperId != null)
                 {
                     await PersistLastActiveWallpaperIdAsync(launchedWallpaperId);
                 }
@@ -1032,7 +1032,7 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
             }
         }
 
-        private async Task PersistLastActiveWallpaperIdAsync(string wallpaperId)
+        internal async Task PersistLastActiveWallpaperIdAsync(string wallpaperId)
         {
             try
             {
@@ -1085,16 +1085,7 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
             return false;
         }
 
-        lock (_wallpaperLock)
-        {
-            if (_activeWallpaperIndex >= 0)
-            {
-                _lastActiveWallpaperIndex = _activeWallpaperIndex;
-            }
-            _activeWallpaperIndex = -1;
-            UpdateActiveStates(-1);
-        }
-
+        int indexBeforeStopping = _activeWallpaperIndex;
         bool result = await Task.Run(() =>
         {
             try
@@ -1113,8 +1104,7 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
 
                 using var p = Process.Start(psi);
                 DiagnosticsService.SetAction("Wallpaper Service Waiting for stop process exit");
-                p?.WaitForExit(3000);
-                return true;
+                return p != null && p.WaitForExit(12000) && p.ExitCode == 0 && !AppRunnerProcessProbe();
             }
             catch (Exception ex)
             {
@@ -1122,6 +1112,27 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
                 return false;
             }
         });
+
+        if (!result)
+        {
+            DiagnosticsService.SetAction("Wallpaper Service Idle / Stop failed");
+            return false;
+        }
+
+        lock (_engineProbeLock)
+        {
+            _lastProcessCheck = DateTime.MinValue;
+        }
+
+        lock (_wallpaperLock)
+        {
+            if (indexBeforeStopping > 0)
+            {
+                _lastActiveWallpaperIndex = indexBeforeStopping;
+            }
+            _activeWallpaperIndex = -1;
+            UpdateActiveStates(-1);
+        }
 
         DiagnosticsService.SetAction("Wallpaper Service Idle / Stop complete");
 
@@ -1132,7 +1143,7 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
             SessionStateChanged?.Invoke(this, newSession);
         }
 
-        return result;
+        return true;
     }
 
     public int GetActiveWallpaperIndex() => _activeWallpaperIndex;
@@ -1161,7 +1172,8 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
                 if (IsEngineRunning() && _activeWallpaperIndex > 0)
                 {
                     int activeIndex = _activeWallpaperIndex;
-                    await StopPlaybackAsync();
+                    if (!await StopPlaybackAsync())
+                        return;
 
                     // Wait for the AppRunner process to fully release its GPU handle
                     await WaitForEngineExitAsync(2500);
@@ -1279,9 +1291,10 @@ public async Task<bool> LaunchWallpaperAsync(int index, string? pauseMode = null
             index = _wallpapers.IndexOf(wp);
         }
 
-        if (wp.IsActive || _activeWallpaperIndex == index + 1)
+        if ((wp.IsActive || _activeWallpaperIndex == index + 1) &&
+            IsEngineRunning() && !await StopPlaybackAsync())
         {
-            await StopPlaybackAsync();
+            return false;
         }
 
         // 2. Call library service to delete manifest entry & disk folder

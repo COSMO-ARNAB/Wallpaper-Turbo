@@ -132,6 +132,40 @@ public class SurgicalFixesTests
         Assert.Equal(expected, result);
     }
 
+    [Theory]
+    [InlineData("0.01", 1.0)]
+    [InlineData("0.40", 40.0)]
+    [InlineData("40", 40.0)]
+    [InlineData("1", 90.0)]
+    public void SettingsStore_RoundTripsGlassOpacityAndStaticPreview(string legacyValue, double expectedPercent)
+    {
+        var profile = System.IO.Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = System.IO.Path.Combine(profile.FullName, "appsettings.json");
+            System.IO.File.WriteAllText(path, $$"""{"GlassOpacity": {{legacyValue}}, "LowPowerStaticPreview": true}""");
+            var store = new JsonSettingsStore(path);
+            var settings = store.Load();
+            Assert.Equal(expectedPercent, settings.GlassOpacity);
+            Assert.True(settings.LowPowerStaticPreview);
+
+            AppSettings? changed = null;
+            store.SettingsChanged += (_, updated) => changed = updated;
+            store.Save(settings);
+            Assert.Equal(expectedPercent, changed!.GlassOpacity);
+            Assert.True(changed.LowPowerStaticPreview);
+            Assert.Equal(expectedPercent, store.Load().GlassOpacity);
+
+            var reloaded = new JsonSettingsStore(path).Load();
+            Assert.Equal(expectedPercent, reloaded.GlassOpacity);
+            Assert.True(reloaded.LowPowerStaticPreview);
+        }
+        finally
+        {
+            profile.Delete(recursive: true);
+        }
+    }
+
     private sealed class DummyThumbnailExtractor : IThumbnailExtractor
     {
         public Task<string> ExtractThumbnailAsync(string videoPath, string destinationJpgPath, CancellationToken cancellationToken = default)

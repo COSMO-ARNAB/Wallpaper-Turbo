@@ -561,7 +561,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
         // Sync ActiveWallpaper property based on running state and active title
         var mainVm = App.GetService<MainViewModel>();
-        if (mainVm != null)
+        if (mainVm != null && !IsApplying && !mainVm.IsApplyingWallpaper)
         {
             if (!mainVm.IsEngineRunning)
             {
@@ -647,97 +647,127 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         await ApplyWallpaperAsync(wp);
     }
 
-    public async Task<bool> ApplyWallpaperAsync(WallpaperEntry? target, TimeSpan? timeout = null)
+    internal async Task<bool> ApplyWallpaperAsync(WallpaperEntry? target, bool forceFreshLaunch = false)
     {
-        if (target == null || IsApplying) return false;
-
         var mainVm = App.GetService<MainViewModel>();
-        var previousWallpaper = ActiveWallpaper;
-        var previousPlaying = IsPlaying;
+        if (target == null || IsApplying || mainVm == null || mainVm.IsApplyingWallpaper)
+            return false;
 
+        var previousWallpaper = ActiveWallpaper;
+        bool wasPlaying = mainVm.IsPlaying;
+        bool engineWasRunning = _wallpaperService.IsEngineRunning();
+        string pauseMode = PauseOnMaximized ? "Maximized" : "None";
+        int previousIndex = 0;
+        bool attemptedLaunch = false;
+        string failureMessage = "The wallpaper could not be displayed.";
+
+        async Task<bool> LaunchAndConfirmAsync(int index, bool fresh = false)
+        {
+            return await mainVm.RunWallpaperTransitionAsync(async () =>
+            {
+                if (fresh && _wallpaperService.IsEngineRunning() &&
+                    !await _wallpaperService.StopPlaybackAsync())
+                {
+                    return null;
+                }
+
+                return await _wallpaperService.LaunchWallpaperAsync(index, pauseMode,
+                    forceFreshLaunch: fresh, rememberWallpaper: false) ? index : null;
+            });
+        }
+
+        IsApplying = true;
         try
         {
-            IsApplying = true;
-            using var cts = new CancellationTokenSource(timeout ?? TimeSpan.FromSeconds(5));
-
-            bool success = false;
-            if (mainVm != null)
+            try
             {
-                success = await mainVm.RunWallpaperTransitionAsync(async () =>
+                var wallpapers = await _wallpaperService.GetWallpapersAsync();
+                int index = wallpapers.FindIndex(w => w.Id == target.Id) + 1;
+                int activeIndex = _wallpaperService.GetActiveWallpaperIndex();
+                if (engineWasRunning && activeIndex > 0 && activeIndex <= wallpapers.Count)
                 {
-                    var list = await _wallpaperService.GetWallpapersAsync();
-                    int index = list.IndexOf(target) + 1;
-                    if (index <= 0)
-                    {
-                        return null;
-                    }
+                    previousIndex = activeIndex;
+                    previousWallpaper = wallpapers[activeIndex - 1];
+                }
+                else if (engineWasRunning && previousWallpaper != null)
+                {
+                    previousIndex = wallpapers.FindIndex(w => w.Id == previousWallpaper.Id) + 1;
+                }
 
-                    RegisterPlayedWallpaper(target);
-                    LastDisplayedWallpaper = target;
-                    if (!await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None")) return null;
-                    ActiveWallpaper = target;
-                    IsPlaying = true;
-
-                    // Notify MainViewModel of active wallpaper details
-                    mainVm.SetActiveWallpaperInfo(target.Title, $"{target.Resolution} • {target.Fps}");
-                    return index;
-                });
-            }
-            else
-            {
-                var list = await _wallpaperService.GetWallpapersAsync();
-                int index = list.IndexOf(target) + 1;
                 if (index > 0)
                 {
-                    RegisterPlayedWallpaper(target);
-                    LastDisplayedWallpaper = target;
-                    await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None");
-                    ActiveWallpaper = target;
-                    IsPlaying = true;
-                    success = true;
-                }
-            }
-
-            if (!success)
-            {
-                throw new InvalidOperationException($"Wallpaper '{target.Title}' could not be launched.");
-            }
-
-            return true;
-        }
-        catch (Exception ex)
-        {
-            // Roll back to previous active wallpaper and notify UI modal
-            ActiveWallpaper = previousWallpaper;
-            IsPlaying = previousPlaying;
-
-            if (mainVm != null && previousWallpaper != null && previousPlaying)
-            {
-                try
-                {
-                    var list = await _wallpaperService.GetWallpapersAsync();
-                    int prevIndex = list.IndexOf(previousWallpaper) + 1;
-                    if (prevIndex > 0)
+                    attemptedLaunch = true;
+                    if (await LaunchAndConfirmAsync(index, forceFreshLaunch))
                     {
-                        await _wallpaperService.LaunchWallpaperAsync(prevIndex, PauseOnMaximized ? "Maximized" : "None");
-                        mainVm.SetActiveWallpaperInfo(previousWallpaper.Title, $"{previousWallpaper.Resolution} • {previousWallpaper.Fps}");
+                        mainVm.SetActiveWallpaperInfo(target.Title, $"{target.Resolution} • {target.Fps}");
+                        mainVm.UpdateEngineStatus();
+                        mainVm.IsPlaying = true;
+                        IsPlaying = true;
+                        ActiveWallpaper = target;
+                        await _wallpaperService.PersistLastActiveWallpaperIdAsync(target.Id);
+                        return true;
                     }
                 }
-                catch { }
+                else
+                {
+                    failureMessage = "The wallpaper is no longer in the library.";
+                }
             }
-
-            string errorMessage = $"Failed to apply \"{target.Title}\" ({ex.Message}). Rolled back to \"{previousWallpaper?.Title ?? "None"}\".";
-            ApplyRollbackError?.Invoke(this, errorMessage);
-
-            if (mainVm != null)
+            catch (Exception ex)
             {
-                mainVm.DialogTitle = "Apply Wallpaper Failed";
-                mainVm.DialogMessage = errorMessage;
-                mainVm.IsDialogCancelVisible = false;
-                mainVm.DialogConfirmCommand = new RelayCommand(() => mainVm.IsDialogVisible = false);
-                mainVm.IsDialogVisible = true;
+                failureMessage = ex.Message;
             }
 
+            string recoveryMessage = string.Empty;
+            if (attemptedLaunch)
+            {
+                bool restored = false;
+                try
+                {
+                    if (previousIndex > 0 && previousWallpaper != null)
+                    {
+                        restored = await LaunchAndConfirmAsync(previousIndex);
+                        if (restored && !wasPlaying)
+                            restored = await _wallpaperService.PausePlaybackAsync();
+                    }
+                    else if (!engineWasRunning)
+                    {
+                        if (_wallpaperService.IsEngineRunning())
+                            await _wallpaperService.StopPlaybackAsync();
+                        restored = !_wallpaperService.IsEngineRunning();
+                    }
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] Wallpaper rollback failed: {ex.Message}");
+                }
+
+                if (restored && previousIndex > 0 && previousWallpaper != null)
+                {
+                    mainVm.SetActiveWallpaperInfo(previousWallpaper.Title, $"{previousWallpaper.Resolution} • {previousWallpaper.Fps}");
+                    ActiveWallpaper = previousWallpaper;
+                    recoveryMessage = " Restored the previous wallpaper.";
+                }
+                else
+                {
+                    mainVm.SetActiveWallpaperInfo("No Active Wallpaper", "None");
+                    ActiveWallpaper = null;
+                    if (!restored)
+                        recoveryMessage = " The previous playback state could not be restored.";
+                }
+
+                mainVm.UpdateEngineStatus();
+                mainVm.IsPlaying = restored && mainVm.IsEngineRunning && wasPlaying;
+                IsPlaying = mainVm.IsPlaying;
+            }
+
+            string errorMessage = $"Failed to apply \"{target.Title}\". {failureMessage}{recoveryMessage}";
+            ApplyRollbackError?.Invoke(this, errorMessage);
+            mainVm.DialogTitle = "Apply Wallpaper Failed";
+            mainVm.DialogMessage = errorMessage;
+            mainVm.IsDialogCancelVisible = false;
+            mainVm.DialogConfirmCommand = new RelayCommand(() => mainVm.IsDialogVisible = false);
+            mainVm.IsDialogVisible = true;
             return false;
         }
         finally
@@ -762,40 +792,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task TripleClickPlayWallpaperAsync(WallpaperEntry? wp)
-    {
-        if (wp == null) return;
-
-        var mainVm = App.GetService<MainViewModel>();
-        await mainVm.RunWallpaperTransitionAsync(async () =>
-        {
-            var list = await _wallpaperService.GetWallpapersAsync();
-            int index = list.IndexOf(wp) + 1;
-            if (index <= 0)
-            {
-                return null;
-            }
-
-            RegisterPlayedWallpaper(wp);
-            LastDisplayedWallpaper = wp;
-
-            // 1. Force close any previous wallpaper completely first
-            if (mainVm.IsEngineRunning)
-            {
-                await _wallpaperService.StopPlaybackAsync();
-                await Task.Delay(500); // Give it a short delay for OS process cleanup
-            }
-
-            // 2. Play the new wallpaper fresh from scratch (forcing fresh process)
-            if (!await _wallpaperService.LaunchWallpaperAsync(index, PauseOnMaximized ? "Maximized" : "None", forceFreshLaunch: true)) return null;
-            ActiveWallpaper = wp;
-
-            // 3. Update main status details
-            mainVm.UpdateEngineStatus();
-            mainVm.SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
-            return index;
-        });
-    }
+    private Task TripleClickPlayWallpaperAsync(WallpaperEntry? wp) =>
+        ApplyWallpaperAsync(wp, forceFreshLaunch: true);
 
     // ── Persistent Recently Used History Engine ────────────────────────────────
     

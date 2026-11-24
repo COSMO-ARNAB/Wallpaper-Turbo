@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using WallpaperTurbo.Core.Interop;
 using WallpaperTurbo.Core.Services.Performance;
 
 namespace WallpaperTurbo.Core.Services.Watchdog;
@@ -22,12 +23,6 @@ public sealed class ForegroundWindowWatcher : IDisposable
     private bool _disposed;
     private PauseMode _pauseMode = PauseMode.Maximized;
 
-    private IntPtr _lastHwnd = IntPtr.Zero;
-    private RECT _lastRect;
-    private bool _lastResult;
-    private string? _lastPauseReason;
-    private PauseMode _lastCachedPauseMode;
-
     public PauseMode PauseMode
     {
         get => _pauseMode;
@@ -36,7 +31,6 @@ public sealed class ForegroundWindowWatcher : IDisposable
             if (_pauseMode != value)
             {
                 _pauseMode = value;
-                _lastHwnd = IntPtr.Zero;
                 if (value == PauseMode.None && _lastState)
                 {
                     _lastState = false;
@@ -154,7 +148,6 @@ public sealed class ForegroundWindowWatcher : IDisposable
     /// Returns true when <paramref name="hwnd"/> (or a window above the wallpaper on its
     /// monitor) obscures the desktop. <paramref name="pauseReason"/> names the culprit
     /// window and the exact check that fired, for pause-misfire diagnosis.
-    /// Fast-returns cached result if foreground HWND and bounds are unchanged since last check.
     /// </summary>
     private bool CheckIfWindowObscuresScreen(IntPtr hwnd, bool captureReason, out string? pauseReason)
     {
@@ -163,30 +156,9 @@ public sealed class ForegroundWindowWatcher : IDisposable
             return false;
 
         bool hasRect = GetWindowRect(hwnd, out RECT currentRect);
-        if (hasRect &&
-            hwnd == _lastHwnd &&
-            currentRect.Left == _lastRect.Left &&
-            currentRect.Top == _lastRect.Top &&
-            currentRect.Right == _lastRect.Right &&
-            currentRect.Bottom == _lastRect.Bottom &&
-            PauseMode == _lastCachedPauseMode)
-        {
-            pauseReason = _lastPauseReason;
-            return _lastResult;
-        }
-
-        bool result = CheckIfWindowObscuresScreenCore(hwnd, captureReason, currentRect, hasRect, out pauseReason);
-
-        if (hasRect)
-        {
-            _lastHwnd = hwnd;
-            _lastRect = currentRect;
-            _lastResult = result;
-            _lastPauseReason = pauseReason;
-            _lastCachedPauseMode = PauseMode;
-        }
-
-        return result;
+        // The slow path also considers other windows on the monitor. Those can change
+        // between polls even if the foreground window and its bounds are unchanged.
+        return CheckIfWindowObscuresScreenCore(hwnd, captureReason, currentRect, hasRect, out pauseReason);
     }
 
     private bool CheckIfWindowObscuresScreenCore(IntPtr hwnd, bool captureReason, RECT fgRect, bool hasRect, out string? pauseReason)
@@ -213,10 +185,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
             return false;
         }
 
-        // Check if the window is a transparent click-through overlay (e.g. FPS counters, screen recorders).
-        // GWL_EXSTYLE = -20, WS_EX_TRANSPARENT = 0x00000020.
-        int exStyle = GetWindowLong(hwnd, -20);
-        if ((exStyle & 0x00000020) != 0)
+        if (IsTransparentOverlay(hwnd))
         {
             return false;
         }
@@ -260,7 +229,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
                 long monitorArea = (long)monitorWidth * monitorHeight;
                 long workArea = (long)(workRect.Right - workRect.Left) * (workRect.Bottom - workRect.Top);
 
-                uint currentPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+                uint currentPid = (uint)Environment.ProcessId;
 
                 // 1. FAST PATH: Check if the foreground window itself is maximized/fullscreen.
                 // Exclude desktop, taskbar, start menu, and our own processes.
@@ -336,13 +305,10 @@ public sealed class ForegroundWindowWatcher : IDisposable
 
                         if (!DesktopClasses.Contains(wndName))
                         {
-                            // Exclude transparent overlays
-                            int wndExStyle = GetWindowLong(wnd, -20);
-                            bool transparent = (wndExStyle & 0x00000020) != 0;
                             int wndCloaked = 0;
                             DwmGetWindowAttribute(wnd, 14, out wndCloaked, sizeof(int));
 
-                            if (!transparent && wndCloaked == 0)
+                            if (wndCloaked == 0 && !IsTransparentOverlay(wnd))
                             {
                                 // Exclude UI process (ExcludedPid)
                                 if (ownerPid != currentPid && (ExcludedPid <= 0 || ownerPid != (uint)ExcludedPid))
@@ -407,12 +373,16 @@ public sealed class ForegroundWindowWatcher : IDisposable
         return false;
     }
 
-    private static int GetWindowLong(IntPtr hWnd, int nIndex)
+    private static bool IsTransparentOverlay(IntPtr hwnd)
     {
-        if (IntPtr.Size == 8)
-            return (int)GetWindowLongPtr64(hWnd, nIndex);
-        else
-            return GetWindowLong32(hWnd, nIndex);
+        var style = (NativeMethods.WindowStyles)NativeMethods.GetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE);
+        if ((style & NativeMethods.WindowStyles.WS_EX_TRANSPARENT) != 0)
+            return true;
+
+        // Some GPU overlays keep a visible, screen-sized window at zero opacity while idle.
+        return (style & NativeMethods.WindowStyles.WS_EX_LAYERED) != 0 &&
+               NativeMethods.GetLayeredWindowAttributes(hwnd, out _, out byte alpha, out uint flags) &&
+               (flags & NativeMethods.LWA_ALPHA) != 0 && alpha == 0;
     }
 
     public void Dispose()
@@ -487,12 +457,6 @@ public sealed class ForegroundWindowWatcher : IDisposable
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out int pvAttribute, int cbAttribute);
-
-    [DllImport("user32.dll", EntryPoint = "GetWindowLong")]
-    private static extern int GetWindowLong32(IntPtr hWnd, int nIndex);
-
-    [DllImport("user32.dll", EntryPoint = "GetWindowLongPtr")]
-    private static extern IntPtr GetWindowLongPtr64(IntPtr hWnd, int nIndex);
 
     [DllImport("user32.dll")]
     private static extern IntPtr GetTopWindow(IntPtr hWnd);

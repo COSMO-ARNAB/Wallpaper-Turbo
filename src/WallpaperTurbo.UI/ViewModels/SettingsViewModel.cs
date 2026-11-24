@@ -84,7 +84,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             _selectedTheme = settings.Theme;
             _selectedLayout = settings.Layout;
             _selectedGlassBackdrop = settings.GlassBackdrop == "Acrylic" ? "Glass" : settings.GlassBackdrop;
-            _selectedGlassOpacityPercent = (int)Math.Round(AppSettings.NormalizeGlassOpacity(settings.GlassOpacity));
+            _selectedGlassOpacityPercent = (int)settings.GlassOpacity;
             _useHardwareAcceleration = settings.UseHardwareAcceleration;
             _pauseOnFullscreen = settings.PauseOnMaximized;
             _muteWallpaperAudio = settings.MuteAudio;
@@ -125,7 +125,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
                 if (SelectedTheme != newSettings.Theme) SelectedTheme = newSettings.Theme;
                 if (SelectedLayout != newSettings.Layout) SelectedLayout = newSettings.Layout;
                 if (SelectedGlassBackdrop != newSettings.GlassBackdrop) SelectedGlassBackdrop = newSettings.GlassBackdrop;
-                int newPercent = (int)Math.Round(AppSettings.NormalizeGlassOpacity(newSettings.GlassOpacity));
+                int newPercent = (int)newSettings.GlassOpacity;
                 if (SelectedGlassOpacityPercent != newPercent) SelectedGlassOpacityPercent = newPercent;
                 if (PauseOnFullscreen != newSettings.PauseOnMaximized) PauseOnFullscreen = newSettings.PauseOnMaximized;
                 if (MuteWallpaperAudio != newSettings.MuteAudio) MuteWallpaperAudio = newSettings.MuteAudio;
@@ -301,8 +301,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         get => _settingsStore.Load().GlassOpacity;
         set
         {
-            var normalized = AppSettings.NormalizeGlassOpacity(value);
-            SelectedGlassOpacityPercent = (int)Math.Round(normalized);
+            SelectedGlassOpacityPercent = (int)Math.Clamp(double.IsFinite(value) ? Math.Round(value) : 40.0, 0.0, 90.0);
         }
     }
 
@@ -310,9 +309,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     {
         if (_isSyncing) return;
 
-        var normalized = AppSettings.NormalizeGlassOpacity(value);
         var settings = _settingsStore.Load();
-        settings.GlassOpacity = normalized;
+        settings.GlassOpacity = value;
         _settingsStore.Save(settings);
     }
 

@@ -82,11 +82,14 @@ public class WallpaperServiceArgsTests
     {
         var service = new WallpaperService(
             new FakeLibraryService(), new FakeSettingsStore(), new FakeGpuPreferenceService());
+        // Exercise pipe invalidation without sending a stop command to the developer's runner.
+        string missingRunner = System.IO.Path.Combine(System.IO.Path.GetTempPath(), Guid.NewGuid().ToString(), "WallpaperTurbo.AppRunner.exe");
+        SetField(service, "_appRunnerExePath", missingRunner);
 
         service.SetExplicitPipeName("WallpaperTurbo_IPC_9_test");
         Assert.NotNull(GetField<string?>(service, "_explicitIpcPipeName"));
 
-        await service.StopPlaybackAsync();
+        Assert.False(await service.StopPlaybackAsync());
         Assert.Null(GetField<string?>(service, "_explicitIpcPipeName"));
     }
 

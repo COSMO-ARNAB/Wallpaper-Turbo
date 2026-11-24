@@ -448,7 +448,7 @@ internal static class Program
 
         if (isStop)
         {
-            StopRunningInstances();
+            if (!StopRunningInstances()) return 1;
             UpdateActiveStateFile(-1, "No Active Wallpaper", false);
             return 0;
         }
@@ -548,7 +548,7 @@ internal static class Program
 
         if (isDetach)
         {
-            StopRunningInstances();
+            if (!StopRunningInstances()) return 1;
 
             string? processPath = Environment.ProcessPath;
             if (string.IsNullOrEmpty(processPath))
@@ -2331,7 +2331,7 @@ internal static class Program
             : $"0x{p.ToInt32():X}";
     }
 
-    private static void StopRunningInstances()
+    private static bool StopRunningInstances()
     {
         uint currentId = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
         var targetPids = new System.Collections.Generic.HashSet<uint>();
@@ -2449,18 +2449,32 @@ internal static class Program
         try
         {
             int stoppedCount = 0;
+            bool allStopped = true;
             foreach (uint pid in targetPids)
             {
                 try
                 {
                     using var process = System.Diagnostics.Process.GetProcessById((int)pid);
                     process.Kill(true); // Kill process and its children recursively
-                    process.WaitForExit(3000);
-                    stoppedCount++;
-                    Console.WriteLine($"Successfully terminated Wallpaper Turbo process (PID: {pid}).");
+                    // Driver teardown can outlast Kill even when the stop request succeeds.
+                    if (process.WaitForExit(8000))
+                    {
+                        stoppedCount++;
+                        Console.WriteLine($"Successfully terminated Wallpaper Turbo process (PID: {pid}).");
+                    }
+                    else
+                    {
+                        allStopped = false;
+                        Console.WriteLine($"Timed out stopping Wallpaper Turbo process (PID: {pid}).");
+                    }
+                }
+                catch (ArgumentException)
+                {
+                    // The process exited after discovery.
                 }
                 catch (Exception ex)
                 {
+                    allStopped = false;
                     Console.WriteLine($"Failed to stop process {pid}: {ex.Message}");
                 }
             }
@@ -2469,14 +2483,17 @@ internal static class Program
             {
                 Console.WriteLine($"Stopped {stoppedCount} running instance(s) of Wallpaper Turbo.");
             }
-            else
+            else if (allStopped)
             {
                 Console.WriteLine("No other running instances of Wallpaper Turbo found.");
             }
+
+            return allStopped;
         }
         catch (Exception ex)
         {
             Console.WriteLine($"Error terminating processes: {ex.Message}");
+            return false;
         }
     }
 

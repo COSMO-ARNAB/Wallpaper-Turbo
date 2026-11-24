@@ -218,7 +218,7 @@ public static class WindowUtil
             int newExStyle = exStyle | (int)NativeMethods.WindowStyles.WS_EX_LAYERED;
             NativeMethods.SetWindowLong(hwnd, NativeMethods.GWL_EXSTYLE, newExStyle);
         }
-        NativeMethods.SetLayeredWindowAttributes(hwnd, 0, transparency, 2); // 2 = LWA_ALPHA
+        NativeMethods.SetLayeredWindowAttributes(hwnd, 0, transparency, NativeMethods.LWA_ALPHA);
     }
 
     public static void MakeChildrenTransparent(IntPtr parent)

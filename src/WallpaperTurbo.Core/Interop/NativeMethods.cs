@@ -19,6 +19,7 @@ public static class NativeMethods
 
     public const int GWL_STYLE = -16;
     public const int GWL_EXSTYLE = -20;
+    public const uint LWA_ALPHA = 0x0002;
 
     public static readonly IntPtr HWND_BOTTOM =
         new(1);
@@ -198,6 +199,10 @@ public static class NativeMethods
         uint crKey,
         byte bAlpha,
         uint dwFlags);
+
+    [DllImport("user32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    public static extern bool GetLayeredWindowAttributes(IntPtr hwnd, out uint colorKey, out byte alpha, out uint flags);
 
     [DllImport("user32.dll")]
     public static extern int MapWindowPoints(

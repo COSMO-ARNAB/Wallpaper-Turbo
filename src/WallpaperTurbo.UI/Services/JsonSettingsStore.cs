@@ -14,11 +14,12 @@ public class JsonSettingsStore : ISettingsStore
 
     public event EventHandler<AppSettings>? SettingsChanged;
 
-    public JsonSettingsStore()
+    public JsonSettingsStore() : this(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo", "appsettings.json"))
     {
-        string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo");
-        _filePath = Path.Combine(appDataDir, "appsettings.json");
     }
+
+    internal JsonSettingsStore(string filePath) => _filePath = filePath;
 
     public AppSettings Load()
     {
@@ -96,7 +97,8 @@ public class JsonSettingsStore : ISettingsStore
             GlassBackdrop = source.GlassBackdrop,
             GlassOpacity = source.GlassOpacity,
             UseHardwareAcceleration = source.UseHardwareAcceleration,
-            BatterySaverEnabled = source.BatterySaverEnabled
+            BatterySaverEnabled = source.BatterySaverEnabled,
+            LowPowerStaticPreview = source.LowPowerStaticPreview
         };
     }
 }
