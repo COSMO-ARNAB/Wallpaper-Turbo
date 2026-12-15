@@ -74,7 +74,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _layoutHostViewModel = layoutHostViewModel;
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _hardwareDetector = hardwareDetector ?? new WindowsHardwareDetector();
-        _useHardwareAcceleration = !_wallpaperService.UseSoftwareDecoding;
 
         // Hydrate from settings store
         var settings = _settingsStore.Load();
@@ -83,9 +82,12 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         {
             _selectedTheme = settings.Theme;
             _selectedLayout = settings.Layout;
-            _selectedGlassBackdrop = settings.GlassBackdrop == "Acrylic" ? "Glass" : settings.GlassBackdrop;
+            _selectedLanguage = string.IsNullOrWhiteSpace(settings.Language) ? "English" : settings.Language;
+            _performanceMode = string.IsNullOrWhiteSpace(settings.PerformanceMode) ? "Balanced" : settings.PerformanceMode;
+            _selectedGlassBackdrop = NormalizeGlassBackdrop(settings.GlassBackdrop);
             _selectedGlassOpacityPercent = (int)settings.GlassOpacity;
             _useHardwareAcceleration = settings.UseHardwareAcceleration;
+            _wallpaperService.UseSoftwareDecoding = !settings.UseHardwareAcceleration;
             _pauseOnFullscreen = settings.PauseOnMaximized;
             _muteWallpaperAudio = settings.MuteAudio;
             _selectedGpuPreference = settings.GpuPreference;
@@ -117,17 +119,30 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     private void OnSettingsStoreChanged(object? sender, AppSettings newSettings)
     {
-        App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+        if (_disposed) return;
+
+        void Apply()
         {
+            if (_disposed) return;
+
             _isSyncing = true;
             try
             {
                 if (SelectedTheme != newSettings.Theme) SelectedTheme = newSettings.Theme;
                 if (SelectedLayout != newSettings.Layout) SelectedLayout = newSettings.Layout;
-                if (SelectedGlassBackdrop != newSettings.GlassBackdrop) SelectedGlassBackdrop = newSettings.GlassBackdrop;
+                var normalizedLanguage = string.IsNullOrWhiteSpace(newSettings.Language) ? "English" : newSettings.Language;
+                if (SelectedLanguage != normalizedLanguage) SelectedLanguage = normalizedLanguage;
+                var normalizedPerformance = string.IsNullOrWhiteSpace(newSettings.PerformanceMode) ? "Balanced" : newSettings.PerformanceMode;
+                if (PerformanceMode != normalizedPerformance) PerformanceMode = normalizedPerformance;
+                var normalizedBackdrop = NormalizeGlassBackdrop(newSettings.GlassBackdrop);
+                if (SelectedGlassBackdrop != normalizedBackdrop) SelectedGlassBackdrop = normalizedBackdrop;
                 int newPercent = (int)newSettings.GlassOpacity;
                 if (SelectedGlassOpacityPercent != newPercent) SelectedGlassOpacityPercent = newPercent;
+                if (UseHardwareAcceleration != newSettings.UseHardwareAcceleration) UseHardwareAcceleration = newSettings.UseHardwareAcceleration;
+                _wallpaperService.UseSoftwareDecoding = !newSettings.UseHardwareAcceleration;
+                var expectedPauseProfile = newSettings.PauseOnMaximized ? "Maximized" : "Disabled";
                 if (PauseOnFullscreen != newSettings.PauseOnMaximized) PauseOnFullscreen = newSettings.PauseOnMaximized;
+                if (ActivePauseProfile != expectedPauseProfile) ActivePauseProfile = expectedPauseProfile;
                 if (MuteWallpaperAudio != newSettings.MuteAudio) MuteWallpaperAudio = newSettings.MuteAudio;
                 if (SelectedGpuPreference != newSettings.GpuPreference) SelectedGpuPreference = newSettings.GpuPreference;
                 if (AutoStartWallpaperEngine != newSettings.AutoStartWallpaperEngine) AutoStartWallpaperEngine = newSettings.AutoStartWallpaperEngine;
@@ -139,7 +154,25 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             {
                 _isSyncing = false;
             }
-        }));
+        }
+
+        var dispatcher = App.Current?.Dispatcher;
+        if (dispatcher != null)
+        {
+            dispatcher.BeginInvoke(new Action(Apply));
+        }
+        else
+        {
+            Apply();
+        }
+    }
+
+    private static string NormalizeGlassBackdrop(string? backdrop)
+    {
+        if (string.IsNullOrWhiteSpace(backdrop)) return "Mica";
+        return string.Equals(backdrop, "Acrylic", StringComparison.OrdinalIgnoreCase)
+            ? "Glass"
+            : backdrop;
     }
 
     partial void OnBatterySaverEnabledChanged(bool value)
@@ -148,6 +181,58 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
         var settings = _settingsStore.Load();
         settings.BatterySaverEnabled = value;
+        _settingsStore.Save(settings);
+    }
+
+    partial void OnSelectedLanguageChanged(string value)
+    {
+        if (_isSyncing || string.IsNullOrWhiteSpace(value)) return;
+
+        var settings = _settingsStore.Load();
+        settings.Language = value;
+        _settingsStore.Save(settings);
+    }
+
+    partial void OnPerformanceModeChanged(string value)
+    {
+        if (_isSyncing || string.IsNullOrWhiteSpace(value)) return;
+
+        var settings = _settingsStore.Load();
+        settings.PerformanceMode = value;
+
+        _isSyncing = true;
+        try
+        {
+            if (string.Equals(value, "Power Saver", StringComparison.OrdinalIgnoreCase))
+            {
+                BatterySaverEnabled = true;
+                LowPowerStaticPreview = true;
+                settings.BatterySaverEnabled = true;
+                settings.LowPowerStaticPreview = true;
+            }
+            else if (string.Equals(value, "High Performance", StringComparison.OrdinalIgnoreCase))
+            {
+                BatterySaverEnabled = false;
+                LowPowerStaticPreview = false;
+                UseHardwareAcceleration = true;
+                _wallpaperService.UseSoftwareDecoding = false;
+                settings.BatterySaverEnabled = false;
+                settings.LowPowerStaticPreview = false;
+                settings.UseHardwareAcceleration = true;
+            }
+            else if (string.Equals(value, "Balanced", StringComparison.OrdinalIgnoreCase))
+            {
+                BatterySaverEnabled = false;
+                LowPowerStaticPreview = false;
+                settings.BatterySaverEnabled = false;
+                settings.LowPowerStaticPreview = false;
+            }
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+
         _settingsStore.Save(settings);
     }
 
@@ -435,34 +520,41 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private async Task ResetAllSettingsAsync()
     {
         // Reset via settings store
-        var defaultSettings = new AppSettings(); // Theme: Dark, Layout: Minimal, PauseOnMaximized: true, MuteAudio: true
-        _settingsStore.Save(defaultSettings);
+        var defaultSettings = new AppSettings(); // Theme: Dark, Layout: Minimal, GlassBackdrop: Mica, PauseOnMaximized: true, MuteAudio: true
 
         _isSyncing = true;
         try
         {
-            UseHardwareAcceleration = true;
-            ActivePauseProfile = "Maximized";
-            PauseOnFullscreen = true;
-            SelectedTheme = "Dark";
-            SelectedLayout = "Minimal";
-            SelectedGlassBackdrop = "Glass";
-            SelectedGlassOpacityPercent = 40;
-            MuteWallpaperAudio = true;
-            SelectedGpuPreference = GpuPreference.Auto;
-            AutoStartWallpaperEngine = true;
-            RememberLastWallpaper = true;
-            PerformanceMode = "Balanced";
-            BatterySaverEnabled = false;
-            LowPowerStaticPreview = false;
+            UseHardwareAcceleration = defaultSettings.UseHardwareAcceleration;
+            ActivePauseProfile = defaultSettings.PauseOnMaximized ? "Maximized" : "Disabled";
+            PauseOnFullscreen = defaultSettings.PauseOnMaximized;
+            SelectedTheme = defaultSettings.Theme;
+            SelectedLayout = defaultSettings.Layout;
+            SelectedLanguage = defaultSettings.Language;
+            SelectedGlassBackdrop = NormalizeGlassBackdrop(defaultSettings.GlassBackdrop);
+            SelectedGlassOpacityPercent = (int)defaultSettings.GlassOpacity;
+            MuteWallpaperAudio = defaultSettings.MuteAudio;
+            SelectedGpuPreference = defaultSettings.GpuPreference;
+            AutoStartWallpaperEngine = defaultSettings.AutoStartWallpaperEngine;
+            RememberLastWallpaper = defaultSettings.RememberLastWallpaper;
+            PerformanceMode = defaultSettings.PerformanceMode;
+            BatterySaverEnabled = defaultSettings.BatterySaverEnabled;
+            LowPowerStaticPreview = defaultSettings.LowPowerStaticPreview;
         }
         finally
         {
             _isSyncing = false;
         }
 
-        _wallpaperService.ActivePauseProfile = "Maximized";
-        _ = _wallpaperService.SetMuteAsync(true);
+        _settingsStore.Save(defaultSettings);
+
+        _wallpaperService.UseSoftwareDecoding = !defaultSettings.UseHardwareAcceleration;
+        _wallpaperService.ActivePauseProfile = defaultSettings.PauseOnMaximized ? "Maximized" : "Disabled";
+        _ = _wallpaperService.SetMuteAsync(defaultSettings.MuteAudio);
+        if (Enum.TryParse<LayoutMode>(defaultSettings.Layout, out var defaultLayout))
+        {
+            _layoutHostViewModel.SwitchLayout(defaultLayout);
+        }
         Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Dark);
 
         _gpuSwitchCts?.Cancel();

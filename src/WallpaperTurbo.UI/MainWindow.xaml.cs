@@ -1,7 +1,9 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using WallpaperTurbo.UI.Services;
 using WallpaperTurbo.UI.Services.Theme;
 using WallpaperTurbo.UI.ViewModels;
@@ -13,6 +15,8 @@ namespace WallpaperTurbo.UI;
 /// </summary>
 public partial class MainWindow : Window
 {
+    private DispatcherOperation? _micaTransition;
+
     private readonly IWallpaperPreviewService _previewService;
     private readonly DiagnosticsService _diagnostics;
     private readonly PresentationManager _presentation;
@@ -156,17 +160,69 @@ public partial class MainWindow : Window
 
     private void OnSourceInitialized(object? sender, EventArgs e)
     {
+        if (PresentationSource.FromVisual(this) is HwndSource source)
+            source.AddHook(ApplyMaximizedBounds);
+
         // HWND is guaranteed valid here — apply backdrop as early as possible.
         // This covers the case where PresentationManager fired before Loaded.
         ApplyBackdropAttributes();
     }
+
+    private static IntPtr ApplyMaximizedBounds(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        const int wmGetMinMaxInfo = 0x0024;
+        const uint nearestMonitor = 2;
+        if (message != wmGetMinMaxInfo)
+            return IntPtr.Zero;
+
+        var monitor = MonitorFromWindow(hwnd, nearestMonitor);
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (monitor == IntPtr.Zero || !GetMonitorInfo(monitor, ref info))
+            return IntPtr.Zero;
+
+        var limits = Marshal.PtrToStructure<MinMaxInfo>(lParam);
+        limits.MaxPosition.X = info.Work.Left - info.Bounds.Left;
+        limits.MaxPosition.Y = info.Work.Top - info.Bounds.Top;
+        limits.MaxSize.X = info.Work.Right - info.Work.Left;
+        limits.MaxSize.Y = info.Work.Bottom - info.Work.Top;
+        Marshal.StructureToPtr(limits, lParam, false);
+        handled = true;
+        return IntPtr.Zero;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativePoint
+    {
+        public int X, Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MinMaxInfo
+    {
+        public NativePoint Reserved, MaxSize, MaxPosition, MinTrackSize, MaxTrackSize;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public WallpaperTurbo.Core.Interop.NativeMethods.RECT Bounds, Work;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint flags);
+
+    [DllImport("user32.dll", EntryPoint = "GetMonitorInfoW")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(IntPtr monitor, ref MonitorInfo info);
 
     private void OnWindowActivated(object? sender, EventArgs e)
     {
         // Re-apply after activation: DWM can drop/reset the backdrop after
         // minimize/restore, monitor/DPI changes, or theme transitions.
         // Without this, the window can stay stuck on a grey/fallback frame.
-        ApplyBackdropAttributes();
+        if (_micaTransition == null) ApplyBackdropAttributes();
     }
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
@@ -183,7 +239,7 @@ public partial class MainWindow : Window
             try { App.GetService<TelemetryService>()?.Resume(); } catch { }
             // Restored from minimized/maximized toggle — DWM may have reset
             // DWMWA_SYSTEMBACKDROP_TYPE to Auto. Re-apply without changing colors.
-            ApplyBackdropAttributes();
+            if (_micaTransition == null) ApplyBackdropAttributes();
         }
     }
 
@@ -214,9 +270,20 @@ public partial class MainWindow : Window
 
     private void UpdateSystemBackdrop()
     {
-        // Thin wrapper kept for the PresentationManager.PropertyChanged path.
-        // Delegates to the single authoritative helper so ordering/HRESULT handling is consistent.
-        ApplyBackdropAttributes();
+        if (_presentation.BackdropMode != WindowBackdropMode.Tabbed || !IsVisible)
+        {
+            _micaTransition?.Abort();
+            _micaTransition = null;
+            ApplyBackdropAttributes();
+            return;
+        }
+
+        // Render the prepared tint (or the idle cover) before changing the native material.
+        _micaTransition = Dispatcher.InvokeAsync(() =>
+        {
+            _micaTransition = null;
+            ApplyBackdropAttributes();
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>
@@ -251,7 +318,7 @@ public partial class MainWindow : Window
     {
         Services.StartupDiagnostics.LogWithMemory("MainWindow.Loaded event");
         Services.StartupDiagnostics.StartHeartbeat(Dispatcher);
-        ApplyBackdropAttributes();
+        if (_micaTransition == null) ApplyBackdropAttributes();
     }
 
     private void Header_MouseLeftButtonDown(object sender, System.Windows.Input.MouseButtonEventArgs e)

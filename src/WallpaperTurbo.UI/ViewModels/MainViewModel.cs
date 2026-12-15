@@ -232,6 +232,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private MonitorTopologyItem? _selectedMonitor;
 
+    public DashboardViewModel Dashboard => _dashboardViewModel;
+    public System.Collections.Generic.IReadOnlyList<string> ReleaseNotes => CurrentVersionHighlights;
+
     public bool IsDashboardActive => CurrentPageViewModel is DashboardViewModel;
     public bool IsLibraryActive => CurrentPageViewModel is LibraryViewModel;
     public bool IsSettingsActive => CurrentPageViewModel is SettingsViewModel;
@@ -338,12 +341,20 @@ public partial class MainViewModel : ObservableObject, IDisposable
         StartupDiagnostics.LogWithMemory("MainViewModel constructor EXIT");
     }
 
-    private void OnMetricsUpdated(TelemetryMetrics m)
+    internal void OnMetricsUpdated(TelemetryMetrics m)
     {
         // Update global performance status footer strings using high-efficiency property checks
         bool running = _wallpaperService.IsEngineRunning();
         Telemetry.Update(m, running);
         if (IsEngineRunning != running) IsEngineRunning = running;
+
+        if (!_isRecovering && running && IsEngineStartupTimedOut &&
+            _wallpaperService.ActiveSession is { IsActive: true, IsPlaying: true })
+        {
+            IsEngineStartupTimedOut = false;
+            EngineStartupMessage = string.Empty;
+            _wallpaperVisibility.SetEngineExpected(true);
+        }
         
         string statusText = running ? "ENGINE RUNNING" : "ENGINE STOPPED";
         if (EngineStatusText != statusText) EngineStatusText = statusText;
@@ -617,13 +628,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
                     result.ActiveWallpaper.Title,
                     $"{result.ActiveWallpaper.Resolution} • {result.ActiveWallpaper.Fps}");
                 _dashboardViewModel.LastDisplayedWallpaper = result.ActiveWallpaper;
+                IsPlaying = _wallpaperService.ActiveSession?.IsPlaying ?? false;
             }
         }
         UpdateEngineStatus();
-        if (engineExpected)
-        {
-            Presentation.ApplyMicaWallpaper(result.ActiveWallpaper!.Thumbnail);
-        }
     }
 
     internal async Task<StartupResult> StartWallpaperEngineAsync(WallpaperStartupCoordinator coordinator, bool retry = false)
@@ -887,6 +895,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnWallpaperMetadataChanged(object? sender, WallpaperEntry e)
     {
+        _wallpaperService.RefreshActiveWallpaperMetadata(e);
         var dispatcher = System.Windows.Application.Current?.Dispatcher;
         if (dispatcher == null)
         {
@@ -968,14 +977,14 @@ public partial class MainViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RequestInstallUpdate()
     {
-        if (_updater.State != UpdateState.ReadyToInstall) return;
+        if (!_updater.CanInstall) return;
 
         var version = _updater.AvailableVersionText;
         var channel = _updater.ChannelDisplay;
 
         DialogTitle = "Install Update";
         DialogMessage = $"Wallpaper Turbo {version} ({channel}) is ready to install.\n\n" +
-                        "The app will close and the installer will launch automatically. " +
+                        "Wallpaper Turbo will close, show installation progress, and reopen after the update. " +
                         "Any active wallpaper playback will be stopped.\n\n" +
                         "Continue with installation?";
         IsDialogCancelVisible = true;
@@ -993,11 +1002,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private static readonly System.Collections.Generic.List<string> CurrentVersionHighlights = new()
     {
-        "v2.0.0 Major Milestone Release",
-        "Deterministic cold-start WorkerW attachment with Windows 11 24H2 layered mode support",
-        "Hardware-accelerated first-frame render synchronization and seamless desktop transitions",
-        "Suppressed false-positive watchdog pauses during wallpaper swaps and cold boot",
-        "Probed media resolution capture during thumbnail extraction"
+        "Wallpapers attach more reliably to the desktop at startup, including on Windows 11 24H2 in layered mode.",
+        "During a switch, the current wallpaper stays visible until the first frame of the next video is ready.",
+        "Startup and wallpaper changes are less likely to trigger an unnecessary playback pause.",
+        "The library reads video resolution while creating thumbnails.",
+        "The Minimal dashboard shows source video resolution and frame rate when available.",
+        "Dashboard CPU, GPU and memory readings identify the wallpaper engine and clear stale values when measurements fail.",
+        "You can choose the default, integrated or dedicated GPU for the engine independently of the app interface."
     };
 
     private void CheckForVersionUpdate()

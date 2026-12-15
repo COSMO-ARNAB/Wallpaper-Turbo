@@ -24,6 +24,7 @@
   <ItemGroup>
     <Resource Include="Assets\Branding\wallpaper-turbo.ico" />
     <Resource Include="Assets\Branding\wallpaper-turbo.png" />
+    <Resource Include="Assets\MidnightOcean.png" />
   </ItemGroup>
 
   <!-- Automatically publish the AppRunner background engine to the same directory when UI is published -->

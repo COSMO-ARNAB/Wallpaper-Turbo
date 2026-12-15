@@ -14,7 +14,42 @@
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../Theme/GlassStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <conv:DashboardTitleConverter x:Key="DashboardTitle"/>
             <conv:ThumbnailImageConverter x:Key="ThumbnailConverter" />
+            <Style x:Key="Action" TargetType="Button">
+                <Setter Property="Width" Value="38"/>
+                <Setter Property="Height" Value="38"/>
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="Button">
+                            <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="10">
+                                <Grid>
+                                    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                                    <Border x:Name="Hover" CornerRadius="10" IsHitTestVisible="False"/>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="Width" Value="50">
+                                    <Setter TargetName="Face" Property="CornerRadius" Value="25"/>
+                                    <Setter TargetName="Hover" Property="CornerRadius" Value="25"/>
+                                </Trigger>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Hover" Property="Background" Value="#22888888"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Face" Property="Opacity" Value="0.72"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="Face" Property="Opacity" Value="0.55"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
         </ResourceDictionary>
     </UserControl.Resources>
 
@@ -23,7 +58,7 @@
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <ScrollViewer VerticalScrollBarVisibility="Hidden"
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <ScrollViewer.Style>
                 <Style TargetType="ScrollViewer">
@@ -40,624 +75,244 @@
                 </Style>
             </ScrollViewer.Style>
 
-            <StackPanel Margin="0,0,0,8">
-
-                <!-- CURRENT WALLPAPER HERO SECTION -->
-                <TextBlock Text="Current Wallpaper"
-                           Style="{StaticResource TitleStyle}"
-                           Margin="0,0,0,12" />
-
-                <Border Style="{StaticResource Card}"
-                        Height="320"
-                        Margin="0,0,0,28"
-                        ClipToBounds="True"
-                        MouseLeftButtonDown="OnCardMouseLeftButtonDown"
-                        Tag="Hero">
-                    <Grid>
-                        <Image Source="{Binding CurrentWallpaper.Thumbnail, Converter={StaticResource ThumbnailConverter}, ConverterParameter=Hero}"
-                               Stretch="UniformToFill"
-                               x:Name="HeroBgImage"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
-
-                        <!-- Floating Glassmorphic Details Card -->
-                        <Border HorizontalAlignment="Left"
-                                VerticalAlignment="Bottom"
-                                Margin="16"
-                                Padding="16,12"
-                                CornerRadius="12"
-                                BorderThickness="1">
-                            <Border.BorderBrush>
-                                <SolidColorBrush Color="#FFFFFF" Opacity="0.12" />
-                            </Border.BorderBrush>
-                            <Border.Background>
-                                <SolidColorBrush Color="#0E1118" Opacity="0.75" />
-                            </Border.Background>
-                            <Border.Effect>
-                                <DropShadowEffect Color="#000000" BlurRadius="12" ShadowDepth="4" Opacity="0.4" />
-                            </Border.Effect>
-                            <StackPanel>
-                                <TextBlock Text="{Binding CurrentWallpaper.Title, FallbackValue='Evening Drive'}"
-                                           FontSize="16"
-                                           FontWeight="600"
-                                           Foreground="{StaticResource TextPrimaryBrush}"
-                                           MaxWidth="400"
-                                           TextTrimming="CharacterEllipsis" />
-                                <TextBlock Style="{StaticResource CaptionStyle}"
-                                           Margin="0,4,0,0">
-                                    <Run Text="{Binding CurrentWallpaper.Resolution, FallbackValue='3440 × 1440'}" /><Run Text=" · " /><Run Text="{Binding CurrentWallpaper.Fps, FallbackValue='60 FPS'}" /><Run Text=" · Pre-rendered" />
-                                </TextBlock>
-                            </StackPanel>
-                        </Border>
-                    </Grid>
-                </Border>
-
-                <!-- STATUS SECTION -->
-                <TextBlock Text="Status"
-                           Style="{StaticResource TitleStyle}"
-                           Margin="0,0,0,12" />
-
-                <UniformGrid Columns="4" Margin="0,0,0,28">
-                    <!-- Card 1: Engine Status (Interactive Toggle Button) -->
-                    <Button Command="{Binding DataContext.ToggleEngineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                            Style="{StaticResource CardButton}"
-                            Padding="16,12"
-                            Margin="0,0,8,0"
-                            VerticalContentAlignment="Center"
-                            Height="Auto">
+            <StackPanel Margin="0,4,0,0">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="2*"/>
+                        <ColumnDefinition x:Name="ControlsColumn" Width="*" MinWidth="338"/>
+                    </Grid.ColumnDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border VerticalAlignment="Center" CornerRadius="18" Padding="7" BorderThickness="1" BorderBrush="#38FFFFFF" Background="#8707080A"
+                            MouseLeftButtonDown="OnCardMouseLeftButtonDown">
                         <Grid>
-                            <!-- Photon Stream Canvas (background layer, full button width) -->
-                            <Canvas x:Name="PhotonCanvas" Opacity="0" ClipToBounds="True" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
-                                <Canvas.Resources>
-                                    <!-- Photon 1 -->
-                                    <Storyboard x:Key="Photon1SB" RepeatBehavior="Forever">
-                                        <DoubleAnimation Storyboard.TargetName="Photon1" Storyboard.TargetProperty="(Canvas.Left)"
-                                                         From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon1" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
-                                        </DoubleAnimationUsingKeyFrames>
-                                    </Storyboard>
-                                    <!-- Photon 2 -->
-                                    <Storyboard x:Key="Photon2SB" BeginTime="0:0:0.4" RepeatBehavior="Forever">
-                                        <DoubleAnimation Storyboard.TargetName="Photon2" Storyboard.TargetProperty="(Canvas.Left)"
-                                                         From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon2" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
-                                        </DoubleAnimationUsingKeyFrames>
-                                    </Storyboard>
-                                    <!-- Photon 3 -->
-                                    <Storyboard x:Key="Photon3SB" BeginTime="0:0:0.8" RepeatBehavior="Forever">
-                                        <DoubleAnimation Storyboard.TargetName="Photon3" Storyboard.TargetProperty="(Canvas.Left)"
-                                                         From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon3" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
-                                        </DoubleAnimationUsingKeyFrames>
-                                    </Storyboard>
-                                    <!-- Photon 4 -->
-                                    <Storyboard x:Key="Photon4SB" BeginTime="0:0:1.2" RepeatBehavior="Forever">
-                                        <DoubleAnimation Storyboard.TargetName="Photon4" Storyboard.TargetProperty="(Canvas.Left)"
-                                                         From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
-                                        <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon4" Storyboard.TargetProperty="Opacity">
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
-                                            <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
-                                        </DoubleAnimationUsingKeyFrames>
-                                    </Storyboard>
-                                </Canvas.Resources>
-                                <!-- 4 Photon Dots -->
-                                <Ellipse x:Name="Photon1" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
-                                    <Ellipse.Effect>
-                                        <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
-                                    </Ellipse.Effect>
-                                </Ellipse>
-                                <Ellipse x:Name="Photon2" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
-                                    <Ellipse.Effect>
-                                        <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
-                                    </Ellipse.Effect>
-                                </Ellipse>
-                                <Ellipse x:Name="Photon3" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
-                                    <Ellipse.Effect>
-                                        <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
-                                    </Ellipse.Effect>
-                                </Ellipse>
-                                <Ellipse x:Name="Photon4" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
-                                    <Ellipse.Effect>
-                                        <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
-                                    </Ellipse.Effect>
-                                </Ellipse>
-                            </Canvas>
-
-                            <!-- Foreground: Static Dot + Text -->
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                <!-- Static Status Dot -->
-                                <Grid Width="16" Height="16" Margin="0,0,10,0" VerticalAlignment="Center">
-                                    <Ellipse Width="8" Height="8" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{StaticResource TextTertiaryBrush}" />
-                                                <Setter Property="Opacity" Value="1" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                        <Setter Property="Fill" Value="{StaticResource StatusOkBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                        <Setter Property="Opacity" Value="0" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                </Grid>
-                                <!-- Text -->
-                                <TextBlock FontSize="13" FontWeight="600" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Text" Value="Engine: OFF" />
+                            <Viewbox Stretch="Uniform" StretchDirection="Both">
+                                <Border Width="1280" Height="720" CornerRadius="19">
+                                    <Border.Background>
+                                        <ImageBrush ImageSource="{Binding CurrentWallpaper.Thumbnail, Converter={StaticResource ThumbnailConverter}, ConverterParameter=Hero}" Stretch="UniformToFill"/>
+                                    </Border.Background>
+                                </Border>
+                            </Viewbox>
+                            <Button Style="{StaticResource Action}" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14"
+                                    Background="#950A0B0E" x:Name="ExpandButton" AutomationProperties.Name="Expand preview" Click="ExpandPreview">
+                                <ui:SymbolIcon Symbol="FullScreenMaximize24" FontSize="18"/>
+                            </Button>
+                        </Grid>
+                    </Border>
+                    <StackPanel x:Name="Player" Grid.Column="1" VerticalAlignment="Center" Margin="28,0,0,0">
+                        <ComboBox ItemsSource="{Binding DataContext.Monitors, RelativeSource={RelativeSource AncestorType=Window}}" SelectedItem="{Binding DataContext.SelectedMonitor, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="Display"
+                                  HorizontalAlignment="Stretch" Margin="0,0,0,18">
+                            <ComboBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <ui:SymbolIcon Symbol="Desktop24" FontSize="16" Margin="0,0,10,0"/>
+                                        <TextBlock Text="{Binding Number, StringFormat='Display {0}'}"/>
+                                        <TextBlock Text="{Binding Type, StringFormat='  ·  {0}'}" Opacity="0.7"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ComboBox.ItemTemplate>
+                        </ComboBox>
+                        <TextBlock Text="{Binding CurrentWallpaper.Title, Converter={StaticResource DashboardTitle}}" FontWeight="SemiBold" FontSize="26" TextTrimming="CharacterEllipsis"
+                                   Foreground="{StaticResource TextPrimaryBrush}"/>
+                        <TextBlock Style="{StaticResource SecondaryStyle}" Margin="0,4,0,0"
+                                   Text="{Binding CurrentWallpaper.SourceVideoText, IsAsync=True}"/>
+                        <UniformGrid Rows="1" Margin="0,14,0,14">
+                            <Button Style="{StaticResource Action}" Command="{Binding StepWallpaperCommand}" CommandParameter="Shuffle" AutomationProperties.Name="Shuffle wallpaper">
+                                <ui:SymbolIcon Symbol="ArrowShuffle24" FontSize="19"/>
+                            </Button>
+                            <Button Style="{StaticResource Action}" Command="{Binding StepWallpaperCommand}" CommandParameter="Previous" AutomationProperties.Name="Previous wallpaper">
+                                <ui:SymbolIcon Symbol="Previous24" FontSize="19"/>
+                            </Button>
+                            <Button Width="50" Height="50" Background="#F1F2F3" Foreground="#181A1F">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource Action}">
+                                        <Setter Property="Command" Value="{Binding DataContext.ToggleEngineCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                        <Setter Property="Content" Value="▶"/>
+                                        <Setter Property="AutomationProperties.Name" Value="Start engine"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                <Setter Property="Command" Value="{Binding DataContext.PlayCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                                <Setter Property="AutomationProperties.Name" Value="Resume"/>
+                                            </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                                                    <Condition Binding="{Binding DataContext.IsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Content" Value="❚❚"/>
+                                                <Setter Property="AutomationProperties.Name" Value="Pause"/>
+                                                <Setter Property="Command" Value="{Binding DataContext.PauseCommand, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Style="{StaticResource Action}" Command="{Binding StepWallpaperCommand}" CommandParameter="Next" AutomationProperties.Name="Next wallpaper">
+                                <ui:SymbolIcon Symbol="Next24" FontSize="19"/>
+                            </Button>
+                            <Button Style="{StaticResource Action}" Command="{Binding ToggleAudioCommand}" AutomationProperties.Name="Toggle wallpaper audio">
+                                <ui:SymbolIcon FontSize="19">
+                                    <ui:SymbolIcon.Style>
+                                        <Style TargetType="ui:SymbolIcon">
+                                            <Setter Property="Symbol" Value="Speaker224"/>
                                             <Style.Triggers>
-                                                <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                    <Setter Property="Text" Value="Engine: ON" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                    <Setter Property="Text" Value="Applying..." />
+                                                <DataTrigger Binding="{Binding MuteAudio}" Value="True">
+                                                    <Setter Property="Symbol" Value="SpeakerMute24"/>
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
+                                    </ui:SymbolIcon.Style>
+                                </ui:SymbolIcon>
+                            </Button>
+                        </UniformGrid>
+                        <Border BorderThickness="0,1" BorderBrush="#24FFFFFF" Padding="0,6,0,14">
+                            <StackPanel>
+                                <Button Style="{StaticResource Action}" Width="Auto" Command="{Binding DataContext.ToggleEngineCommand, RelativeSource={RelativeSource AncestorType=Window}}" AutomationProperties.Name="Start or stop the wallpaper engine">
+                                    <Grid>
+                                        <TextBlock FontSize="13" FontWeight="SemiBold">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Text" Value="○   Engine stopped"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                            <Setter Property="Text" Value="●   Engine running"/>
+                                                            <Setter Property="Foreground" Value="#A9DBBF"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <Canvas x:Name="PhotonCanvas" Opacity="0" ClipToBounds="True" VerticalAlignment="Stretch" HorizontalAlignment="Stretch">
+                                            <Canvas.Resources>
+                                                <!-- Photon 1 -->
+                                                <Storyboard x:Key="Photon1SB" RepeatBehavior="Forever">
+                                                    <DoubleAnimation Storyboard.TargetName="Photon1" Storyboard.TargetProperty="(Canvas.Left)"
+                                                                     From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon1" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                                <!-- Photon 2 -->
+                                                <Storyboard x:Key="Photon2SB" BeginTime="0:0:0.4" RepeatBehavior="Forever">
+                                                    <DoubleAnimation Storyboard.TargetName="Photon2" Storyboard.TargetProperty="(Canvas.Left)"
+                                                                     From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon2" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                                <!-- Photon 3 -->
+                                                <Storyboard x:Key="Photon3SB" BeginTime="0:0:0.8" RepeatBehavior="Forever">
+                                                    <DoubleAnimation Storyboard.TargetName="Photon3" Storyboard.TargetProperty="(Canvas.Left)"
+                                                                     From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon3" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                                <!-- Photon 4 -->
+                                                <Storyboard x:Key="Photon4SB" BeginTime="0:0:1.2" RepeatBehavior="Forever">
+                                                    <DoubleAnimation Storyboard.TargetName="Photon4" Storyboard.TargetProperty="(Canvas.Left)"
+                                                                     From="0" To="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=Button}}" Duration="0:0:1.6" />
+                                                    <DoubleAnimationUsingKeyFrames Storyboard.TargetName="Photon4" Storyboard.TargetProperty="Opacity">
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0" Value="0" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:0.2" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.3" Value="1" />
+                                                        <LinearDoubleKeyFrame KeyTime="0:0:1.6" Value="0" />
+                                                    </DoubleAnimationUsingKeyFrames>
+                                                </Storyboard>
+                                            </Canvas.Resources>
+                                            <!-- 4 Photon Dots -->
+                                            <Ellipse x:Name="Photon1" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
+                                                <Ellipse.Effect>
+                                                    <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
+                                                </Ellipse.Effect>
+                                            </Ellipse>
+                                            <Ellipse x:Name="Photon2" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
+                                                <Ellipse.Effect>
+                                                    <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
+                                                </Ellipse.Effect>
+                                            </Ellipse>
+                                            <Ellipse x:Name="Photon3" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
+                                                <Ellipse.Effect>
+                                                    <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
+                                                </Ellipse.Effect>
+                                            </Ellipse>
+                                            <Ellipse x:Name="Photon4" Width="6" Height="6" Fill="{StaticResource AccentBrush}" Canvas.Top="9" Canvas.Left="0" Opacity="0">
+                                                <Ellipse.Effect>
+                                                    <DropShadowEffect Color="#5EE9FF" BlurRadius="10" ShadowDepth="0" Opacity="0.9"/>
+                                                </Ellipse.Effect>
+                                            </Ellipse>
+                                        </Canvas>
+                                    </Grid>
+                                </Button>
+                                <UniformGrid Rows="1">
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock HorizontalAlignment="Center" Text="Engine CPU" Style="{StaticResource CaptionStyle}"/>
+                                        <TextBlock HorizontalAlignment="Center" Margin="0,3,0,0" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" Text="{Binding DataContext.Telemetry.CpuText, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </StackPanel>
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock HorizontalAlignment="Center" Text="Engine GPU" Style="{StaticResource CaptionStyle}"/>
+                                        <TextBlock HorizontalAlignment="Center" Margin="0,3,0,0" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" Text="{Binding DataContext.Telemetry.GpuText, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </StackPanel>
+                                    <StackPanel HorizontalAlignment="Center">
+                                        <TextBlock HorizontalAlignment="Center" Text="Engine RAM" Style="{StaticResource CaptionStyle}"/>
+                                        <TextBlock HorizontalAlignment="Center" Margin="0,3,0,0" Foreground="{StaticResource TextPrimaryBrush}" FontWeight="SemiBold" Text="{Binding DataContext.Telemetry.RamText, RelativeSource={RelativeSource AncestorType=Window}}"/>
+                                    </StackPanel>
+                                </UniformGrid>
                             </StackPanel>
-                        </Grid>
-                    </Button>
-
-                    <!-- Card 2: measured AppRunner CPU -->
-                    <Border Style="{StaticResource Card}" Padding="16,12" Margin="4,0,4,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Pulse24" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding DataContext.Telemetry.CpuText, RelativeSource={RelativeSource AncestorType=Window}, StringFormat='ENGINE CPU: {0}'}"
-                                       FontSize="13" FontWeight="600" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Card 3: measured AppRunner GPU load -->
-                    <Border Style="{StaticResource Card}" Padding="16,12" Margin="4,0,4,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Flash24" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding DataContext.Telemetry.GpuText, RelativeSource={RelativeSource AncestorType=Window}, StringFormat='ENGINE GPU: {0}'}"
-                                       FontSize="13" FontWeight="600" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-
-                    <!-- Card 4: measured AppRunner working set RAM -->
-                    <Border Style="{StaticResource Card}" Padding="16,12" Margin="8,0,0,0">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="Grid24" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0" FontSize="16" VerticalAlignment="Center"/>
-                            <TextBlock Text="{Binding DataContext.Telemetry.RamText, RelativeSource={RelativeSource AncestorType=Window}, StringFormat='ENGINE RAM: {0}'}"
-                                       FontSize="13" FontWeight="600" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                        </StackPanel>
-                    </Border>
-                </UniformGrid>
-
-                <!-- QUICK ACTIONS SECTION -->
-                <TextBlock Text="Quick Actions"
-                           Style="{StaticResource TitleStyle}"
-                           Margin="0,0,0,12" />
-
-                <UniformGrid Columns="3" Margin="0,0,0,28">
-                    <Button Style="{StaticResource CardButton}" Margin="0,0,8,0"
-                            Command="{Binding DataContext.ImportWallpaperCommand, RelativeSource={RelativeSource AncestorType=Window}}">
-                        <StackPanel>
-                            <ui:SymbolIcon Symbol="Add24" FontSize="20" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="Import" Style="{StaticResource BodyStyle}" Margin="0,8,0,0" />
-                            <TextBlock Text="Add .mp4, .webm, .mkv" Style="{StaticResource CaptionStyle}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource CardButton}" Margin="4,0,4,0">
-                        <StackPanel>
-                            <ui:SymbolIcon Symbol="ArrowShuffle24" FontSize="20" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="Shuffle" Style="{StaticResource BodyStyle}" Margin="0,8,0,0" />
-                            <TextBlock Text="Cycle through wallpapers" Style="{StaticResource CaptionStyle}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Button>
-                    <Button Style="{StaticResource CardButton}" Margin="8,0,0,0">
-                        <StackPanel>
-                            <ui:SymbolIcon Symbol="List24" FontSize="20" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="New Playlist" Style="{StaticResource BodyStyle}" Margin="0,8,0,0" />
-                            <TextBlock Text="Group by mood or theme" Style="{StaticResource CaptionStyle}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Button>
-                </UniformGrid>
-
-                <!-- RECENTLY USED SECTION -->
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <TextBlock Grid.Column="0"
-                               Text="Recently Used"
-                               Style="{StaticResource TitleStyle}"
-                               VerticalAlignment="Center" />
-                    <Button Grid.Column="1" 
-                            Style="{StaticResource ButtonGhost}" 
-                            Content="See all"
-                            Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                            CommandParameter="Library" />
+                        </Border>
+                        <Button Style="{StaticResource Action}" Width="Auto" Height="44" Margin="0,18,0,0" Background="#F1F2F3" Foreground="#171A1F"
+                                FontWeight="SemiBold" Command="{Binding DataContext.ImportWallpaperCommand, RelativeSource={RelativeSource AncestorType=Window}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Add24" Margin="0,0,8,0" FontSize="17"/>
+                                <TextBlock Text="Import wallpaper"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
                 </Grid>
-
-                <ListBox x:Name="RecentlyUsedListBox"
-                         ItemsSource="{Binding RecentlyUsedWallpapers}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         Padding="0"
-                         Margin="0,0,0,28"
-                         ScrollViewer.HorizontalScrollBarVisibility="Hidden"
-                         ScrollViewer.VerticalScrollBarVisibility="Disabled"
-                         VirtualizingPanel.IsVirtualizing="True"
-                         VirtualizingPanel.VirtualizationMode="Recycling"
-                         VirtualizingPanel.ScrollUnit="Pixel"
-                         PreviewMouseWheel="OnRecentlyUsedMouseWheel">
-                    <ListBox.ItemsPanel>
-                        <ItemsPanelTemplate>
-                            <VirtualizingStackPanel Orientation="Horizontal" />
-                        </ItemsPanelTemplate>
-                    </ListBox.ItemsPanel>
-                    <ListBox.ItemContainerStyle>
-                        <Style TargetType="ListBoxItem">
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="ListBoxItem">
-                                        <ContentPresenter />
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
-                    </ListBox.ItemContainerStyle>
-                    <ListBox.ItemTemplate>
+                <DockPanel Margin="0,12,0,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource Action}" Width="98" Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}" CommandParameter="Library" Content="View all   →"/>
+                    <TextBlock Text="Recently used" Style="{StaticResource TitleStyle}" VerticalAlignment="Center"/>
+                </DockPanel>
+                <ItemsControl ItemsSource="{Binding RecentPreview}" Margin="-7,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><UniformGrid Columns="5" Rows="1"/></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border x:Name="RecentCard"
-                                    Width="200"
-                                    Margin="0,0,12,0"
-                                    Padding="0"
-                                    CornerRadius="{StaticResource RadiusMedium}"
-                                    Style="{StaticResource Card}"
-                                    ClipToBounds="True"
-                                    Cursor="Hand">
-                                <Grid>
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="130" />
-                                        <RowDefinition Height="Auto" />
-                                    </Grid.RowDefinitions>
-
-                                    <!-- ROW 0: Thumbnail + overlay -->
-                                    <Grid Grid.Row="0">
-                                        <Image x:Name="RecentThumb"
-                                               Source="{Binding LoadedThumbnail}"
-                                               Stretch="UniformToFill"
-                                               RenderTransformOrigin="0.5,0.5">
-                                            <Image.RenderTransform>
-                                                <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                                            </Image.RenderTransform>
-                                        </Image>
-
-                                        <!-- Gradient scrim -->
-                                        <Border Height="70" VerticalAlignment="Bottom">
+                            <Button Margin="7,0" Style="{StaticResource Action}" Height="Auto" Width="Auto"
+                                    AutomationProperties.Name="{Binding Title, Converter={StaticResource DashboardTitle}}"
+                                    Command="{Binding DataContext.PlayWallpaperCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}" CommandParameter="{Binding}">
+                                <StackPanel>
+                                    <Viewbox Stretch="Uniform">
+                                        <Border Width="320" Height="180" CornerRadius="14" BorderBrush="#36FFFFFF" BorderThickness="1">
                                             <Border.Background>
-                                                <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                                    <GradientStop Color="#00000000" Offset="0" />
-                                                    <GradientStop Color="#C80A0B0E" Offset="1" />
-                                                </LinearGradientBrush>
+                                                <ImageBrush ImageSource="{Binding LoadedThumbnail}" Stretch="UniformToFill"/>
                                             </Border.Background>
                                         </Border>
-
-                                        <!-- Title + resolution overlay -->
-                                        <StackPanel VerticalAlignment="Bottom" Margin="10,0,10,8">
-                                            <TextBlock Text="{Binding Title}"
-                                                       FontSize="12"
-                                                       FontWeight="600"
-                                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                                       TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Resolution}"
-                                                       Style="{StaticResource CaptionStyle}"
-                                                       Margin="0,1,0,0" />
-                                        </StackPanel>
-
-                                        <!-- Active "LIVE" indicator dot — top left -->
-                                        <Border x:Name="ActiveDot"
-                                                Width="8" Height="8"
-                                                CornerRadius="4"
-                                                Background="#22C55E"
-                                                HorizontalAlignment="Left"
-                                                VerticalAlignment="Top"
-                                                Margin="8"
-                                                Opacity="0"
-                                                RenderTransformOrigin="0.5,0.5">
-                                            <Border.RenderTransform>
-                                                <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                                            </Border.RenderTransform>
-                                            <Border.Effect>
-                                                <DropShadowEffect Color="#22C55E" BlurRadius="6" ShadowDepth="0" Opacity="0.9" />
-                                            </Border.Effect>
-                                        </Border>
-                                    </Grid>
-
-                                    <!-- ROW 1: Live Swap pill button -->
-                                    <Button x:Name="LiveSwapBtn"
-                                            Grid.Row="1"
-                                            Command="{Binding DataContext.PlayWallpaperCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"
-                                            Tag="{Binding IsActive}"
-                                            Margin="8,6,8,8"
-                                            Height="28"
-                                            Cursor="Hand"
-                                            HorizontalAlignment="Stretch">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="PillBorder"
-                                                        CornerRadius="14"
-                                                        BorderThickness="1"
-                                                        RenderTransformOrigin="0.5,0.5">
-                                                    <Border.Background>
-                                                        <SolidColorBrush Color="#0D1A1F" />
-                                                    </Border.Background>
-                                                    <Border.BorderBrush>
-                                                        <SolidColorBrush x:Name="PillStroke" Color="#00F5D4" Opacity="0.35" />
-                                                    </Border.BorderBrush>
-                                                    <Border.RenderTransform>
-                                                        <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                                                    </Border.RenderTransform>
-                                                    <Border.Effect>
-                                                        <DropShadowEffect x:Name="PillGlow"
-                                                                          Color="#00F5D4"
-                                                                          BlurRadius="0"
-                                                                          ShadowDepth="0"
-                                                                          Opacity="0" />
-                                                    </Border.Effect>
-
-                                                     <StackPanel Orientation="Horizontal"
-                                                                 HorizontalAlignment="Center"
-                                                                 VerticalAlignment="Center">
-                                                         <!-- Normal Icon -->
-                                                         <Grid x:Name="IconContainer" Margin="0,0,5,0" VerticalAlignment="Center">
-                                                             <ui:SymbolIcon x:Name="SwapIcon"
-                                                                            Symbol="ArrowSync20"
-                                                                            FontSize="12"
-                                                                            Foreground="#00F5D4"
-                                                                            VerticalAlignment="Center"
-                                                                            RenderTransformOrigin="0.5,0.5">
-                                                                 <ui:SymbolIcon.RenderTransform>
-                                                                     <RotateTransform Angle="0" />
-                                                                 </ui:SymbolIcon.RenderTransform>
-                                                                 <ui:SymbolIcon.Style>
-                                                                     <Style TargetType="ui:SymbolIcon">
-                                                                         <Setter Property="Opacity" Value="1" />
-                                                                         <Style.Triggers>
-                                                                             <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                                 <Setter Property="Opacity" Value="0" />
-                                                                             </DataTrigger>
-                                                                         </Style.Triggers>
-                                                                     </Style>
-                                                                 </ui:SymbolIcon.Style>
-                                                             </ui:SymbolIcon>
-                                                             <!-- Pill Loading Arc -->
-                                                             <Path x:Name="PillArc" Stroke="#00F5D4" StrokeThickness="1.5"
-                                                                   StrokeDashArray="1 3" StrokeEndLineCap="Round" StrokeStartLineCap="Round"
-                                                                   Width="12" Height="12"
-                                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                                   RenderTransformOrigin="0.5,0.5">
-                                                                 <Path.Data>
-                                                                     <EllipseGeometry Center="6,6" RadiusX="4.5" RadiusY="4.5" />
-                                                                 </Path.Data>
-                                                                 <Path.RenderTransform>
-                                                                     <RotateTransform Angle="0" />
-                                                                 </Path.RenderTransform>
-                                                                 <Path.Style>
-                                                                     <Style TargetType="Path">
-                                                                         <Setter Property="Opacity" Value="0" />
-                                                                         <Style.Triggers>
-                                                                             <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                                                 <Setter Property="Opacity" Value="1" />
-                                                                                 <DataTrigger.EnterActions>
-                                                                                     <BeginStoryboard>
-                                                                                         <Storyboard>
-                                                                                             <DoubleAnimation Storyboard.TargetProperty="(Path.RenderTransform).(RotateTransform.Angle)"
-                                                                                                              From="0" To="360" Duration="0:0:1.5" RepeatBehavior="Forever" />
-                                                                                         </Storyboard>
-                                                                                     </BeginStoryboard>
-                                                                                 </DataTrigger.EnterActions>
-                                                                                 <DataTrigger.ExitActions>
-                                                                                     <BeginStoryboard>
-                                                                                         <Storyboard>
-                                                                                             <DoubleAnimation Storyboard.TargetProperty="(Path.RenderTransform).(RotateTransform.Angle)"
-                                                                                                              To="0" Duration="0:0:0.15" />
-                                                                                         </Storyboard>
-                                                                                     </BeginStoryboard>
-                                                                                 </DataTrigger.ExitActions>
-                                                                             </DataTrigger>
-                                                                         </Style.Triggers>
-                                                                     </Style>
-                                                                 </Path.Style>
-                                                             </Path>
-                                                         </Grid>
-                                                         <TextBlock x:Name="PillLabel"
-                                                                    Text="Live Swap"
-                                                                    FontSize="11"
-                                                                    FontWeight="600"
-                                                                    Foreground="#00F5D4"
-                                                                    VerticalAlignment="Center" />
-                                                     </StackPanel>
-                                                </Border>
-
-                                                <ControlTemplate.Triggers>
-                                                    <!-- Hover: glow + icon spin + pill scale -->
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="PillBorder" Property="Background">
-                                                            <Setter.Value>
-                                                                <SolidColorBrush Color="#12292F" />
-                                                            </Setter.Value>
-                                                        </Setter>
-                                                        <Trigger.EnterActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                     Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleX)"
-                                                                                     To="1.03" Duration="0:0:0.18">
-                                                                        <DoubleAnimation.EasingFunction>
-                                                                            <QuadraticEase EasingMode="EaseOut" />
-                                                                        </DoubleAnimation.EasingFunction>
-                                                                    </DoubleAnimation>
-                                                                    <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                     Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                                     To="1.03" Duration="0:0:0.18">
-                                                                        <DoubleAnimation.EasingFunction>
-                                                                            <QuadraticEase EasingMode="EaseOut" />
-                                                                        </DoubleAnimation.EasingFunction>
-                                                                    </DoubleAnimation>
-                                                                    <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                     Storyboard.TargetProperty="Opacity"
-                                                                                     To="0.7" Duration="0:0:0.2" />
-                                                                    <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                     Storyboard.TargetProperty="BlurRadius"
-                                                                                     To="10" Duration="0:0:0.2" />
-                                                                    <DoubleAnimation Storyboard.TargetName="SwapIcon"
-                                                                                     Storyboard.TargetProperty="(ui:SymbolIcon.RenderTransform).(RotateTransform.Angle)"
-                                                                                     To="360" Duration="0:0:0.45">
-                                                                        <DoubleAnimation.EasingFunction>
-                                                                            <QuadraticEase EasingMode="EaseInOut" />
-                                                                        </DoubleAnimation.EasingFunction>
-                                                                    </DoubleAnimation>
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </Trigger.EnterActions>
-                                                        <Trigger.ExitActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                     Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleX)"
-                                                                                     To="1.0" Duration="0:0:0.2" />
-                                                                    <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                     Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                                     To="1.0" Duration="0:0:0.2" />
-                                                                    <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                     Storyboard.TargetProperty="Opacity"
-                                                                                     To="0" Duration="0:0:0.2" />
-                                                                    <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                     Storyboard.TargetProperty="BlurRadius"
-                                                                                     To="0" Duration="0:0:0.2" />
-                                                                    <DoubleAnimation Storyboard.TargetName="SwapIcon"
-                                                                                     Storyboard.TargetProperty="(ui:SymbolIcon.RenderTransform).(RotateTransform.Angle)"
-                                                                                     To="0" Duration="0:0:0.0" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </Trigger.ExitActions>
-                                                    </Trigger>
-
-                                                    <!-- Pressed: flash opacity -->
-                                                    <Trigger Property="IsPressed" Value="True">
-                                                        <Setter TargetName="PillBorder" Property="Opacity" Value="0.6" />
-                                                    </Trigger>
-                                                     <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="False">
-                                                         <Setter TargetName="SwapIcon" Property="Symbol" Value="Play20" />
-                                                         <Setter TargetName="PillLabel" Property="Text" Value="Apply" />
-                                                     </DataTrigger>
-                                                     <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                         <Setter TargetName="PillLabel" Property="Text" Value="Applying..." />
-                                                     </DataTrigger>
-                                                 </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                    </Button>
-                                </Grid>
-
-                                <!-- DataTemplate triggers: card hover zoom + active state dot -->
-                                <Border.Triggers>
-                                    <EventTrigger RoutedEvent="Border.MouseEnter">
-                                        <BeginStoryboard>
-                                            <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="RecentThumb"
-                                                                 Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleX)"
-                                                                 To="1.07" Duration="0:0:0.3">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <QuadraticEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                                <DoubleAnimation Storyboard.TargetName="RecentThumb"
-                                                                 Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                 To="1.07" Duration="0:0:0.3">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <QuadraticEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                    <EventTrigger RoutedEvent="Border.MouseLeave">
-                                        <BeginStoryboard>
-                                            <Storyboard>
-                                                <DoubleAnimation Storyboard.TargetName="RecentThumb"
-                                                                 Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleX)"
-                                                                 To="1.0" Duration="0:0:0.25">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <QuadraticEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                                <DoubleAnimation Storyboard.TargetName="RecentThumb"
-                                                                 Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                 To="1.0" Duration="0:0:0.25">
-                                                    <DoubleAnimation.EasingFunction>
-                                                        <QuadraticEase EasingMode="EaseOut" />
-                                                    </DoubleAnimation.EasingFunction>
-                                                </DoubleAnimation>
-                                            </Storyboard>
-                                        </BeginStoryboard>
-                                    </EventTrigger>
-                                </Border.Triggers>
-                            </Border>
-
-                            <!-- DataTrigger for IsActive green dot (outside Border so it can use DataTemplate scope) -->
-                            <DataTemplate.Triggers>
-                                <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                    <Setter TargetName="ActiveDot" Property="Opacity" Value="1" />
-                                </DataTrigger>
-                            </DataTemplate.Triggers>
+                                    </Viewbox>
+                                    <TextBlock Text="{Binding Title, Converter={StaticResource DashboardTitle}}" TextTrimming="CharacterEllipsis" Margin="2,7,2,6"/>
+                                </StackPanel>
+                            </Button>
                         </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-
-                <!-- PLAYLISTS SECTION -->
-                <TextBlock Text="Playlists"
-                           Style="{StaticResource TitleStyle}"
-                           Margin="0,0,0,12" />
-
-                <UniformGrid Columns="3" Margin="0,0,0,8">
-                    <Border Style="{StaticResource CardHover}" Height="72" Margin="0,0,8,0" Padding="14" Cursor="Hand">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Anime" Style="{StaticResource BodyStyle}" />
-                            <TextBlock Text="18 wallpapers" Style="{StaticResource CaptionStyle}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardHover}" Height="72" Margin="4,0,4,0" Padding="14" Cursor="Hand">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Nature" Style="{StaticResource BodyStyle}" />
-                            <TextBlock Text="12 wallpapers" Style="{StaticResource CaptionStyle}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-                    <Border Style="{StaticResource CardHover}" Height="72" Margin="8,0,0,0" Padding="14" Cursor="Hand">
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="Cyberpunk" Style="{StaticResource BodyStyle}" />
-                            <TextBlock Text="31 wallpapers" Style="{StaticResource CaptionStyle}" Margin="0,2,0,0" />
-                        </StackPanel>
-                    </Border>
-                </UniformGrid>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
             </StackPanel>
         </ScrollViewer>
+        <Button x:Name="ExpandedPreview" Background="#F00B0C0D" Visibility="Collapsed" Click="ClosePreview" AutomationProperties.Name="Close preview"
+                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+            <Image Source="{Binding CurrentWallpaper.Thumbnail, Converter={StaticResource ThumbnailConverter}, ConverterParameter=Hero}" Stretch="Uniform"/>
+        </Button>
 
         <!-- EMPTY STATE PANEL -->
         <Border Margin="0,0,8,24" VerticalAlignment="Top" Padding="40">

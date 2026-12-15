@@ -1,0 +1,422 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="clr-namespace:WallpaperTurbo.UI.Controls"
+                    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:services="clr-namespace:WallpaperTurbo.UI.Services"
+                    xmlns:updates="clr-namespace:WallpaperTurbo.Core.Updates.Models;assembly=WallpaperTurbo.Core">
+    <BooleanToVisibilityConverter x:Key="UpdateActivityVisibility" />
+    <LinearGradientBrush x:Key="GlassButtonSheen" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#17FFFFFF" Offset="0" />
+        <GradientStop Color="#04FFFFFF" Offset="0.58" />
+        <GradientStop Color="#15040B14" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="GlassButtonRim" StartPoint="0,0" EndPoint="0.75,1">
+        <GradientStop Color="#52F0F2F4" Offset="0" />
+        <GradientStop Color="#25D6DADE" Offset="0.45" />
+        <GradientStop Color="#09FFFFFF" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="UpdatePrimaryFace" StartPoint="0,0" EndPoint="0,1">
+        <GradientStop Color="#E9E6DF" Offset="0" />
+        <GradientStop Color="#CDC7BC" Offset="1" />
+    </LinearGradientBrush>
+
+    <LinearGradientBrush x:Key="CheckUpdateGradientBrush" StartPoint="0,0" EndPoint="1,0">
+        <GradientStop Color="#E2DDEA" Offset="0" />
+        <GradientStop Color="#D5E2E8" Offset="0.52" />
+        <GradientStop Color="#B9DDE5" Offset="1" />
+    </LinearGradientBrush>
+
+    <CornerRadius x:Key="CheckUpdateRadius">24</CornerRadius>
+
+    <ControlTemplate x:Key="CheckUpdateGradientTemplate" TargetType="{x:Type ui:Button}">
+        <ControlTemplate.Resources>
+            <Storyboard x:Key="CheckUpdateGradientEnter">
+                <DoubleAnimation Storyboard.TargetName="CheckUpdateGradientFill"
+                                 Storyboard.TargetProperty="(UIElement.OpacityMask).(Brush.RelativeTransform).(ScaleTransform.ScaleX)"
+                                 To="1" Duration="0:0:0.3">
+                    <DoubleAnimation.EasingFunction>
+                        <CubicEase EasingMode="EaseOut" />
+                    </DoubleAnimation.EasingFunction>
+                </DoubleAnimation>
+                <DoubleAnimation Storyboard.TargetName="CheckUpdateLabelOffset" Storyboard.TargetProperty="X"
+                                 To="0" Duration="0:0:0.3" />
+                <DoubleAnimation Storyboard.TargetName="CheckUpdateArrowOffset" Storyboard.TargetProperty="X"
+                                 To="8" Duration="0:0:0.3" />
+            </Storyboard>
+            <Storyboard x:Key="CheckUpdateGradientExit">
+                <DoubleAnimation Storyboard.TargetName="CheckUpdateGradientFill"
+                                 Storyboard.TargetProperty="(UIElement.OpacityMask).(Brush.RelativeTransform).(ScaleTransform.ScaleX)"
+                                 To="0.001" Duration="0:0:0.2" />
+                <DoubleAnimation Storyboard.TargetName="CheckUpdateLabelOffset" Storyboard.TargetProperty="X"
+                                 To="4" Duration="0:0:0.2" />
+                <DoubleAnimation Storyboard.TargetName="CheckUpdateArrowOffset" Storyboard.TargetProperty="X"
+                                 To="0" Duration="0:0:0.2" />
+            </Storyboard>
+        </ControlTemplate.Resources>
+        <Grid x:Name="CheckUpdateButtonBody" Background="Transparent">
+            <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource CheckUpdateRadius}" />
+            <Border x:Name="CheckUpdateGradientFill" Background="{StaticResource CheckUpdateGradientBrush}" CornerRadius="{StaticResource CheckUpdateRadius}" IsHitTestVisible="False"
+                    Tag="{DynamicResource {x:Static SystemParameters.ClientAreaAnimationKey}}">
+                <Border.OpacityMask>
+                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                        <LinearGradientBrush.RelativeTransform>
+                            <ScaleTransform ScaleX="0.001" />
+                        </LinearGradientBrush.RelativeTransform>
+                        <GradientStop Color="White" Offset="0" />
+                        <GradientStop Color="White" Offset="0.995" />
+                        <GradientStop Color="#00FFFFFF" Offset="1" />
+                    </LinearGradientBrush>
+                </Border.OpacityMask>
+            </Border>
+            <Border x:Name="CheckUpdateStaticFill" Background="{StaticResource CheckUpdateGradientBrush}"
+                    CornerRadius="{StaticResource CheckUpdateRadius}" Visibility="Collapsed" IsHitTestVisible="False" />
+            <Border x:Name="CheckUpdateOutline" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                    CornerRadius="{StaticResource CheckUpdateRadius}" IsHitTestVisible="False" />
+            <StackPanel x:Name="CheckUpdateContent" Orientation="Horizontal" HorizontalAlignment="Center"
+                        VerticalAlignment="Center" Margin="{TemplateBinding Padding}" IsHitTestVisible="False">
+                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True">
+                    <ContentPresenter.RenderTransform>
+                        <TranslateTransform x:Name="CheckUpdateLabelOffset" X="4" />
+                    </ContentPresenter.RenderTransform>
+                </ContentPresenter>
+                <ui:SymbolIcon x:Name="CheckUpdateArrow" Symbol="ArrowRight20" FontSize="20" Margin="9,0,0,0"
+                               Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center">
+                    <ui:SymbolIcon.RenderTransform>
+                        <TranslateTransform x:Name="CheckUpdateArrowOffset" />
+                    </ui:SymbolIcon.RenderTransform>
+                </ui:SymbolIcon>
+            </StackPanel>
+            <Border x:Name="CheckUpdateFocusRing" BorderBrush="#D5DBE4" BorderThickness="2" Margin="-2"
+                    CornerRadius="{StaticResource CheckUpdateRadius}" Visibility="Hidden" IsHitTestVisible="False" />
+        </Grid>
+        <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding Tag, ElementName=CheckUpdateGradientFill}" Value="False">
+                <Setter TargetName="CheckUpdateGradientFill" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                    <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                    <Condition Binding="{Binding Tag, ElementName=CheckUpdateGradientFill}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <MultiDataTrigger.EnterActions>
+                    <BeginStoryboard Storyboard="{StaticResource CheckUpdateGradientEnter}" />
+                </MultiDataTrigger.EnterActions>
+                <MultiDataTrigger.ExitActions>
+                    <BeginStoryboard Storyboard="{StaticResource CheckUpdateGradientExit}" />
+                </MultiDataTrigger.ExitActions>
+            </MultiDataTrigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                    <Condition Binding="{Binding IsEnabled, RelativeSource={RelativeSource TemplatedParent}}" Value="True" />
+                    <Condition Binding="{Binding Tag, ElementName=CheckUpdateGradientFill}" Value="False" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="CheckUpdateStaticFill" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="CheckUpdateOutline" Property="Opacity" Value="0.55" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="CheckUpdateFocusRing" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="CheckUpdateContent" Property="Opacity" Value="0.8" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="CheckUpdateButtonBody" Property="Opacity" Value="0.5" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+
+    <SolidColorBrush x:Key="UpdateActionSurface" Color="#E2E2E2" />
+    <SolidColorBrush x:Key="UpdateActionText" Color="#171717" />
+    <CornerRadius x:Key="UpdateActionRadius">14</CornerRadius>
+
+    <ControlTemplate x:Key="UpdateActionTemplate" TargetType="{x:Type ui:Button}">
+        <Grid Background="Transparent">
+            <Border x:Name="UpdateActionFace" Background="{StaticResource UpdateActionSurface}"
+                    CornerRadius="{StaticResource UpdateActionRadius}" />
+            <StackPanel x:Name="UpdateActionLabel" Orientation="Horizontal" VerticalAlignment="Center"
+                        HorizontalAlignment="Center" Margin="{TemplateBinding Padding}" IsHitTestVisible="False">
+                <ui:SymbolIcon Symbol="ArrowDownload16" FontSize="16" Margin="0,0,6,0"
+                               Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </StackPanel>
+            <Border x:Name="UpdateActionFocus" BorderBrush="#E9EBEE" BorderThickness="2" Margin="-3"
+                    CornerRadius="{StaticResource UpdateActionRadius}" Visibility="Hidden" IsHitTestVisible="False" />
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="UpdateActionFace" Property="Background" Value="#F0F0F0" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="UpdateActionFace" Property="Background" Value="#C8C8C8" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="UpdateActionFocus" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="UpdateActionFace" Property="Opacity" Value="0.55" />
+                <Setter TargetName="UpdateActionLabel" Property="Opacity" Value="0.6" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <DataTemplate x:Key="MinimalUpdateActivityTemplate">
+        <Border x:Name="UpdateActivity" MinWidth="160" Height="40" Margin="0,4,8,4"
+                CornerRadius="{StaticResource UpdateActionRadius}" Background="{StaticResource UpdateActionSurface}"
+                Visibility="{Binding IsUpdateActivityVisible, Converter={StaticResource UpdateActivityVisibility}}"
+                AutomationProperties.LiveSetting="Polite" AutomationProperties.Name="{Binding UpdateActivityText}">
+            <Grid>
+                <ProgressBar x:Name="UpdateDownloadProgress" Value="{Binding ProgressPercent, Mode=OneWay}"
+                             Height="40" VerticalAlignment="Stretch"
+                             Visibility="{Binding ShowDownloadProgress, Converter={StaticResource UpdateActivityVisibility}}"
+                             AutomationProperties.Name="Update download progress">
+                    <ProgressBar.Template>
+                        <ControlTemplate TargetType="ProgressBar">
+                            <Grid x:Name="PART_Track">
+                                <Border x:Name="PART_Indicator" HorizontalAlignment="Left" Background="#A8B8C5"
+                                        CornerRadius="{StaticResource UpdateActionRadius}" />
+                            </Grid>
+                        </ControlTemplate>
+                    </ProgressBar.Template>
+                </ProgressBar>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0">
+                    <ui:ProgressRing x:Name="UpdateActivitySpinner" Width="16" Height="16" IsIndeterminate="True"
+                                     Foreground="{StaticResource UpdateActionText}" Margin="0,0,7,0" />
+                    <ui:SymbolIcon x:Name="UpdateDownloadedIcon" Symbol="CheckmarkCircle16" FontSize="16"
+                                   Visibility="Collapsed" Foreground="{StaticResource UpdateActionText}" Margin="0,0,7,0" />
+                    <TextBlock Text="{Binding UpdateActivityText}" FontSize="14" FontWeight="Medium"
+                               Foreground="{StaticResource UpdateActionText}" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+        <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding State}" Value="{x:Static updates:UpdateState.Downloaded}">
+                <Setter TargetName="UpdateActivitySpinner" Property="Visibility" Value="Collapsed" />
+                <Setter TargetName="UpdateDownloadedIcon" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+        </DataTemplate.Triggers>
+    </DataTemplate>
+
+
+
+    <Style x:Key="AboutLinkKeyboardFocus" TargetType="Control">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Control">
+                    <Border BorderBrush="#D5DBE4" BorderThickness="1" CornerRadius="17" Margin="-2" />
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <ControlTemplate x:Key="MinimalAboutLinkTemplate" TargetType="{x:Type ui:Button}">
+        <controls:AboutLinkGlow x:Name="AboutLinkBody" Background="Transparent">
+            <Border x:Name="AboutLinkSurface" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" />
+            <Border x:Name="GlassFinish" Visibility="Collapsed" IsHitTestVisible="False"
+                    Background="{StaticResource GlassButtonSheen}" Opacity="0.12" CornerRadius="{TemplateBinding CornerRadius}" />
+            <Border x:Name="AboutLinkHalo" IsHitTestVisible="False" CornerRadius="{TemplateBinding CornerRadius}"
+                    Opacity="{Binding EdgeOpacity, ElementName=AboutLinkBody}">
+                <Border.Background>
+                    <RadialGradientBrush RadiusX="0.32" RadiusY="1.2"
+                                         Center="{Binding HaloCenter, ElementName=AboutLinkBody}"
+                                         GradientOrigin="{Binding HaloCenter, ElementName=AboutLinkBody}">
+                        <GradientStop Color="#72FFD682" Offset="0" />
+                        <GradientStop Color="#63FF783D" Offset="0.28" />
+                        <GradientStop Color="#36ED4865" Offset="0.52" />
+                        <GradientStop Color="#00E4595E" Offset="1" />
+                    </RadialGradientBrush>
+                </Border.Background>
+            </Border>
+            <Grid x:Name="AboutLinkHighlight" IsHitTestVisible="False"
+                  Opacity="{Binding HighlightOpacity, ElementName=AboutLinkBody}">
+                <Border CornerRadius="{TemplateBinding CornerRadius}">
+                    <Border.Background>
+                        <RadialGradientBrush RadiusX="0.4" RadiusY="1.6"
+                                             Center="{Binding HighlightCenter, ElementName=AboutLinkBody}"
+                                             GradientOrigin="{Binding HighlightCenter, ElementName=AboutLinkBody}">
+                            <GradientStop Color="#C7FFFFF5" Offset="0" />
+                            <GradientStop Color="#9FFF894E" Offset="0.28" />
+                            <GradientStop Color="#6CFFD49B" Offset="0.5" />
+                            <GradientStop Color="#00EC8052" Offset="1" />
+                        </RadialGradientBrush>
+                    </Border.Background>
+                </Border>
+                <Border CornerRadius="{TemplateBinding CornerRadius}">
+                    <Border.Background>
+                        <RadialGradientBrush RadiusX="0.76" RadiusY="1.8"
+                                             Center="{Binding HighlightCenter, ElementName=AboutLinkBody}"
+                                             GradientOrigin="{Binding HighlightCenter, ElementName=AboutLinkBody}">
+                            <GradientStop Color="#D4FFFFF7" Offset="0" />
+                            <GradientStop Color="#B3FFFAD0" Offset="0.24" />
+                            <GradientStop Color="#68F7D6BD" Offset="0.56" />
+                            <GradientStop Color="#00F7D6BD" Offset="1" />
+                        </RadialGradientBrush>
+                    </Border.Background>
+                </Border>
+            </Grid>
+            <DockPanel VerticalAlignment="Center" Margin="{TemplateBinding Padding}" IsHitTestVisible="False">
+                <Path DockPanel.Dock="Right" Data="M1,15 L15,1 M2,1 H15 V14" Stroke="{TemplateBinding Foreground}"
+                      StrokeThickness="1.6" VerticalAlignment="Center"/>
+                <Grid Width="24" Height="24" Margin="0,0,24,0">
+                    <ui:SymbolIcon x:Name="LinkIcon" Symbol="Code24" FontSize="23" Foreground="{TemplateBinding Foreground}"/>
+                    <TextBlock x:Name="NetworkIcon" Text="in" FontSize="21" FontWeight="Bold" Visibility="Collapsed"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                </Grid>
+                <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True"/>
+            </DockPanel>
+        </controls:AboutLinkGlow>
+        <ControlTemplate.Triggers>
+            <Trigger Property="Content" Value="Documentation">
+                <Setter TargetName="LinkIcon" Property="Symbol" Value="BookOpen24"/>
+            </Trigger>
+            <Trigger Property="Content" Value="LinkedIn">
+                <Setter TargetName="LinkIcon" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="NetworkIcon" Property="Visibility" Value="Visible"/>
+            </Trigger>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding DataContext.Presentation.IsWallpaperVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                    <Condition Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                               Value="{x:Static services:WindowBackdropMode.Transient}" />
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="GlassFinish" Property="Visibility" Value="Visible" />
+            </MultiDataTrigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="AboutLinkBody" Property="Opacity" Value="0.85" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="AboutLinkBody" Property="Opacity" Value="0.5" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="MinimalSettingsButton" TargetType="{x:Type ui:Button}">
+        <Setter Property="Background" Value="#D0262B32" />
+        <Setter Property="BorderBrush" Value="#42FFFFFF" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="13,7" />
+        <Setter Property="MinHeight" Value="36" />
+        <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type ui:Button}">
+                    <Grid Background="Transparent">
+                        <Border x:Name="ButtonBase" Background="#14161A" CornerRadius="{TemplateBinding CornerRadius}"
+                                Visibility="Collapsed" />
+                        <Grid x:Name="ButtonFace">
+                            <Border x:Name="ButtonSurface" Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}" />
+                            <Border x:Name="GlassFinish" Visibility="Collapsed" IsHitTestVisible="False"
+                                    Background="{StaticResource GlassButtonSheen}" BorderBrush="{StaticResource GlassButtonRim}"
+                                    BorderThickness="1" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <Border x:Name="InteractionOverlay" Background="{TemplateBinding Foreground}" IsHitTestVisible="False"
+                                    Opacity="0" CornerRadius="{TemplateBinding CornerRadius}" />
+                            <DockPanel x:Name="ButtonLabel" Margin="{TemplateBinding Padding}"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
+                                <ui:SymbolIcon x:Name="ActionIcon" Symbol="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                               Foreground="{TemplateBinding Foreground}" FontSize="14"
+                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                <ContentPresenter RecognizesAccessKey="True" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Grid>
+                        <Border x:Name="FocusRing" BorderBrush="#D5DBE4" BorderThickness="2"
+                                CornerRadius="{TemplateBinding CornerRadius}" Margin="-2"
+                                IsHitTestVisible="False" Visibility="Hidden" />
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Tag" Value="{x:Null}">
+                            <Setter TargetName="ActionIcon" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding DataContext.Presentation.IsWallpaperVisible, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Value="True" />
+                                <Condition Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Value="{x:Static services:WindowBackdropMode.Transient}" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter TargetName="GlassFinish" Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                        <Trigger Property="Appearance" Value="Primary">
+                            <Setter TargetName="ButtonBase" Property="Visibility" Value="Visible" />
+                            <Setter TargetName="ButtonBase" Property="Background" Value="#80776C" />
+                            <Setter TargetName="ButtonFace" Property="Margin" Value="0,0,0,3" />
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.09" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="InteractionOverlay" Property="Opacity" Value="0.16" />
+                            <Setter TargetName="ButtonFace" Property="RenderTransform">
+                                <Setter.Value>
+                                    <TranslateTransform Y="2" />
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="ButtonBase" Property="Opacity" Value="0.55" />
+                            <Setter TargetName="ButtonSurface" Property="Opacity" Value="0.55" />
+                            <Setter TargetName="GlassFinish" Property="Opacity" Value="0.45" />
+                            <Setter TargetName="ButtonLabel" Property="Opacity" Value="0.5" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+        <Style.Triggers>
+            <Trigger Property="Tag" Value="ArrowUpRight16">
+                <Setter Property="Template" Value="{StaticResource MinimalAboutLinkTemplate}" />
+                <Setter Property="FocusVisualStyle" Value="{StaticResource AboutLinkKeyboardFocus}" />
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderBrush" Value="#36FFFFFF"/>
+                <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="CornerRadius" Value="0"/>
+                <Setter Property="FontSize" Value="17"/>
+                <Setter Property="FontWeight" Value="Normal"/>
+                <Setter Property="HorizontalAlignment" Value="Stretch"/>
+                <Setter Property="Padding" Value="6,0"/>
+                <Setter Property="MinHeight" Value="55"/>
+            </Trigger>
+            <Trigger Property="Appearance" Value="Primary">
+                <Setter Property="MinHeight" Value="38" />
+                <Setter Property="CornerRadius" Value="{StaticResource RadiusSmall}" />
+                <Setter Property="Background" Value="{StaticResource UpdatePrimaryFace}" />
+                <Setter Property="BorderBrush" Value="#EAE7DF" />
+                <Setter Property="Foreground" Value="{StaticResource Surface0Brush}" />
+            </Trigger>
+            <Trigger Property="Tag" Value="CheckForUpdates">
+                <Setter Property="Template" Value="{StaticResource CheckUpdateGradientTemplate}" />
+                <Setter Property="Background" Value="#FCFCFC" />
+                <Setter Property="BorderBrush" Value="#DADADD" />
+                <Setter Property="Foreground" Value="#111111" />
+                <Setter Property="FontSize" Value="15" />
+                <Setter Property="FontWeight" Value="Bold" />
+                <Setter Property="Padding" Value="18,10,26,10" />
+                <Setter Property="MinHeight" Value="48" />
+            </Trigger>
+            <Trigger Property="Tag" Value="UpdateAction">
+                <Setter Property="Template" Value="{StaticResource UpdateActionTemplate}" />
+                <Setter Property="Foreground" Value="{StaticResource UpdateActionText}" />
+                <Setter Property="FontSize" Value="14" />
+                <Setter Property="FontWeight" Value="Medium" />
+                <Setter Property="MinWidth" Value="160" />
+                <Setter Property="MinHeight" Value="40" />
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

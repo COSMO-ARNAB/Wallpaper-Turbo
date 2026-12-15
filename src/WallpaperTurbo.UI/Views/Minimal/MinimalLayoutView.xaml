@@ -7,6 +7,7 @@
              xmlns:local="clr-namespace:WallpaperTurbo.UI"
              xmlns:views="clr-namespace:WallpaperTurbo.UI.Views"
              xmlns:vm="clr-namespace:WallpaperTurbo.UI.ViewModels"
+             xmlns:services="clr-namespace:WallpaperTurbo.UI.Services"
              xmlns:models="clr-namespace:WallpaperTurbo.UI.Models"
              xmlns:minimal="clr-namespace:WallpaperTurbo.UI.Views.Minimal"
              mc:Ignorable="d"
@@ -16,8 +17,42 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../../Theme/GlassStyles.xaml" />
+                <ResourceDictionary Source="../../Theme/MinimalSettingsButtons.xaml" />
+                <ResourceDictionary Source="../../Theme/MinimalAppearance.xaml" />
+                <ResourceDictionary Source="../../Theme/MinimalSettingsSwitch.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
+            <Style x:Key="MinimalSettingsCard" TargetType="Border" BasedOn="{StaticResource Card}">
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Effect" Value="{x:Null}" />
+                <Style.Triggers>
+                    <DataTrigger Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                 Value="{x:Static services:WindowBackdropMode.Tabbed}">
+                        <Setter Property="Background" Value="#A611141B" />
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderDefaultBrush}" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                 Value="{x:Static services:WindowBackdropMode.None}">
+                        <Setter Property="Background" Value="{StaticResource Surface1Brush}" />
+                        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                    </DataTrigger>
+                </Style.Triggers>
+            </Style>
+            <Style x:Key="MinimalSettingsAppearance" TargetType="{x:Type views:SettingsView}">
+                <Style.Resources>
+                    <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource MinimalSettingsButton}" />
+                    <SolidColorBrush x:Key="SliderThumbBackground" Color="#C7E2FC" />
+                    <SolidColorBrush x:Key="SliderThumbBackgroundPointerOver" Color="{StaticResource TextPrimaryColor}" />
+                    <SolidColorBrush x:Key="SliderOuterThumbBackground" Color="{StaticResource Surface3Color}" />
+                    <SolidColorBrush x:Key="SliderTrackFill" Color="{StaticResource TextSecondaryColor}" />
+                    <SolidColorBrush x:Key="SliderTrackFillPointerOver" Color="{StaticResource TextPrimaryColor}" />
+                    <Style TargetType="{x:Type ui:ToggleSwitch}" BasedOn="{StaticResource MinimalSettingsSwitch}"/>
+                </Style.Resources>
+                <Setter Property="UseMinimalAppearance" Value="True" />
+            </Style>
+            <DataTemplate DataType="{x:Type vm:SettingsViewModel}">
+                <views:SettingsView Style="{StaticResource MinimalSettingsAppearance}" />
+            </DataTemplate>
             <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
                 <views:DashboardView />
             </DataTemplate>
@@ -51,90 +86,132 @@
                 Background="#0D0F15"
                 Opacity="{Binding DataContext.Presentation.OverlayOpacity, RelativeSource={RelativeSource AncestorType=Window}}" />
 
+        <Border x:Name="MicaBackgroundCover" Grid.RowSpan="3" Background="#0D0F15" IsHitTestVisible="False">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Value="{x:Static services:WindowBackdropMode.Tabbed}" />
+                                <Condition Binding="{Binding Background, ElementName=MicaGlowBorder}" Value="{x:Null}" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
+
         <!-- ROW 0: TOP HEADER -->
         <Grid Grid.Row="0" Height="56">
-            <Border Padding="24,8" Height="56" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-                <Grid>
-                    <!-- Clickable Brand Logo & Title -->
-                    <Button Command="{Binding NavigateCommand}"
-                            CommandParameter="Dashboard"
-                            Background="Transparent"
-                            BorderThickness="0"
-                            Padding="0"
-                            HorizontalAlignment="Left"
-                            VerticalAlignment="Center"
-                            Cursor="Hand"
-                            WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button.Template>
-                            <ControlTemplate TargetType="Button">
-                                <StackPanel Orientation="Horizontal">
-                                    <Image Source="Assets/Branding/wallpaper-turbo.png"
-                                           Width="28" Height="28"
-                                           Margin="0,0,10,0"
-                                           RenderOptions.BitmapScalingMode="HighQuality"
-                                           VerticalAlignment="Center" />
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="Wallpaper Turbo"
-                                                   FontSize="14"
-                                                   FontWeight="600"
-                                                   Foreground="{StaticResource TextPrimaryBrush}" />
-                                        <TextBlock Text="Live desktop engine"
-                                                   FontSize="10"
-                                                   FontWeight="500"
-                                                   Foreground="{StaticResource TextTertiaryBrush}"
-                                                   Margin="0,1,0,0" />
-                                    </StackPanel>
-                                </StackPanel>
-                            </ControlTemplate>
-                        </Button.Template>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
+                <Image Source="/WallpaperTurbo.UI;component/Assets/Branding/wallpaper-turbo.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality" />
+                <TextBlock Text="Wallpaper Turbo" Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}" />
+            </StackPanel>
+            <Border Grid.Column="1" CornerRadius="12" Padding="3" Background="#29000000" BorderBrush="#20FFFFFF" BorderThickness="1"
+                    VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                <StackPanel Orientation="Horizontal">
+                    <StackPanel.Resources>
+                        <Style x:Key="PageButton" TargetType="Button">
+                            <Setter Property="Command" Value="{Binding NavigateCommand}" />
+                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                            <Setter Property="Background" Value="Transparent" />
+                            <Setter Property="Cursor" Value="Hand" />
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="Button">
+                                        <Border Background="{TemplateBinding Background}" CornerRadius="9" Padding="16,7">
+                                            <StackPanel Orientation="Horizontal">
+                                                <ui:SymbolIcon Symbol="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="16" Margin="0,0,8,0" />
+                                                <ContentPresenter />
+                                            </StackPanel>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                            <Style.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Background" Value="#14FFFFFF" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Resources>
+                    <Button CommandParameter="Dashboard" Content="Dashboard" Tag="Home24">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PageButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsDashboardActive}" Value="True">
+                                        <Setter Property="Background" Value="#30FFFFFF" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
                     </Button>
-
-                    <!-- Top-Right Action Buttons -->
-                    <StackPanel Orientation="Horizontal"
-                                HorizontalAlignment="Right"
-                                VerticalAlignment="Center"
-                                Margin="0,0,140,0"
-                                WindowChrome.IsHitTestVisibleInChrome="True">
-                        <Button Style="{StaticResource ButtonGhost}"
-                                ToolTip="Switch to Techie Layout"
-                                Command="{Binding LayoutHost.SwitchLayoutCommand}"
-                                CommandParameter="{x:Static models:LayoutMode.Techie}"
-                                WindowChrome.IsHitTestVisibleInChrome="True">
-                            <ui:SymbolIcon Symbol="Grid24" FontSize="16" />
-                        </Button>
-                        <Button Style="{StaticResource ButtonGhost}"
-                                ToolTip="Notifications"
-                                WindowChrome.IsHitTestVisibleInChrome="True">
-                            <ui:SymbolIcon Symbol="Alert24" FontSize="16" />
-                        </Button>
-                        <Button Style="{StaticResource ButtonGhost}"
-                                ToolTip="Settings"
-                                Command="{Binding NavigateCommand}"
-                                CommandParameter="Settings"
-                                WindowChrome.IsHitTestVisibleInChrome="True"
-                                Margin="4,0,0,0">
-                            <ui:SymbolIcon Symbol="Settings24" FontSize="16" />
-                        </Button>
-                        <Border Width="28" Height="28"
-                                CornerRadius="14"
-                                Background="{StaticResource Surface2Brush}"
-                                BorderBrush="{StaticResource BorderDefaultBrush}"
-                                BorderThickness="1"
-                                Margin="8,0,0,0"
-                                VerticalAlignment="Center" />
-                    </StackPanel>
-                </Grid>
+                    <Button CommandParameter="Library" Content="Library" Tag="Grid24">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PageButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsLibraryActive}" Value="True">
+                                        <Setter Property="Background" Value="#30FFFFFF" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                    <Button CommandParameter="Settings" Content="Settings" Tag="Settings24">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource PageButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsSettingsActive}" Value="True">
+                                        <Setter Property="Background" Value="#30FFFFFF" />
+                                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                                        <Setter Property="FontWeight" Value="SemiBold" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </StackPanel>
             </Border>
-
-            <ui:TitleBar Title="" Height="56" HorizontalAlignment="Right" Width="140" VerticalAlignment="Stretch" Padding="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True" />
+            <ui:TitleBar Grid.Column="2" Title="" Height="56" HorizontalAlignment="Right" Width="140" VerticalAlignment="Stretch" Padding="0,0,8,0" WindowChrome.IsHitTestVisibleInChrome="True" />
         </Grid>
 
         <!-- ROW 1: UPDATE NOTIFICATION BANNER -->
         <Border Grid.Row="1"
                 Margin="24,8,24,0"
-                Padding="16,12"
-                Style="{StaticResource Card}"
-                Visibility="{Binding Updater.IsNotificationVisible, Converter={StaticResource BoolToVisConverter}}">
+                Padding="16,12">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Updater.IsNotificationVisible}" Value="True" />
+                                <Condition Binding="{Binding IsSettingsActive}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding Updater.IsUpdateActivityVisible}" Value="True" />
+                                <Condition Binding="{Binding IsSettingsActive}" Value="False" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" />
@@ -160,42 +237,17 @@
                     </StackPanel>
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <StackPanel.Style>
-                        <Style TargetType="StackPanel">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding Updater.IsBusy}" Value="True">
-                                    <Setter Property="Visibility" Value="Visible" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </StackPanel.Style>
-                    <ProgressBar Value="{Binding Updater.ProgressPercent, Mode=OneWay}"
-                                 Minimum="0" Maximum="100" Height="4"
-                                 Background="{StaticResource Surface2Brush}"
-                                 Foreground="{StaticResource AccentBrush}"
-                                 BorderThickness="0" />
-                    <Grid Margin="0,4,0,0">
-                        <TextBlock Text="{Binding Updater.ProgressText}" Style="{StaticResource CaptionStyle}" />
-                        <TextBlock Text="{Binding Updater.DownloadSpeedText}" Style="{StaticResource CaptionStyle}" HorizontalAlignment="Right" />
-                    </Grid>
-                </StackPanel>
-
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ui:Button Content="Download"
+                    <ContentControl Content="{Binding Updater}" ContentTemplate="{StaticResource MinimalUpdateActivityTemplate}" />
+                    <ui:Button Content="Download" Tag="UpdateAction" Style="{StaticResource MinimalSettingsButton}"
                                Command="{Binding Updater.DownloadCommand}"
                                Visibility="{Binding Updater.IsDownloadButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                               Icon="ArrowDownload24"
                                Appearance="Primary"
-                               Height="32"
                                Margin="0,0,8,0" />
-                    <ui:Button Content="Install update"
+                    <ui:Button Content="Install update" Tag="UpdateAction" Style="{StaticResource MinimalSettingsButton}"
                                Command="{Binding RequestInstallUpdateCommand}"
                                Visibility="{Binding Updater.IsInstallButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                               Icon="Checkmark24"
                                Appearance="Primary"
-                               Height="32"
                                Margin="0,0,8,0" />
                     <ui:Button Content="Cancel"
                                Command="{Binding Updater.CancelCommand}"
@@ -210,7 +262,17 @@
                                Foreground="{StaticResource TextSecondaryBrush}"
                                Height="32"
                                Width="32"
-                               ToolTip="Dismiss" />
+                               AutomationProperties.Name="Dismiss update notification">
+                        <ui:Button.Style>
+                            <Style TargetType="{x:Type ui:Button}" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Updater.IsUpdateActivityVisible}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </ui:Button.Style>
+                    </ui:Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -221,7 +283,7 @@
                           Margin="24,16,24,24" />
 
         <!-- DIALOG MODAL OVERLAY -->
-        <Grid Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="1000" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}">
+        <Grid Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="1000" WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}">
             <Border Background="#90020617" />
             <Border Width="400"
                     HorizontalAlignment="Center"
@@ -294,82 +356,118 @@
             </Border>
         </Grid>
 
-        <!-- PREMIUM GLASSMORPHIC WHAT'S NEW MODAL OVERLAY -->
-        <Grid Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="1005" Visibility="{Binding IsWhatsNewVisible, Converter={StaticResource BoolToVisConverter}}">
-            <Border Background="#90020617" />
-            <Border Width="460"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    CornerRadius="12"
-                    Background="#F20F121D"
-                    BorderBrush="{StaticResource AccentBrush}"
-                    BorderThickness="1.5"
-                    Padding="0">
-                <Border.Effect>
-                    <DropShadowEffect Color="#66FCF1" BlurRadius="25" ShadowDepth="0" Opacity="0.2" />
-                </Border.Effect>
-                <Grid Margin="24">
+        <!-- Midnight Ocean release summary and offline notes -->
+        <Grid x:Name="WhatsNewOverlay" Grid.RowSpan="3" Panel.ZIndex="1005" Background="#99000000"
+              WindowChrome.IsHitTestVisibleInChrome="True"
+              Visibility="{Binding IsWhatsNewVisible, Converter={StaticResource BoolToVisConverter}}"
+              KeyboardNavigation.TabNavigation="Cycle">
+            <Grid.Resources>
+                <Style x:Key="OceanIcon" TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="#A6F8FC"/>
+                    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
+                    <Setter Property="FontSize" Value="27"/>
+                    <Setter Property="Width" Value="54"/>
+                    <Setter Property="VerticalAlignment" Value="Center"/>
+                </Style>
+                <Style x:Key="OceanHeading" TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="FontSize" Value="17"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Margin" Value="0,0,0,3"/>
+                </Style>
+                <Style x:Key="OceanAction" TargetType="Button">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="Height" Value="36"/>
+                    <Setter Property="Padding" Value="9,0"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Opacity" Value="0.78"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter Property="Background" Value="White"/>
+                                        <Setter Property="Foreground" Value="#021629"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Grid.Resources>
+            <Border MaxWidth="560" MaxHeight="508" Margin="16" VerticalAlignment="Center"
+                    Background="#021629" CornerRadius="16" BorderBrush="#455B70" BorderThickness="1"
+                    TextElement.Foreground="#D0DCE8" TextElement.FontSize="14">
+                <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="146"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-
-                    <!-- Title Header -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,12">
-                        <Border Width="36" Height="36" CornerRadius="8" Background="#1566FCF1" Margin="0,0,12,0" VerticalAlignment="Center">
-                            <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{StaticResource AccentBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="SYSTEM UPDATED" FontSize="10" FontWeight="Bold" Foreground="{StaticResource AccentBrush}" />
-                            <TextBlock Text="{Binding WhatsNewVersion, StringFormat='What\'s New in {0}'}"
-                                       FontSize="16"
-                                       FontWeight="600"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       Margin="0,2,0,0" />
+                    <Border CornerRadius="15,15,0,0">
+                        <Border.Background>
+                            <ImageBrush ImageSource="/WallpaperTurbo.UI;component/Assets/MidnightOcean.png" Stretch="UniformToFill"/>
+                        </Border.Background>
+                        <Border.OpacityMask>
+                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                <GradientStop Color="Black" Offset="0.65"/>
+                                <GradientStop Color="Transparent" Offset="1"/>
+                            </LinearGradientBrush>
+                        </Border.OpacityMask>
+                    </Border>
+                    <TextBlock Margin="26,42,0,0" FontSize="27" FontWeight="SemiBold" Foreground="White"
+                               Text="{Binding WhatsNewVersion, StringFormat=What’s new in {0}}"/>
+                    <Button x:Name="WhatsNewCloseButton" Style="{StaticResource OceanAction}" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                            AutomationProperties.Name="Close" Width="36" Margin="8" FontSize="16"
+                            Command="{Binding WhatsNewCloseCommand}" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                    <ScrollViewer x:Name="NotesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled" Padding="28,0,22,0">
+                        <Grid>
+                        <StackPanel x:Name="SummaryRows">
+                            <DockPanel Margin="0,8,0,12">
+                                <TextBlock Style="{StaticResource OceanIcon}" Text="&#xE7E8;"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource OceanHeading}" Text="More reliable startup"/>
+                                    <TextBlock Text="Your wallpaper loads more reliably when Windows starts." TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,8,0,12">
+                                <TextBlock Style="{StaticResource OceanIcon}" Text="&#xE91B;"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource OceanHeading}" Text="Smoother transitions"/>
+                                    <TextBlock Text="Your next wallpaper appears as soon as it’s ready." TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DockPanel Margin="0,8,0,12">
+                                <TextBlock Style="{StaticResource OceanIcon}" Text="&#xE768;"/>
+                                <StackPanel>
+                                    <TextBlock Style="{StaticResource OceanHeading}" Text="Fewer interruptions"/>
+                                    <TextBlock Text="Playback is less likely to pause when you switch wallpapers." TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </DockPanel>
                         </StackPanel>
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="1" 
-                               Text="We've polished the experience and added new features to make your desktop even more dynamic."
-                               FontSize="13" 
-                               Foreground="#CBD5E1" 
-                               TextWrapping="Wrap" 
-                               Margin="0,0,0,16" 
-                               LineHeight="18"/>
-
-                    <!-- Bulleted Features List -->
-                    <ItemsControl Grid.Row="2" ItemsSource="{Binding WhatsNewHighlights}" Margin="0,0,0,20">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Grid Margin="0,0,0,12">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <ui:SymbolIcon Grid.Column="0" Symbol="Checkmark24" Foreground="{StaticResource AccentBrush}" FontSize="14" Margin="0,2,10,0" VerticalAlignment="Top" />
-                                    <TextBlock Grid.Column="1" 
-                                               Text="{Binding}" 
-                                               Style="{StaticResource FontBase}" 
-                                               FontSize="13.5"
-                                               FontWeight="Medium"
-                                               Foreground="#F8FAFC" 
-                                               TextWrapping="Wrap" 
-                                               VerticalAlignment="Top" 
-                                               LineHeight="20"/>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-
-                    <!-- Confirm Button -->
-                    <Button Grid.Row="3" 
-                            Content="Awesome, let's go!"
-                            Command="{Binding WhatsNewCloseCommand}"
-                            Style="{StaticResource ButtonPrimary}"
-                            Height="36"
-                            HorizontalAlignment="Stretch" />
+                        <ItemsControl x:Name="FullNotes" ItemsSource="{Binding ReleaseNotes}" Visibility="Collapsed">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,6">
+                                        <TextBlock Text="•" Foreground="#A6F8FC" Width="18"/>
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        </Grid>
+                    </ScrollViewer>
+                    <Border Grid.Row="2" BorderBrush="#435568" BorderThickness="0,1,0,0" Margin="26,10,26,0" Padding="0,16,0,18">
+                        <Button x:Name="NotesButton" Style="{StaticResource OceanAction}" HorizontalAlignment="Left"
+                                Margin="-9,0,0,0" Content="Full release notes" Click="ToggleReleaseNotes"/>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

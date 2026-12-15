@@ -73,6 +73,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
     private readonly ISettingsStore _settingsStore;
     private readonly IBatterySaverPolicy _batterySaverPolicy;
+    private readonly Action<bool> _applyStartWithWindows;
     private bool _isSyncing = false;
 
     // Quick Controls properties (switches)
@@ -92,6 +93,28 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     public WallpaperEntry? CurrentWallpaper => ActiveWallpaper ?? LastDisplayedWallpaper ?? HeroWallpaper;
 
     public bool IsCurrentWallpaperPlaying => ActiveWallpaper != null && CurrentWallpaper != null && ActiveWallpaper.Id == CurrentWallpaper.Id;
+
+    public IEnumerable<WallpaperEntry> RecentPreview => RecentlyUsedWallpapers.Take(5);
+
+    [RelayCommand]
+    private void ToggleAudio() => MuteAudio = !MuteAudio;
+
+    [RelayCommand]
+    private async Task StepWallpaperAsync(string direction)
+    {
+        int count = _allWallpapers.Count;
+        if (count < 2 || PlayWallpaperCommand.IsRunning) return;
+
+        int current = _allWallpapers.FindIndex(w => w.Id == CurrentWallpaper?.Id);
+        int offset = direction switch
+        {
+            "Previous" => -1,
+            "Shuffle" => Random.Shared.Next(1, count),
+            _ => 1
+        };
+        int index = current < 0 ? 0 : (current + offset + count) % count;
+        await PlayWallpaperCommand.ExecuteAsync(_allWallpapers[index]);
+    }
 
     public bool HasWallpapers => _allWallpapers.Count > 0;
 
@@ -149,12 +172,24 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         DiagnosticsService diagnosticsService,
         ISettingsStore settingsStore,
         IBatterySaverPolicy? batterySaverPolicy = null)
+        : this(wallpaperService, diagnosticsService, settingsStore, batterySaverPolicy, ApplyStartWithWindows)
+    {
+    }
+
+    internal DashboardViewModel(
+        WallpaperService wallpaperService,
+        DiagnosticsService diagnosticsService,
+        ISettingsStore settingsStore,
+        IBatterySaverPolicy? batterySaverPolicy,
+        Action<bool> applyStartWithWindows)
     {
         StartupDiagnostics.Log("DashboardViewModel constructor ENTRY");
         _wallpaperService = wallpaperService;
         Diagnostics = diagnosticsService;
+        RecentlyUsedWallpapers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(RecentPreview));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _batterySaverPolicy = batterySaverPolicy ?? new BatterySaverPolicy();
+        _applyStartWithWindows = applyStartWithWindows ?? throw new ArgumentNullException(nameof(applyStartWithWindows));
 
         // Hydrate from settings store
         var settings = _settingsStore.Load();
@@ -164,6 +199,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             _muteAudio = settings.MuteAudio;
             _pauseOnMaximized = settings.PauseOnMaximized;
             _startWithWindows = settings.StartWithWindows;
+            _autoStartEngine = settings.AutoStartWallpaperEngine;
         }
         finally
         {
@@ -203,7 +239,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _settingsStore.SettingsChanged += OnSettingsStoreChanged;
 
         // Load dynamic library
-        _ = LoadLibraryAsync().ContinueWith(t =>
+        _ = LoadLibraryAsync(initial: true).ContinueWith(t =>
         {
             if (t.IsFaulted)
                 System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] LoadLibraryAsync failed: {t.Exception?.InnerException?.Message}");
@@ -213,20 +249,39 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
     private void OnSettingsStoreChanged(object? sender, AppSettings newSettings)
     {
-        App.Current?.Dispatcher?.BeginInvoke(new Action(() =>
+        if (_disposed) return;
+
+        RunOnUiAsync(() =>
         {
+            if (_disposed) return;
+
+            bool startWithWindowsChanged = StartWithWindows != newSettings.StartWithWindows;
+
             _isSyncing = true;
             try
             {
                 if (MuteAudio != newSettings.MuteAudio) MuteAudio = newSettings.MuteAudio;
                 if (PauseOnMaximized != newSettings.PauseOnMaximized) PauseOnMaximized = newSettings.PauseOnMaximized;
-                if (StartWithWindows != newSettings.StartWithWindows) StartWithWindows = newSettings.StartWithWindows;
+                if (startWithWindowsChanged) StartWithWindows = newSettings.StartWithWindows;
+                if (AutoStartEngine != newSettings.AutoStartWallpaperEngine) AutoStartEngine = newSettings.AutoStartWallpaperEngine;
             }
             finally
             {
                 _isSyncing = false;
             }
-        }));
+
+            if (startWithWindowsChanged)
+            {
+                try
+                {
+                    _applyStartWithWindows(newSettings.StartWithWindows);
+                }
+                catch (Exception ex)
+                {
+                    System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] Failed to sync StartWithWindows on settings change: {ex.Message}");
+                }
+            }
+        });
     }
 
     partial void OnMuteAudioChanged(bool value)
@@ -263,7 +318,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
         try
         {
-            ApplyStartWithWindows(value);
+            _applyStartWithWindows(value);
 
             var settings = _settingsStore.Load();
             settings.StartWithWindows = value;
@@ -312,15 +367,17 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             if (enabled)
             {
                 string? exePath = Environment.ProcessPath;
-                if (!string.IsNullOrEmpty(exePath))
-                {
-                    key.SetValue(RunValueName, $"\"{exePath}\"");
-                }
+                if (string.IsNullOrEmpty(exePath))
+                    throw new InvalidOperationException("Could not locate the Wallpaper Turbo executable.");
+
+                key.SetValue(RunValueName, $"\"{exePath}\"");
             }
             else
             {
                 key.DeleteValue(RunValueName, throwOnMissingValue: false);
             }
+
+            key.DeleteValue(StartupConstants.LegacyRunValueName, throwOnMissingValue: false);
         }
         catch (Exception ex)
         {
@@ -353,11 +410,15 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task LoadLibraryAsync()
+    public Task LoadLibraryAsync() => LoadLibraryAsync(initial: false);
+
+    private async Task LoadLibraryAsync(bool initial)
     {
         try
         {
-            _allWallpapers = await _wallpaperService.GetWallpapersAsync();
+            _allWallpapers = initial
+                ? await _wallpaperService.GetInitialWallpapersAsync()
+                : await _wallpaperService.GetWallpapersAsync();
             await LoadFeaturedWallpapersAsync();
             await LoadRecentlyUsedHistoryAsync();
             ApplyFilter();
@@ -409,44 +470,6 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         {
             OnPropertyChanged(nameof(HasWallpapers));
             IsLoading = false;
-        }
-        // Auto-start engine on startup if configured and offline
-        if (AutoStartEngine && !_wallpaperService.IsEngineRunning())
-        {
-            var settings = _settingsStore.Load();
-
-            // Same predicate the startup coordinator and PowerManagementService use — this used to
-            // be an inline copy of the condition, which is how the coordinator's path came to be
-            // missing the check entirely.
-            var powerInputs = new PowerInputs(
-                OnBattery: PowerManagementService.IsOnBatteryPower(),
-                BatterySaverEnabled: settings.BatterySaverEnabled,
-                EngineRunning: false,
-                SuppressedByBatterySaver: false);
-
-            if (_batterySaverPolicy.SuppressesPlayback(powerInputs))
-            {
-                System.Diagnostics.Debug.WriteLine("[DashboardViewModel] Engine auto-start suppressed because system is running on battery power and Battery Saver is enabled.");
-            }
-            else
-            {
-                _ = Task.Run(async () =>
-                {
-                    await Task.Delay(1000); // Give the WPF UI a 1-second window to render fluidly
-                    var mainVm = App.GetService<MainViewModel>();
-                    var app = System.Windows.Application.Current;
-                    if (app?.Dispatcher != null && mainVm != null)
-                    {
-                        await app.Dispatcher.InvokeAsync(async () =>
-                        {
-                            if (!mainVm.IsEngineRunning)
-                            {
-                                await mainVm.ToggleEngineCommand.ExecuteAsync(null);
-                            }
-                        });
-                    }
-                });
-            }
         }
     }
 
@@ -840,6 +863,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 list = _allWallpapers.Take(5).ToList();
             }
 
+            List<string>? idsToSave = null;
             RunOnUi(() =>
             {
                 RecentlyUsedWallpapers.Clear();
@@ -856,11 +880,16 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 {
                     LastDisplayedWallpaper = null;
                 }
+
+                if (historyChanged)
+                {
+                    idsToSave = RecentlyUsedWallpapers.Select(w => w.Id).ToList();
+                }
             });
 
-            if (historyChanged)
+            if (idsToSave != null)
             {
-                await SaveRecentlyUsedHistoryAsync();
+                await SaveRecentlyUsedHistoryAsync(idsToSave);
             }
         }
         catch (Exception ex)
@@ -878,7 +907,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task SaveRecentlyUsedHistoryAsync()
+    private async Task SaveRecentlyUsedHistoryAsync(IReadOnlyList<string> ids)
     {
         try
         {
@@ -887,12 +916,6 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
             {
                 Directory.CreateDirectory(dir);
-            }
-
-            List<string> ids;
-            lock (RecentlyUsedWallpapers)
-            {
-                ids = RecentlyUsedWallpapers.Select(w => w.Id).ToList();
             }
 
             string json = JsonSerializer.Serialize(ids);
@@ -918,7 +941,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
     public void RegisterPlayedWallpaper(WallpaperEntry wp)
     {
         if (wp == null) return;
-        
+
+        List<string>? snapshot = null;
         RunOnUi(() =>
         {
             var existing = RecentlyUsedWallpapers.FirstOrDefault(w => w.Id == wp.Id);
@@ -926,21 +950,26 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
             {
                 RecentlyUsedWallpapers.Remove(existing);
             }
-            
+
             RecentlyUsedWallpapers.Insert(0, wp);
-            
+
             // Limit to 8 items max
             while (RecentlyUsedWallpapers.Count > 8)
             {
                 RecentlyUsedWallpapers.RemoveAt(RecentlyUsedWallpapers.Count - 1);
             }
+
+            snapshot = RecentlyUsedWallpapers.Select(w => w.Id).ToList();
         });
 
-        _ = SaveRecentlyUsedHistoryAsync().ContinueWith(t =>
+        if (snapshot != null)
         {
-            if (t.IsFaulted)
-                System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] SaveRecentlyUsedHistoryAsync failed: {t.Exception?.InnerException?.Message}");
-        }, TaskContinuationOptions.OnlyOnFaulted);
+            _ = SaveRecentlyUsedHistoryAsync(snapshot).ContinueWith(t =>
+            {
+                if (t.IsFaulted)
+                    System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] SaveRecentlyUsedHistoryAsync failed: {t.Exception?.InnerException?.Message}");
+            }, TaskContinuationOptions.OnlyOnFaulted);
+        }
     }
 
     private void RunOnUi(Action action)
@@ -984,4 +1013,3 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         _settingsStore.SettingsChanged -= OnSettingsStoreChanged;
     }
 }
-

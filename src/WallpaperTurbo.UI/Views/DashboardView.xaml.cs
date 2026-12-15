@@ -3,7 +3,6 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Animation;
 using WallpaperTurbo.UI.Services;
 using WallpaperTurbo.UI.ViewModels;
@@ -18,6 +17,15 @@ public partial class DashboardView : UserControl
         InitializeComponent();
         StartupDiagnostics.StopTimerWithMemory("DashboardView initialization");
 
+        SizeChanged += (_, e) =>
+        {
+            bool stacked = e.NewSize.Width < 810;
+            ControlsColumn.MinWidth = stacked ? 0 : 338;
+            ControlsColumn.Width = stacked ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            Grid.SetColumn(Player, stacked ? 0 : 1);
+            Grid.SetRow(Player, stacked ? 1 : 0);
+            Player.Margin = stacked ? new Thickness(0, 20, 0, 0) : new Thickness(28, 0, 0, 0);
+        };
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
     }
@@ -153,79 +161,30 @@ public partial class DashboardView : UserControl
     private void OnCardMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         if (e.ClickCount != 3) return;
-        if (sender is not FrameworkElement element) return;
-        if (DataContext is not DashboardViewModel vm) return;
-
-        WallpaperEntry? wp = element.DataContext as WallpaperEntry;
-        if (wp == null)
-        {
-            string tag = element.Tag?.ToString() ?? string.Empty;
-            wp = tag switch
-            {
-                "Hero"     => vm.CurrentWallpaper,
-                "SubHero1" => vm.SubHero1,
-                "SubHero2" => vm.SubHero2,
-                "SubHero3" => vm.SubHero3,
-                _          => null
-            };
-        }
-
-        if (wp != null && vm.TripleClickPlayWallpaperCommand.CanExecute(wp))
-            vm.TripleClickPlayWallpaperCommand.Execute(wp);
+        if (DataContext is DashboardViewModel vm && vm.CurrentWallpaper is { } wallpaper &&
+            vm.TripleClickPlayWallpaperCommand.CanExecute(wallpaper))
+            vm.TripleClickPlayWallpaperCommand.Execute(wallpaper);
     }
 
-    /// <summary>
-    /// Routes vertical mouse wheel from the horizontal ListBox to the parent ScrollViewer.
-    /// </summary>
-    private void OnRecentlyUsedMouseWheel(object sender, MouseWheelEventArgs e)
+    private void ExpandPreview(object sender, RoutedEventArgs e)
     {
-        if (e.Handled) return;
+        ExpandedPreview.Visibility = Visibility.Visible;
+        ExpandedPreview.Focus();
+    }
 
-        if (sender is DependencyObject depObj)
-        {
-            var scrollViewer = FindScrollViewer(depObj);
-            if (scrollViewer != null && scrollViewer.ScrollableWidth > 0)
-            {
-                // Scroll horizontally by a moderate amount (e.g. 48 pixels per 120 delta)
-                double step = e.Delta * 0.4;
-                double targetOffset = scrollViewer.HorizontalOffset - step;
-                scrollViewer.ScrollToHorizontalOffset(Math.Max(0, Math.Min(targetOffset, scrollViewer.ScrollableWidth)));
-                
-                e.Handled = true;
-                return;
-            }
-        }
+    private void ClosePreview(object sender, RoutedEventArgs e)
+    {
+        ExpandedPreview.Visibility = Visibility.Collapsed;
+        ExpandButton.Focus();
+    }
 
-        // If the list is not scrollable horizontally, bubble the scroll event to the parent vertical ScrollViewer
-        var parent = VisualTreeHelper.GetParent(sender as DependencyObject);
-        while (parent is not ScrollViewer && parent != null)
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && ExpandedPreview.IsVisible)
         {
-            parent = VisualTreeHelper.GetParent(parent);
-        }
-
-        if (parent is ScrollViewer parentScrollViewer)
-        {
+            ClosePreview(this, e);
             e.Handled = true;
-            var eventArg = new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
-            {
-                RoutedEvent = UIElement.MouseWheelEvent,
-                Source = sender
-            };
-            parentScrollViewer.RaiseEvent(eventArg);
         }
-    }
-
-    private static ScrollViewer? FindScrollViewer(DependencyObject parent)
-    {
-        if (parent is ScrollViewer s) return s;
-
-        int count = VisualTreeHelper.GetChildrenCount(parent);
-        for (int i = 0; i < count; i++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, i);
-            var result = FindScrollViewer(child);
-            if (result != null) return result;
-        }
-        return null;
+        base.OnPreviewKeyDown(e);
     }
 }

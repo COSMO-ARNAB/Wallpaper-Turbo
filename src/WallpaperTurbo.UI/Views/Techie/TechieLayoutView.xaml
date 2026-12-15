@@ -568,7 +568,7 @@
         </Grid>
 
         <!-- PREMIUM GLOWING IN-APP MODAL OVERLAY -->
-        <Grid Grid.Column="0" Grid.ColumnSpan="2" Panel.ZIndex="1000" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}">
+        <Grid Grid.Column="0" Grid.ColumnSpan="2" Panel.ZIndex="1000" WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}">
             <Border Background="#60080A10" />
             <Border Width="400" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16" Background="#0F121D" BorderBrush="{StaticResource WarningRedBrush}" BorderThickness="1.5">
                 <Border.Effect>
@@ -588,7 +588,9 @@
                     </StackPanel>
                     
                     <!-- Dialog Message -->
-                    <TextBlock Grid.Row="1" Text="{Binding DialogMessage}" FontSize="12" Foreground="#C8D2E6" TextWrapping="Wrap" Margin="0,0,0,24" LineHeight="18" FontFamily="Segoe UI Variable Text, Inter"/>
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="320">
+                        <TextBlock Text="{Binding DialogMessage}" FontSize="12" Foreground="#C8D2E6" TextWrapping="Wrap" Margin="0,0,0,24" LineHeight="18" FontFamily="Segoe UI Variable Text, Inter"/>
+                    </ScrollViewer>
                     
                     <!-- Dynamic Cancel/Confirm/Apply Action buttons styled with scifi transitions -->
                     <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">

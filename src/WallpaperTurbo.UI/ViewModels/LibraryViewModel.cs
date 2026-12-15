@@ -32,7 +32,7 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
     public LibraryViewModel(WallpaperService wallpaperService)
     {
         _wallpaperService = wallpaperService;
-        _ = LoadLibraryAsync().ContinueWith(t =>
+        _ = LoadLibraryAsync(initial: true).ContinueWith(t =>
         {
             if (t.IsFaulted)
             {
@@ -51,14 +51,18 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
         }
     }
 
-    public async Task LoadLibraryAsync()
+    public Task LoadLibraryAsync() => LoadLibraryAsync(initial: false);
+
+    private async Task LoadLibraryAsync(bool initial)
     {
         foreach (var wp in _allWallpapers)
         {
             wp.PropertyChanged -= OnWallpaperEntryPropertyChanged;
         }
 
-        _allWallpapers = await _wallpaperService.GetWallpapersAsync();
+        _allWallpapers = initial
+            ? await _wallpaperService.GetInitialWallpapersAsync()
+            : await _wallpaperService.GetWallpapersAsync();
 
         foreach (var wp in _allWallpapers)
         {

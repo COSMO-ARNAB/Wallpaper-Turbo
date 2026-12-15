@@ -1,688 +1,804 @@
 <UserControl x:Class="WallpaperTurbo.UI.Views.SettingsView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:views="clr-namespace:WallpaperTurbo.UI.Views"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:converters="clr-namespace:WallpaperTurbo.UI.Converters"
              xmlns:hw="clr-namespace:WallpaperTurbo.Core.Hardware;assembly=WallpaperTurbo.Core"
-             mc:Ignorable="d"
-             d:DesignHeight="780" d:DesignWidth="1240">
+             SizeChanged="OnSizeChanged"
+             UseLayoutRounding="True">
     <UserControl.Resources>
-        <ResourceDictionary>
-            <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="../Theme/GlassStyles.xaml" />
-            </ResourceDictionary.MergedDictionaries>
-            <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
-            <converters:InverseBooleanConverter x:Key="InverseBoolConverter" />
-        </ResourceDictionary>
+        <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
+        <converters:InverseBooleanConverter x:Key="InverseBoolConverter" />
+
+        <Style x:Key="SettingsLabel" TargetType="TextBlock" BasedOn="{StaticResource BodyStyle}">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SettingsDetail" TargetType="TextBlock" BasedOn="{StaticResource SecondaryStyle}">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="Normal" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SettingsVersion" TargetType="TextBlock" BasedOn="{StaticResource MonoStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SettingsInset" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Background" Value="Transparent"/>
+                    <Setter Property="BorderBrush" Value="#36FFFFFF"/>
+                    <Setter Property="BorderThickness" Value="0,0,0,1"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SettingsCombo" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Width" Value="156" />
+            <Setter Property="MinHeight" Value="32" />
+        </Style>
+
+        <Style x:Key="SettingsRule" TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SettingsDefaultCard" TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorSecondaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusMedium}" />
+        </Style>
+
+        <Style x:Key="SettingsSection" TargetType="GroupBox">
+            <Setter Property="Margin" Value="0,0,0,16" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GroupBox">
+                        <Border x:Name="SectionSurface" Style="{StaticResource SettingsDefaultCard}">
+                            <StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="16,13">
+                                    <ui:SymbolIcon x:Name="SectionIcon" Symbol="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}"
+                                                   FontSize="18" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                   VerticalAlignment="Center" Margin="0,0,10,0" />
+                                    <TextBlock x:Name="SectionHeading" Text="{TemplateBinding Header}" Style="{StaticResource TitleStyle}"
+                                               FontSize="17" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                               AutomationProperties.HeadingLevel="Level2" />
+                                </StackPanel>
+                                <ContentPresenter />
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                                <Setter TargetName="SectionSurface" Property="Style" Value="{DynamicResource MinimalSettingsCard}" />
+                                <Setter TargetName="SectionIcon" Property="Visibility" Value="Collapsed" />
+                                <Setter TargetName="SectionHeading" Property="FontSize" Value="23" />
+                                <Setter TargetName="SectionHeading" Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="OpenSettingsSection" TargetType="GroupBox" BasedOn="{StaticResource SettingsSection}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="GroupBox">
+                                <Border x:Name="SectionSurface">
+                                    <StackPanel>
+                                        <TextBlock Text="{TemplateBinding Header}" Margin="16,13" FontSize="28"
+                                                   Style="{StaticResource TitleStyle}" Foreground="{StaticResource TextPrimaryBrush}"
+                                                   AutomationProperties.HeadingLevel="Level2"/>
+                                        <ContentPresenter/>
+                                    </StackPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="SettingsRow" TargetType="HeaderedContentControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="HeaderedContentControl">
+                        <Border x:Name="RowSurface" MinHeight="44" Padding="16,6"
+                                Style="{StaticResource SettingsRule}">
+                            <DockPanel>
+                                <ContentPresenter DockPanel.Dock="Right" Margin="12,0,0,0"
+                                                  VerticalAlignment="Center" />
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="RowLabel" Text="{TemplateBinding Header}" Style="{StaticResource SettingsLabel}" />
+                                    <TextBlock x:Name="Detail" Text="{TemplateBinding Tag}" Style="{StaticResource SettingsDetail}"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                            </DockPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                                <Setter TargetName="RowSurface" Property="MinHeight" Value="64"/>
+                            </DataTrigger>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True"/>
+                                    <Condition Binding="{Binding Header, RelativeSource={RelativeSource Self}}" Value="Backdrop opacity"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter TargetName="RowLabel" Property="FontSize" Value="19"/>
+                                <Setter TargetName="RowLabel" Property="FontWeight" Value="SemiBold"/>
+                                <Setter TargetName="RowSurface" Property="BorderThickness" Value="0"/>
+                                <Setter TargetName="RowSurface" Property="Margin" Value="0,12,0,0"/>
+                            </MultiDataTrigger>
+                            <Trigger Property="Tag" Value="{x:Null}">
+                                <Setter TargetName="Detail" Property="Visibility" Value="Collapsed" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="MinimalOnly" TargetType="FrameworkElement">
+            <Setter Property="Visibility" Value="Collapsed"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="PlaybackRow" TargetType="HeaderedContentControl" BasedOn="{StaticResource SettingsRow}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="HeaderedContentControl">
+                                <Border Margin="16,0" MinHeight="54" Padding="0,6" BorderBrush="#36FFFFFF"
+                                        BorderThickness="{TemplateBinding BorderThickness}">
+                                    <DockPanel>
+                                        <ContentPresenter DockPanel.Dock="Right" VerticalAlignment="Center" Margin="16,0,0,0"/>
+                                        <TextBlock Text="{TemplateBinding Header}" Style="{StaticResource SettingsLabel}"
+                                                   FontSize="17" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                    </DockPanel>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="FeatureRow" TargetType="HeaderedContentControl" BasedOn="{StaticResource SettingsRow}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="HeaderedContentControl">
+                                <Border Margin="16,0" Padding="0,15" MinHeight="68" BorderThickness="0,0,0,1" BorderBrush="#36FFFFFF">
+                                    <DockPanel>
+                                        <ContentPresenter DockPanel.Dock="Right" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{TemplateBinding Header}" FontWeight="SemiBold" FontSize="18"
+                                                       Style="{StaticResource SettingsLabel}" TextWrapping="Wrap"/>
+                                            <TextBlock x:Name="Description" Margin="0,3,0,0" FontSize="15" Style="{StaticResource SettingsDetail}"
+                                                       Text="{TemplateBinding Tag}" TextWrapping="Wrap"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="Tag" Value="{x:Null}">
+                                        <Setter TargetName="Description" Property="Visibility" Value="Collapsed"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ClassicRow" TargetType="HeaderedContentControl" BasedOn="{StaticResource SettingsRow}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="RailItem" TargetType="RadioButton">
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Face" Background="Transparent" CornerRadius="9" Height="44">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="Mark" Width="3" Height="20" CornerRadius="2" />
+                                <ui:SymbolIcon Symbol="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" FontSize="18" Margin="13,0,12,0"/>
+                                <ContentPresenter VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#12FFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Face" Property="Background" Value="#20CAE1F8"/>
+                                <Setter TargetName="Mark" Property="Background" Value="#BCDFFF"/>
+                                <Setter Property="Foreground" Value="#F1F6FC"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+        </Style>
+        <ItemsPanelTemplate x:Key="StackedPresets">
+            <UniformGrid Columns="1"/>
+        </ItemsPanelTemplate>
+        <Style x:Key="Choices" TargetType="ListBox">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="-4,0"/>
+            <Setter Property="SelectedValuePath" Value="Tag"/>
+            <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Disabled"/>
+            <Setter Property="ItemsPanel">
+                <Setter.Value><ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate></Setter.Value>
+            </Setter>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="Cursor" Value="Hand"/>
+                        <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <Border x:Name="Tile" Margin="4,3" Background="#22000000" BorderBrush="#26FFFFFF" BorderThickness="1" CornerRadius="10" Padding="10">
+                                        <Grid>
+                                            <ContentPresenter/>
+                                            <Border x:Name="Tick" HorizontalAlignment="Right" VerticalAlignment="Center" Visibility="Collapsed" CornerRadius="9" Background="#C7E2FC" Width="18" Height="18">
+                                                <ui:SymbolIcon Symbol="Checkmark16" FontSize="12" Foreground="#151B22"/>
+                                            </Border>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Tile" Property="BorderBrush" Value="#88FFFFFF"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Tile" Property="BorderBrush" Value="#BADBFA"/>
+                                            <Setter TargetName="Tile" Property="Background" Value="#18BADBFA"/>
+                                            <Setter TargetName="Tick" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </UserControl.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="24,12,24,24">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <!-- ROW 0: PAGE HEADER -->
-            <StackPanel Grid.Row="0" Margin="0,0,0,24">
-                <Button Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                        CommandParameter="Dashboard"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Padding="0"
-                        Cursor="Hand"
-                        HorizontalAlignment="Left">
-                    <Button.Template>
-                        <ControlTemplate TargetType="Button">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon x:Name="BackArrow" Symbol="ArrowLeft24" FontSize="20" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                    <ui:SymbolIcon.RenderTransform>
-                                        <TranslateTransform X="0" />
-                                    </ui:SymbolIcon.RenderTransform>
-                                </ui:SymbolIcon>
-                                <TextBlock Text="Settings" Style="{StaticResource TitleStyle}" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <ControlTemplate.Triggers>
-                                <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="BackArrow" Property="RenderTransform">
-                                        <Setter.Value>
-                                            <TranslateTransform X="-4" />
-                                        </Setter.Value>
-                                    </Setter>
-                                </Trigger>
-                            </ControlTemplate.Triggers>
-                        </ControlTemplate>
-                    </Button.Template>
-                </Button>
-                <TextBlock Text="Customize Wallpaper Turbo" Style="{StaticResource SecondaryStyle}" Margin="30,4,0,0" />
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+        <Border x:Name="SettingsRail" Width="268" Margin="8,12,16,12" Padding="0,0,16,0" Style="{StaticResource MinimalOnly}" BorderThickness="0,0,1,0" BorderBrush="#27FFFFFF">
+        <DockPanel LastChildFill="False">
+            <TextBlock DockPanel.Dock="Top" Text="Settings" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="4,0,0,22"/>
+            <Button DockPanel.Dock="Bottom" Style="{DynamicResource ButtonGhost}" Command="{Binding ResetAllSettingsCommand}" AutomationProperties.Name="Reset defaults" HorizontalAlignment="Left" Margin="0,16,0,0">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="ArrowCounterclockwise24" FontSize="17" Margin="0,0,10,0"/>
+                    <TextBlock Text="Reset defaults" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}"/>
+                </StackPanel>
+            </Button>
+            <RadioButton x:Name="AppearanceTab" DockPanel.Dock="Top" Style="{StaticResource RailItem}" Content="Appearance" Tag="Color24" Checked="OnSectionChecked" IsChecked="True"/>
+            <RadioButton x:Name="PlaybackTab" DockPanel.Dock="Top" Style="{StaticResource RailItem}" Content="Playback" Tag="Play24" Checked="OnSectionChecked"/>
+            <RadioButton x:Name="PerformanceTab" DockPanel.Dock="Top" Style="{StaticResource RailItem}" Content="Performance" Tag="TopSpeed24" Checked="OnSectionChecked"/>
+            <RadioButton x:Name="UpdatesTab" DockPanel.Dock="Top" Style="{StaticResource RailItem}" Content="Updates" Tag="ArrowDownload24" Checked="OnSectionChecked"/>
+            <RadioButton x:Name="AboutTab" DockPanel.Dock="Top" Style="{StaticResource RailItem}" Content="About" Tag="Info24" Checked="OnSectionChecked"/>
+        </DockPanel>
+        </Border>
+        <ScrollViewer Grid.Column="1" x:Name="SectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel MaxWidth="1120">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Margin" Value="12,8,12,20" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                            <Setter Property="Margin" Value="0,0,0,0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <StackPanel x:Name="ClassicHeader" Orientation="Horizontal" Margin="0,0,0,20">
+                <ui:Button Appearance="Secondary" Width="36" Height="36" Padding="0"
+                           VerticalAlignment="Center" Margin="0,0,12,0"
+                           AutomationProperties.Name="Back to Dashboard" ToolTip="Back to Dashboard"
+                           Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                           CommandParameter="Dashboard">
+                    <ui:SymbolIcon Symbol="ArrowLeft24" FontSize="18"
+                                   Foreground="{Binding Foreground, RelativeSource={RelativeSource AncestorType=ui:Button}}" />
+                </ui:Button>
+                <TextBlock Text="Settings" Style="{StaticResource DisplayStyle}" VerticalAlignment="Center"
+                           AutomationProperties.HeadingLevel="Level1" />
             </StackPanel>
 
-            <!-- 3-COLUMN CARDS LAYOUT -->
-            <Grid Grid.Row="1" Margin="0,0,0,16">
+            <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition x:Name="ColumnGap" Width="0" />
+                    <ColumnDefinition x:Name="RightColumn" Width="0" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- 1. GENERAL CARD -->
-                <Border Grid.Row="0" Grid.Column="0" Margin="0,0,12,16" Style="{StaticResource Card}" Padding="20" BorderThickness="1.5">
-                    <Border.BorderBrush>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <LinearGradientBrush.RelativeTransform>
-                                <RotateTransform x:Name="GeneralGlowRotation" CenterX="0.5" CenterY="0.5" Angle="0" />
-                            </LinearGradientBrush.RelativeTransform>
-                            <GradientStop Color="#15BD00FF" Offset="0.0" />
-                            <GradientStop Color="#05BD00FF" Offset="0.3" />
-                            <GradientStop Color="#80BD00FF" Offset="0.5" />
-                            <GradientStop Color="#05BD00FF" Offset="0.7" />
-                            <GradientStop Color="#15BD00FF" Offset="1.0" />
-                        </LinearGradientBrush>
-                    </Border.BorderBrush>
-                    <Border.Triggers>
-                        <EventTrigger RoutedEvent="Border.Loaded">
-                            <BeginStoryboard>
-                                <Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="GeneralGlowRotation"
-                                                     Storyboard.TargetProperty="Angle"
-                                                     From="0" To="360" Duration="0:0:6"
-                                                     RepeatBehavior="Forever" />
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </Border.Triggers>
-                    <StackPanel>
-                        <!-- Header -->
-                        <Grid Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="#15BD00FF" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <ui:SymbolIcon Symbol="Options24" Foreground="{StaticResource ActivePurpleBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="GENERAL" FontWeight="Bold" FontSize="11" Foreground="{StaticResource ActivePurpleBrush}"/>
-                                <TextBlock Text="Basic preferences and appearance" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                <StackPanel>
+                    <GroupBox x:Name="AppearanceSection" Header="Appearance" Tag="Color24" Style="{StaticResource OpenSettingsSection}">
+                        <StackPanel>
+                            <UniformGrid x:Name="ThemeOptions" Rows="1" Margin="10,6,10,8" Style="{StaticResource MinimalOnly}">
+                                <DockPanel Margin="6,0">
+                                    <TextBlock Text="Theme" FontSize="16" Style="{StaticResource SettingsLabel}" VerticalAlignment="Center" Width="100"/>
+                                    <ComboBox SelectedValue="{Binding SelectedTheme}" SelectedValuePath="Content"
+                                          HorizontalAlignment="Stretch" AutomationProperties.Name="Theme">
+                                    <ComboBoxItem Content="System" />
+                                    <ComboBoxItem Content="Light" />
+                                    <ComboBoxItem Content="Dark" />
+                                </ComboBox>
+                                </DockPanel>
+                                <DockPanel Margin="6,0">
+                                    <TextBlock Text="Language" FontSize="16" Style="{StaticResource SettingsLabel}" VerticalAlignment="Center" Width="100"/>
+                                    <TextBlock Text="English" FontSize="16" Style="{StaticResource SettingsLabel}"
+                                               VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </UniformGrid>
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,15,16,0">
+                                <TextBlock Text="Layout" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
+                                <ListBox x:Name="LayoutChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Layout"
+                                         SelectedValue="{Binding SelectedLayout, Mode=TwoWay}">
+                                    <ListBoxItem Tag="Minimal" Content="Minimal" AutomationProperties.Name="Minimal" ContentTemplate="{DynamicResource LayoutSample}"/>
+                                    <ListBoxItem Tag="Techie" Content="Techie" AutomationProperties.Name="Techie" ContentTemplate="{DynamicResource LayoutSample}"/>
+                                </ListBox>
                             </StackPanel>
-                        </Grid>
-
-                        <!-- Theme Selection -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Desktop24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Theme" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="2" SelectedValue="{Binding SelectedTheme}" SelectedValuePath="Content" Width="140" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <ComboBoxItem Content="System" />
-                                <ComboBoxItem Content="Light" />
-                                <ComboBoxItem Content="Dark" />
-                            </ComboBox>
-                        </Grid>
-
-                        <!-- Layout Selection -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Grid24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Layout" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="2" SelectedValue="{Binding SelectedLayout}" SelectedValuePath="Content" Width="140" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <ComboBoxItem Content="Minimal" />
-                                <ComboBoxItem Content="Techie" />
-                            </ComboBox>
-                        </Grid>
-
-                        <!-- Language Selection -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Globe24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Language" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="2" SelectedValue="{Binding SelectedLanguage}" SelectedValuePath="Content" Width="140" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <ComboBoxItem Content="English" />
-                            </ComboBox>
-                        </Grid>
-
-                        <!-- Glass Backdrop Selection -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="VideoClip24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                <TextBlock Text="Glass Backdrop" Style="{StaticResource BodyStyle}" />
-                                <TextBlock Text="Select dynamic window blur type" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,1,0,0" TextWrapping="Wrap" MaxWidth="160" HorizontalAlignment="Left" />
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,18,16,0">
+                                <TextBlock Text="Window backdrop" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
+                                <ListBox x:Name="BackdropChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Window backdrop"
+                                         SelectedValue="{Binding SelectedGlassBackdrop, Mode=TwoWay}">
+                                    <ListBoxItem Tag="Glass" Content="Glass" AutomationProperties.Name="Glass" ContentTemplate="{DynamicResource MaterialSample}"/>
+                                    <ListBoxItem Tag="Mica" Content="Mica" AutomationProperties.Name="Mica" ContentTemplate="{DynamicResource MaterialSample}"/>
+                                    <ListBoxItem Tag="None" Content="None" AutomationProperties.Name="Solid" ContentTemplate="{DynamicResource MaterialSample}"/>
+                                </ListBox>
                             </StackPanel>
-                            <ComboBox Grid.Column="2" SelectedValue="{Binding SelectedGlassBackdrop}" SelectedValuePath="Content" Width="140" HorizontalAlignment="Right" VerticalAlignment="Center" Cursor="Hand">
-                                <ComboBoxItem Content="Mica" />
-                                <ComboBoxItem Content="Glass" />
-                                <ComboBoxItem Content="None" />
-                            </ComboBox>
-                        </Grid>
+                            <HeaderedContentControl Header="Theme" Style="{StaticResource ClassicRow}">
+                                <ComboBox SelectedValue="{Binding SelectedTheme}" SelectedValuePath="Content"
+                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Theme">
+                                    <ComboBoxItem Content="System" />
+                                    <ComboBoxItem Content="Light" />
+                                    <ComboBoxItem Content="Dark" />
+                                </ComboBox>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Layout" Style="{StaticResource ClassicRow}">
+                                <ComboBox SelectedValue="{Binding SelectedLayout}" SelectedValuePath="Content"
+                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Layout">
+                                    <ComboBoxItem Content="Minimal" />
+                                    <ComboBoxItem Content="Techie" />
+                                </ComboBox>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Language" Style="{StaticResource ClassicRow}">
+                                <ComboBox SelectedValue="{Binding SelectedLanguage}" SelectedValuePath="Content"
+                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Language">
+                                    <ComboBoxItem Content="English" />
+                                </ComboBox>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Window backdrop" Style="{StaticResource ClassicRow}">
+                                <ComboBox SelectedValue="{Binding SelectedGlassBackdrop}" SelectedValuePath="Content"
+                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Window backdrop">
+                                    <ComboBoxItem Content="Mica" />
+                                    <ComboBoxItem Content="Glass" />
+                                    <ComboBoxItem Content="None" />
+                                </ComboBox>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Backdrop opacity" x:Name="OpacityRow" Tag="Adjusts the Minimal layout tint during playback."
+                                                    Style="{StaticResource SettingsRow}">
+                                <Grid x:Name="OpacityControl" Width="156">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Slider Minimum="0" Maximum="90" Value="{Binding SelectedGlassOpacityPercent}"
+                                            TickFrequency="5" IsSnapToTickEnabled="True" VerticalAlignment="Center"
+                                            AutomationProperties.Name="Backdrop opacity" />
+                                    <TextBlock Grid.Column="1" Text="{Binding SelectedGlassOpacityPercent, StringFormat='{}{0}%'}"
+                                               Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"
+                                               Width="36" Margin="8,0,0,0" TextAlignment="Right" VerticalAlignment="Center" />
+                                </Grid>
+                            </HeaderedContentControl>
+                        </StackPanel>
+                    </GroupBox>
 
-                        <!-- Glass Opacity Control -->
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Layer24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
-                                <TextBlock Text="Glass Opacity" Style="{StaticResource BodyStyle}" />
-                                <TextBlock Text="Set backdrop translucency level" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,1,0,0" TextWrapping="Wrap" MaxWidth="150" HorizontalAlignment="Left" />
+                    <GroupBox x:Name="PlaybackSection" Header="Playback" Tag="Play24" Style="{StaticResource OpenSettingsSection}">
+                        <StackPanel>
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,14,16,6">
+                                <TextBlock Text="While playing" FontSize="21" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource SettingsLabel}"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Orientation="Horizontal" Width="120" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <Slider Minimum="0" Maximum="90" Value="{Binding SelectedGlassOpacityPercent}" TickFrequency="5" IsSnapToTickEnabled="True" Width="72" VerticalAlignment="Center" Margin="0,0,8,0" Cursor="Hand"/>
-                                <TextBlock Text="{Binding SelectedGlassOpacityPercent, StringFormat='{}{0}%'}" Width="40" Style="{StaticResource BodyStyle}" TextAlignment="Right" VerticalAlignment="Center" FontWeight="SemiBold"/>
+                            <HeaderedContentControl Header="Pause for fullscreen or maximized apps" BorderThickness="0" Style="{StaticResource PlaybackRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding PauseOnFullscreen}"
+                                                 AutomationProperties.Name="Pause for fullscreen or maximized apps" />
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Mute wallpaper audio" BorderThickness="0,1,0,0" Style="{StaticResource PlaybackRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding MuteWallpaperAudio}"
+                                                 AutomationProperties.Name="Mute wallpaper audio" />
+                            </HeaderedContentControl>
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="0,28,0,0">
+                                <TextBlock Text="Startup" Margin="16,0,16,6" FontSize="21" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource SettingsLabel}"/>
+                                <HeaderedContentControl Header="Start with Windows" BorderThickness="0" Style="{StaticResource PlaybackRow}">
+                                    <ui:ToggleSwitch AutomationProperties.Name="Start with Windows"
+                                                     IsChecked="{Binding DataContext.Dashboard.StartWithWindows, RelativeSource={RelativeSource AncestorType=Window}, Mode=TwoWay}"/>
+                                </HeaderedContentControl>
                             </StackPanel>
-                        </Grid>
-                    </StackPanel>
-                </Border>
+                            <HeaderedContentControl Header="Start engine automatically" BorderThickness="0,1,0,0" Style="{StaticResource PlaybackRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding AutoStartWallpaperEngine}"
+                                                 AutomationProperties.Name="Start engine automatically" />
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Remember last wallpaper" BorderThickness="0,1,0,0" Style="{StaticResource PlaybackRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding RememberLastWallpaper}"
+                                                 AutomationProperties.Name="Remember last wallpaper" />
+                            </HeaderedContentControl>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
 
-                <!-- 2. WALLPAPER BEHAVIOR CARD -->
-                <Border Grid.Row="0" Grid.Column="1" Margin="12,0,12,16" Style="{StaticResource Card}" Padding="20" BorderThickness="1.5">
-                    <Border.BorderBrush>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <LinearGradientBrush.RelativeTransform>
-                                <RotateTransform x:Name="BehaviorGlowRotation" CenterX="0.5" CenterY="0.5" Angle="0" />
-                            </LinearGradientBrush.RelativeTransform>
-                            <GradientStop Color="#1500FF66" Offset="0.0" />
-                            <GradientStop Color="#0500FF66" Offset="0.3" />
-                            <GradientStop Color="#8000FF66" Offset="0.5" />
-                            <GradientStop Color="#0500FF66" Offset="0.7" />
-                            <GradientStop Color="#1500FF66" Offset="1.0" />
-                        </LinearGradientBrush>
-                    </Border.BorderBrush>
-                    <Border.Triggers>
-                        <EventTrigger RoutedEvent="Border.Loaded">
-                            <BeginStoryboard>
-                                <Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="BehaviorGlowRotation"
-                                                     Storyboard.TargetProperty="Angle"
-                                                     From="0" To="360" Duration="0:0:6"
-                                                     RepeatBehavior="Forever" />
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </Border.Triggers>
-                    <StackPanel>
-                        <!-- Header -->
-                        <Grid Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="#1500FF66" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <ui:SymbolIcon Symbol="Image24" Foreground="{StaticResource ActiveGreenBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="WALLPAPER BEHAVIOR" FontWeight="Bold" FontSize="11" Foreground="{StaticResource ActiveGreenBrush}"/>
-                                <TextBlock Text="Control how wallpapers behave" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                <StackPanel x:Name="SecondarySections" Grid.Row="1">
+                    <GroupBox x:Name="PerformanceSection" Header="Performance" Tag="TopSpeed24" Style="{StaticResource OpenSettingsSection}">
+                        <StackPanel>
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,6,16,20">
+                                <ListBox x:Name="PerformanceModes" Style="{StaticResource Choices}" AutomationProperties.Name="Performance mode"
+                                         SelectedValue="{Binding PerformanceMode, Mode=TwoWay}">
+                                    <ListBoxItem Tag="Power Saver" AutomationProperties.Name="Power Saver"
+                                                 AutomationProperties.HelpText="Enables battery saver and static Library previews.">
+                                        <DockPanel Margin="6,0,22,0" MinHeight="30">
+                                            <ui:SymbolIcon Symbol="BatterySaver24" FontSize="22" Margin="0,0,14,0"/>
+                                            <TextBlock Text="Power Saver" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </ListBoxItem>
+                                    <ListBoxItem Tag="Balanced" AutomationProperties.Name="Balanced"
+                                                 AutomationProperties.HelpText="Disables battery saver and allows video previews. Keeps your decoder preference.">
+                                        <DockPanel Margin="6,0,22,0" MinHeight="30">
+                                            <ui:SymbolIcon Symbol="ScaleFill24" FontSize="22" Margin="0,0,14,0"/>
+                                            <TextBlock Text="Balanced" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </ListBoxItem>
+                                    <ListBoxItem Tag="High Performance" AutomationProperties.Name="High Performance"
+                                                 AutomationProperties.HelpText="Disables battery saver, allows video previews, and enables hardware decoding.">
+                                        <DockPanel Margin="6,0,22,0" MinHeight="30">
+                                            <ui:SymbolIcon Symbol="TopSpeed24" FontSize="22" Margin="0,0,14,0"/>
+                                            <TextBlock Text="High Performance" FontSize="16" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                        </DockPanel>
+                                    </ListBoxItem>
+                                </ListBox>
                             </StackPanel>
-                        </Grid>
+                            <HeaderedContentControl Header="Performance mode" Style="{StaticResource ClassicRow}">
+                                <ComboBox SelectedValue="{Binding PerformanceMode}" SelectedValuePath="Content"
+                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Performance mode">
+                                    <ComboBoxItem Content="Balanced" />
+                                    <ComboBoxItem Content="High Performance" />
+                                    <ComboBoxItem Content="Power Saver" />
+                                </ComboBox>
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Hardware decoding" Tag="Use the GPU to decode wallpaper videos. Applies when the engine next starts."
+                                                    Style="{StaticResource FeatureRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding UseHardwareAcceleration}"
+                                                 AutomationProperties.Name="Hardware decoding" />
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="GPU preference" Style="{StaticResource FeatureRow}"
+                                                    Tag="Applies to the wallpaper engine. The app prefers integrated graphics.">
+                                <ComboBox x:Name="GpuChoice" SelectedValue="{Binding SelectedGpuPreference}" SelectedValuePath="Tag"
+                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="GPU preference"
+                                          IsEnabled="{Binding IsGpuSwitching, Converter={StaticResource InverseBoolConverter}}">
+                                    <ComboBoxItem Content="Default" Tag="{x:Static hw:GpuPreference.Auto}" />
+                                    <ComboBoxItem Content="Integrated" Tag="{x:Static hw:GpuPreference.Integrated}" />
+                                    <ComboBoxItem Content="Dedicated" Tag="{x:Static hw:GpuPreference.Dedicated}" />
+                                </ComboBox>
+                            </HeaderedContentControl>
 
-                        <!-- Pause on fullscreen -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="FullScreenMaximize24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Pause on fullscreen" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding PauseOnFullscreen}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
+                            <DockPanel Margin="16,0,16,8"
+                                       Visibility="{Binding IsGpuSwitching, Converter={StaticResource BoolToVisConverter}}">
+                                <ui:ProgressRing Width="14" Height="14" IsIndeterminate="True"
+                                                 Foreground="{DynamicResource AccentFillColorDefaultBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                <TextBlock Text="Switching GPU and restarting the wallpaper engine…" Style="{StaticResource SettingsDetail}"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </DockPanel>
 
-                        <!-- Mute wallpaper audio -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Speaker224" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Mute wallpaper audio" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding MuteWallpaperAudio}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- Auto start wallpaper engine -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Play24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Auto start wallpaper engine" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding AutoStartWallpaperEngine}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- Remember last wallpaper -->
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="History24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Remember last wallpaper" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding RememberLastWallpaper}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- 3. PERFORMANCE CARD -->
-                <Border Grid.Row="0" Grid.Column="2" Margin="12,0,0,16" Style="{StaticResource Card}" Padding="20" BorderThickness="1.5">
-                    <Border.BorderBrush>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                            <LinearGradientBrush.RelativeTransform>
-                                <RotateTransform x:Name="PerformanceGlowRotation" CenterX="0.5" CenterY="0.5" Angle="0" />
-                            </LinearGradientBrush.RelativeTransform>
-                            <GradientStop Color="#15FFB454" Offset="0.0" />
-                            <GradientStop Color="#05FFB454" Offset="0.3" />
-                            <GradientStop Color="#80FFB454" Offset="0.5" />
-                            <GradientStop Color="#05FFB454" Offset="0.7" />
-                            <GradientStop Color="#15FFB454" Offset="1.0" />
-                        </LinearGradientBrush>
-                    </Border.BorderBrush>
-                    <Border.Triggers>
-                        <EventTrigger RoutedEvent="Border.Loaded">
-                            <BeginStoryboard>
-                                <Storyboard>
-                                    <DoubleAnimation Storyboard.TargetName="PerformanceGlowRotation"
-                                                     Storyboard.TargetProperty="Angle"
-                                                     From="0" To="360" Duration="0:0:6"
-                                                     RepeatBehavior="Forever" />
-                                </Storyboard>
-                            </BeginStoryboard>
-                        </EventTrigger>
-                    </Border.Triggers>
-                    <StackPanel>
-                        <!-- Header -->
-                        <Grid Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="#15FFB454" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <ui:SymbolIcon Symbol="TopSpeed24" Foreground="{StaticResource StatusWarnBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="PERFORMANCE" FontWeight="Bold" FontSize="11" Foreground="{StaticResource StatusWarnBrush}"/>
-                                <TextBlock Text="Optimize performance and resource usage" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Performance Mode -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="TopSpeed24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Performance Mode" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ComboBox Grid.Column="2" SelectedValue="{Binding PerformanceMode}" SelectedValuePath="Content" Width="140" HorizontalAlignment="Right" VerticalAlignment="Center">
-                                <ComboBoxItem Content="Balanced" />
-                                <ComboBoxItem Content="High Performance" />
-                                <ComboBoxItem Content="Power Saver" />
-                            </ComboBox>
-                        </Grid>
-
-                        <!-- Hardware Decoding -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="DeveloperBoard24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Hardware Decoding" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding UseHardwareAcceleration}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- GPU Preference & Auto Hardware Detection -->
-                        <StackPanel Margin="0,0,0,16">
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <ui:SymbolIcon Grid.Column="0" Symbol="DeveloperBoard24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                                <TextBlock Grid.Column="1" Text="GPU Preference" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                                <!-- ComboBox + spinner stacked horizontally -->
-                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                    <ui:ProgressRing Width="16" Height="16"
-                                                     IsIndeterminate="True"
-                                                     Margin="0,0,8,0"
-                                                     Foreground="{StaticResource AccentBrush}"
-                                                     Visibility="{Binding IsGpuSwitching, Converter={StaticResource BoolToVisConverter}}"
-                                                     VerticalAlignment="Center" />
-                                    <ComboBox SelectedValue="{Binding SelectedGpuPreference}" SelectedValuePath="Tag" Width="140"
-                                              HorizontalAlignment="Right" VerticalAlignment="Center"
-                                              IsEnabled="{Binding IsGpuSwitching, Converter={StaticResource InverseBoolConverter}}">
-                                        <ComboBoxItem Content="Default" Tag="{x:Static hw:GpuPreference.Auto}" />
-                                        <ComboBoxItem Content="Integrated" Tag="{x:Static hw:GpuPreference.Integrated}" />
-                                        <ComboBoxItem Content="Dedicated" Tag="{x:Static hw:GpuPreference.Dedicated}" />
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
-                            <!-- Status caption shown only while a GPU switch is in progress -->
-                            <TextBlock Text="Switching GPU — wallpaper restarting…"
-                                       FontSize="10"
-                                       Foreground="{StaticResource AccentBrush}"
-                                       Margin="28,4,0,0"
-                                       Visibility="{Binding IsGpuSwitching, Converter={StaticResource BoolToVisConverter}}" />
-
-                            <!-- Detected GPU(s) and Driver details -->
-                            <Border Margin="28,8,0,0" Padding="10,8" Background="#12FFFFFF" CornerRadius="6"
+                            <Border x:Name="AdapterPanel" Margin="16,0,16,10" Padding="12,8" CornerRadius="{StaticResource RadiusSmall}"
+                                    Style="{StaticResource SettingsInset}"
                                     Visibility="{Binding HasDetectedGpus, Converter={StaticResource BoolToVisConverter}}">
                                 <StackPanel>
+                                    <StackPanel Style="{StaticResource MinimalOnly}">
+                                        <ToggleButton x:Name="ShowAdapters" AutomationProperties.Name="Detected graphics adapters" HorizontalAlignment="Stretch" Cursor="Hand" IsChecked="True">
+                                            <ToggleButton.Template>
+                                                <ControlTemplate TargetType="ToggleButton">
+                                                    <DockPanel Background="Transparent" Margin="0,5">
+                                                        <ui:SymbolIcon DockPanel.Dock="Right" x:Name="Arrow" Symbol="ChevronDown16" FontSize="16" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                                        <TextBlock Text="Detected graphics adapters" FontWeight="SemiBold" FontSize="17" Style="{StaticResource SettingsLabel}"/>
+                                                    </DockPanel>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsChecked" Value="True">
+                                                            <Setter TargetName="Arrow" Property="Symbol" Value="ChevronUp16"/>
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </ToggleButton.Template>
+                                        </ToggleButton>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True"/>
+                                                            <Condition Binding="{Binding IsChecked, ElementName=ShowAdapters}" Value="False"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                    <TextBlock x:Name="ClassicAdaptersLabel" Text="Detected graphics adapters" Style="{StaticResource SettingsDetail}"
+                                               Margin="0,0,0,3" />
                                     <ItemsControl ItemsSource="{Binding DetectedGpus}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate>
-                                                <Grid Margin="0,3">
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="*" />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <ui:SymbolIcon Symbol="Desktop20" FontSize="13" Foreground="{StaticResource AccentBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{Binding Name}" FontSize="11.5" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                                                        <TextBlock Text="{Binding FormattedDriverInfo}" FontSize="10.5" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="6,0,0,0"
-                                                                   Visibility="{Binding HasDriverInfo, Converter={StaticResource BoolToVisConverter}}"/>
-                                                    </StackPanel>
-                                                    <Border Grid.Column="1" Padding="6,2" CornerRadius="4" Background="#18FFFFFF" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding TypeLabel}" FontSize="9.5" FontWeight="Medium" Foreground="{StaticResource TextSecondaryBrush}"/>
-                                                    </Border>
-                                                </Grid>
+                                                <StackPanel Margin="0,4">
+                                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsLabel}">
+                                                                <Setter Property="FontSize" Value="13"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                                                                        <Setter Property="FontSize" Value="15"/>
+                                                                        <Setter Property="FontWeight" Value="Normal"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <TextBlock Margin="0,2,0,0">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsDetail}">
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                        <Run Text="{Binding TypeLabel, Mode=OneWay}" />
+                                                        <Run Text="{Binding FormattedDriverInfo, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
-                                    <!-- Dual GPU recommendation tip -->
-                                    <TextBlock Text="{Binding DualGpuRecommendation}"
-                                               FontSize="10.5"
-                                               Foreground="{StaticResource AccentBrush}"
-                                               TextWrapping="Wrap"
-                                               Margin="0,6,0,0"
+                                    <TextBlock Text="{Binding DualGpuRecommendation}" TextWrapping="Wrap" Style="{StaticResource SettingsDetail}"
+                                               Margin="0,6,0,2"
                                                Visibility="{Binding IsDualGpuSystem, Converter={StaticResource BoolToVisConverter}}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
+
+                            <HeaderedContentControl Header="Static previews only" Tag="Show images in place of video previews to reduce GPU use."
+                                                    Style="{StaticResource FeatureRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding LowPowerStaticPreview}"
+                                                 AutomationProperties.Name="Static previews only" />
+                            </HeaderedContentControl>
+                            <HeaderedContentControl Header="Battery saver" Style="{StaticResource FeatureRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding BatterySaverEnabled}"
+                                                 AutomationProperties.Name="Battery saver" />
+                            </HeaderedContentControl>
                         </StackPanel>
+                    </GroupBox>
 
-                        <!-- Low Power Static Preview -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Image24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="Static Previews Only" Style="{StaticResource BodyStyle}"/>
-                                <TextBlock Text="Disables video preview rendering in UI to minimize GPU load" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0"/>
-                            </StackPanel>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding LowPowerStaticPreview}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- Battery Saver -->
-                        <Grid Margin="0,0,0,4">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="BatterySaver24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Battery Saver" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding BatterySaverEnabled}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-                    </StackPanel>
-                </Border>
-
-                <!-- 4. UPDATES CARD (SPAN 2) -->
-                <Border Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Margin="0,0,12,0" Style="{StaticResource Card}" Padding="20">
-                    <StackPanel>
-                        <!-- Header -->
-                        <Grid Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="#155EE9FF" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <ui:SymbolIcon Symbol="ArrowDownload24" Foreground="{StaticResource AccentBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <GroupBox x:Name="UpdatesSection" Header="Updates" Tag="ArrowDownload24" Style="{StaticResource OpenSettingsSection}">
+                        <StackPanel>
+                            <HeaderedContentControl Header="Installed version" Style="{StaticResource ClassicRow}">
+                                <TextBlock Text="{Binding ActiveAppVersion}" Style="{StaticResource SettingsVersion}" />
+                            </HeaderedContentControl>
+                            <DockPanel>
+                            <HeaderedContentControl x:Name="AutomaticUpdatesRow" DockPanel.Dock="Top" Header="Automatic updates" Style="{StaticResource FeatureRow}">
+                                <ui:ToggleSwitch IsChecked="{Binding AutoUpdateEnabled}"
+                                                 AutomationProperties.Name="Automatic updates" />
+                            </HeaderedContentControl>
+                            <Border x:Name="UpdateSummary" Padding="16,12" Style="{StaticResource SettingsRule}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <ui:Button x:Name="CheckUpdates" DockPanel.Dock="Right" Content="Check for updates" Tag="CheckForUpdates" Appearance="Secondary"
+                                                   Command="{Binding Updater.CheckForUpdatesCommand}"
+                                                   IsEnabled="{Binding Updater.IsCheckButtonEnabled}"
+                                                   Margin="12,0,0,0" VerticalAlignment="Center" />
+                                        <StackPanel DockPanel.Dock="Left" Style="{StaticResource MinimalOnly}" VerticalAlignment="Center" Margin="2,0,18,0">
+                                            <ui:SymbolIcon Symbol="ArrowSync24" Foreground="#BBDEFF" FontSize="32"/>
+                                        </StackPanel>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock x:Name="UpdateStatus" Text="{Binding Updater.StatusText}" Style="{StaticResource SettingsLabel}"
+                                                       TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                                            <StackPanel Style="{StaticResource MinimalOnly}">
+                                                <TextBlock Text="{Binding ActiveAppVersion, StringFormat='Installed version  {0}'}" FontSize="15"
+                                                           Margin="0,3,0,0" Style="{StaticResource SettingsDetail}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <StackPanel Margin="0,8,0,0">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding Updater.IsBusy}" Value="True" />
+                                                            <Condition Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="False" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <ProgressBar Value="{Binding Updater.ProgressPercent, Mode=OneWay}" Minimum="0" Maximum="100"
+                                                     Height="6" Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                                     Foreground="{DynamicResource AccentFillColorDefaultBrush}" BorderThickness="0"
+                                                     AutomationProperties.Name="Update progress" />
+                                        <WrapPanel Margin="0,4,0,0">
+                                            <TextBlock Text="{Binding Updater.ProgressText}" Style="{StaticResource SettingsDetail}" Margin="0,0,12,0" />
+                                            <TextBlock Text="{Binding Updater.DownloadSpeedText}" Style="{StaticResource SettingsDetail}" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                    <TextBlock TextWrapping="Wrap" Text="{Binding Updater.StatusDetailText}" Margin="0,8,0,0">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsDetail}">
+                                                <Style.Triggers>
+                                                    <Trigger Property="Text" Value="">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </Trigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <WrapPanel HorizontalAlignment="Right">
+                                        <ContentControl Content="{Binding Updater}"
+                                                        ContentTemplate="{DynamicResource MinimalUpdateActivityTemplate}">
+                                            <ContentControl.Style>
+                                                <Style TargetType="ContentControl">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </ContentControl.Style>
+                                        </ContentControl>
+                                        <ui:Button Content="Download" Tag="UpdateAction" Appearance="Primary" Margin="0,8,8,0"
+                                                   Command="{Binding Updater.DownloadCommand}"
+                                                   Visibility="{Binding Updater.IsDownloadButtonVisible, Converter={StaticResource BoolToVisConverter}}" />
+                                        <ui:Button Content="Install update" Tag="UpdateAction" Appearance="Primary" Margin="0,8,8,0"
+                                                   Command="{Binding DataContext.RequestInstallUpdateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                   Visibility="{Binding Updater.IsInstallButtonVisible, Converter={StaticResource BoolToVisConverter}}" />
+                                        <ui:Button Content="Cancel" Appearance="Secondary" Margin="0,8,0,0"
+                                                   Command="{Binding Updater.CancelCommand}"
+                                                   Visibility="{Binding Updater.IsCancelButtonVisible, Converter={StaticResource BoolToVisConverter}}" />
+                                    </WrapPanel>
+                                </StackPanel>
                             </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="UPDATES" FontWeight="Bold" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
-                                <TextBlock Text="Keep Wallpaper Turbo up to date" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
+                            </DockPanel>
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,26,16,12">
+                                <TextBlock Text="What’s new" FontSize="21" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
+                                <ItemsControl ItemsSource="{Binding DataContext.ReleaseNotes, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel Margin="0,12,0,0">
+                                                <TextBlock Text="•" Margin="0,0,14,0" FontSize="16" Style="{StaticResource SettingsDetail}"/>
+                                                <TextBlock Text="{Binding}" Style="{StaticResource SettingsLabel}" FontSize="16" TextWrapping="Wrap"/>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
-                        </Grid>
+                        </StackPanel>
+                    </GroupBox>
+                </StackPanel>
 
-                        <!-- Current Version -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Document24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Current Version" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="2" Text="{Binding ActiveAppVersion}" Style="{StaticResource BodyStyle}" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" FontWeight="SemiBold"/>
-                        </Grid>
-
-                        <!-- Auto Updates -->
-                        <Grid Margin="0,0,0,16">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="ArrowSync24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Auto Updates" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <ui:ToggleSwitch Grid.Column="2" IsChecked="{Binding AutoUpdateEnabled}" Content="" VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- Check for Updates -->
-                        <Grid Margin="0,0,0,8">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <ui:SymbolIcon Grid.Column="0" Symbol="Search24" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,12,0" VerticalAlignment="Center"/>
-                            <TextBlock Grid.Column="1" Text="Check for Updates" Style="{StaticResource BodyStyle}" VerticalAlignment="Center"/>
-                            <Button Grid.Column="2" Content="Check Now" 
-                                    Command="{Binding Updater.CheckForUpdatesCommand}" 
-                                    IsEnabled="{Binding Updater.IsCheckButtonEnabled}"
-                                    Style="{StaticResource ButtonSecondary}" 
-                                    Padding="16,6"
-                                    VerticalAlignment="Center"/>
-                        </Grid>
-
-                        <!-- Collapsible Update Progress & Status Details -->
-                        <StackPanel Margin="0,8,0,0">
-                            <!-- Status text -->
-                            <TextBlock Text="{Binding Updater.StatusText}" Style="{StaticResource CaptionStyle}" Foreground="{StaticResource AccentBrush}" Margin="0,0,0,8" />
-
-                            <!-- Progress Bar (shown when busy) -->
-                            <StackPanel Margin="0,0,0,8">
-                                <StackPanel.Style>
-                                    <Style TargetType="StackPanel">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Updater.IsBusy}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </StackPanel.Style>
-                                <ProgressBar Value="{Binding Updater.ProgressPercent, Mode=OneWay}"
-                                             Minimum="0" Maximum="100" Height="6"
-                                             Background="{StaticResource Surface2Brush}"
-                                             Foreground="{StaticResource AccentBrush}"
-                                             BorderThickness="0" />
-                                <Grid Margin="0,4,0,0">
-                                    <TextBlock Text="{Binding Updater.ProgressText}" Style="{StaticResource CaptionStyle}" />
-                                    <TextBlock Text="{Binding Updater.DownloadSpeedText}" Style="{StaticResource CaptionStyle}" HorizontalAlignment="Right" />
+                <GroupBox x:Name="AboutSection" Grid.Row="2" Grid.ColumnSpan="3" Header="About" Tag="Info24"
+                          Style="{StaticResource OpenSettingsSection}" Margin="0">
+                    <Border x:Name="AboutBody" Style="{StaticResource SettingsRule}" Padding="16,12">
+                        <StackPanel>
+                            <Border x:Name="AboutBanner" Height="300" Style="{StaticResource MinimalOnly}" Margin="0,0,0,20"
+                                    CornerRadius="14" BorderThickness="1" BorderBrush="#42FFFFFF" Background="#26292E">
+                                <Grid>
+                                    <Border CornerRadius="13">
+                                        <Border.Background>
+                                            <ImageBrush ImageSource="{Binding DataContext.Dashboard.CurrentWallpaper.LoadedThumbnail, RelativeSource={RelativeSource AncestorType=Window}}" Stretch="UniformToFill"/>
+                                        </Border.Background>
+                                    </Border>
+                                    <Border CornerRadius="13">
+                                        <Border.Background>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0.16,1">
+                                                <GradientStop Color="#00000000" Offset="0.42"/>
+                                                <GradientStop Color="#D908090D" Offset="1"/>
+                                            </LinearGradientBrush>
+                                        </Border.Background>
+                                        <DockPanel VerticalAlignment="Bottom" Margin="26,20">
+                                            <Image Source="/WallpaperTurbo.UI;component/Assets/Branding/wallpaper-turbo.png"
+                                                   Width="48" Height="48" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <TextBlock Text="Wallpaper Turbo" FontSize="25" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                                <TextBlock Text="{Binding Updater.CurrentVersion, StringFormat='Version {0}'}" FontSize="16" Foreground="#E0FFFFFF"/>
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </Border>
                                 </Grid>
-                            </StackPanel>
-
-                            <!-- Detail text -->
-                            <TextBlock Text="{Binding Updater.StatusDetailText}" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,8">
-                                <TextBlock.Style>
-                                    <Style TargetType="TextBlock">
-                                        <Setter Property="Visibility" Value="Visible" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding Updater.StatusDetailText}" Value="{x:Null}">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                            <DataTrigger Binding="{Binding Updater.StatusDetailText}" Value="">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </TextBlock.Style>
-                            </TextBlock>
-
-                            <!-- Action buttons -->
-                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
-                                <Button Content="Download"
-                                        Command="{Binding Updater.DownloadCommand}"
-                                        Visibility="{Binding Updater.IsDownloadButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                                        Style="{StaticResource ButtonPrimary}"
-                                        Margin="0,0,8,0" />
-                                <Button Content="Install update"
-                                        Command="{Binding DataContext.RequestInstallUpdateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                        Visibility="{Binding Updater.IsInstallButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                                        Style="{StaticResource ButtonPrimary}"
-                                        Margin="0,0,8,0" />
-                                <Button Content="Cancel"
-                                        Command="{Binding Updater.CancelCommand}"
-                                        Visibility="{Binding Updater.IsCancelButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                                        Style="{StaticResource ButtonSecondary}" />
+                            </Border>
+                            <WrapPanel x:Name="AboutContent">
+                                <DockPanel x:Name="ClassicBrand" Margin="0,0,24,4" VerticalAlignment="Center">
+                                    <Image Source="/WallpaperTurbo.UI;component/Assets/Branding/wallpaper-turbo.png" Width="28" Height="28" Margin="0,0,10,0"/>
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="Wallpaper Turbo" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
+                                        <TextBlock Text="© 2025 Wallpaper Turbo. All rights reserved." Style="{StaticResource SettingsDetail}"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <WrapPanel x:Name="AboutLinks" VerticalAlignment="Center">
+                                    <ui:Button Content="GitHub" Tag="ArrowUpRight16" Appearance="Secondary" Margin="0,2,6,2"
+                                           Command="{Binding OpenUrlCommand}"
+                                           CommandParameter="https://github.com/COSMO-ARNAB/Wallpaper-Turbo" />
+                                <ui:Button Content="Documentation" Tag="ArrowUpRight16" Appearance="Secondary" Margin="0,2,6,2"
+                                           Command="{Binding OpenUrlCommand}"
+                                           CommandParameter="https://github.com/COSMO-ARNAB/Wallpaper-Turbo/wiki" />
+                                <ui:Button Content="LinkedIn" Tag="ArrowUpRight16" Appearance="Secondary" Margin="0,2,0,2"
+                                           Command="{Binding OpenUrlCommand}"
+                                           CommandParameter="https://www.linkedin.com/in/arnab-chatterjee-cosmo-arnab" />
+                                </WrapPanel>
+                            </WrapPanel>
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="0,52,0,0">
+                                <TextBlock Text="© 2025 Wallpaper Turbo. All rights reserved." Style="{StaticResource SettingsDetail}" FontSize="14" TextWrapping="Wrap"/>
                             </StackPanel>
                         </StackPanel>
-                    </StackPanel>
-                </Border>
-
-                <!-- 5. ABOUT CARD -->
-                <Border Grid.Row="1" Grid.Column="2" Margin="12,0,0,0" Style="{StaticResource Card}" Padding="20">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <!-- Header -->
-                        <Grid Grid.Row="0" Margin="0,0,0,20">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Grid.Column="0" Width="40" Height="40" CornerRadius="8" Background="#15A78BFA" Margin="0,0,12,0" VerticalAlignment="Center">
-                                <ui:SymbolIcon Symbol="Info24" Foreground="{StaticResource AccentDeepBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                            </Border>
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="ABOUT" FontWeight="Bold" FontSize="11" Foreground="{StaticResource AccentDeepBrush}"/>
-                                <TextBlock Text="Learn more about Wallpaper Turbo" FontSize="11" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Branding -->
-                        <Grid Grid.Row="1" Margin="0,0,0,24" VerticalAlignment="Center">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            
-                            <TextBlock Grid.Column="0" Text="WT" FontSize="46" FontWeight="Black" Margin="12,0,24,0" VerticalAlignment="Center">
-                                <TextBlock.Foreground>
-                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                        <GradientStop Color="#A78BFA" Offset="0" />
-                                        <GradientStop Color="#5EE9FF" Offset="1" />
-                                    </LinearGradientBrush>
-                                </TextBlock.Foreground>
-                                <TextBlock.Effect>
-                                    <DropShadowEffect Color="#5EE9FF" BlurRadius="12" ShadowDepth="0" Opacity="0.3" />
-                                </TextBlock.Effect>
-                            </TextBlock>
-                            
-                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="Wallpaper Turbo" FontSize="18" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                                <TextBlock Text="Modern Live Wallpaper Engine" FontSize="13" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,4"/>
-                                <TextBlock Text="© 2025 Wallpaper Turbo. All rights reserved." FontSize="10" Foreground="{StaticResource TextTertiaryBrush}"/>
-                            </StackPanel>
-                        </Grid>
-
-                        <!-- Links -->
-                        <UniformGrid Grid.Row="2" Columns="3">
-                            <Button Command="{Binding OpenUrlCommand}" 
-                                    CommandParameter="https://github.com/COSMO-ARNAB/Wallpaper-Turbo"
-                                    Style="{StaticResource ButtonSecondary}" 
-                                    Margin="0,0,6,0">
-                                <Button.ContentTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="M12 2C6.477 2 2 6.477 2 12c0 4.42 2.865 8.166 6.839 9.489.5.092.682-.217.682-.482 0-.237-.008-.866-.013-1.7-2.782.603-3.369-1.34-3.369-1.34-.454-1.156-1.11-1.462-1.11-1.462-.908-.62.069-.608.069-.608 1.003.07 1.531 1.03 1.531 1.03.892 1.529 2.341 1.087 2.91.831.092-.646.35-1.086.636-1.336-2.22-.253-4.555-1.11-4.555-4.943 0-1.091.39-1.984 1.029-2.683-.103-.253-.446-1.27.098-2.647 0 0 .84-.269 2.75 1.025A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.294 2.747-1.025 2.747-1.025.546 1.377.203 2.394.1 2.646.64.699 1.026 1.592 1.026 2.683 0 3.842-2.337 4.687-4.565 4.935.359.309.678.919.678 1.852 0 1.336-.012 2.415-.012 2.743 0 .267.18.577.688.479C19.138 20.162 22 16.418 22 12c0-5.523-4.477-10-10-10z" 
-                                                  Fill="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" 
-                                                  Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                            <TextBlock Text="GitHub" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </Button.ContentTemplate>
-                            </Button>
-                            <Button Command="{Binding OpenUrlCommand}" 
-                                    CommandParameter="https://github.com/COSMO-ARNAB/Wallpaper-Turbo/wiki"
-                                    Style="{StaticResource ButtonSecondary}" 
-                                    Margin="6,0,6,0">
-                                <Button.ContentTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <ui:SymbolIcon Symbol="Document24" Margin="0,0,6,0" VerticalAlignment="Center" FontSize="14"/>
-                                            <TextBlock Text="Documentation" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </Button.ContentTemplate>
-                            </Button>
-                            <Button Command="{Binding OpenUrlCommand}" 
-                                    CommandParameter="https://discord.gg/wallpaperturbo"
-                                    Style="{StaticResource ButtonSecondary}" 
-                                    Margin="6,0,0,0">
-                                <Button.ContentTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="M18.97 4.96c-1.26-.58-2.61-.99-4.04-1.2-.18.32-.38.66-.52 1-.14.33-.28.67-.39 1-1.57-.24-3.14-.24-4.7 0a9.23 9.23 0 0 0-.91-2c-1.43.21-2.78.62-4.04 1.2A19.46 19.46 0 0 0 1.26 15c2.04 1.5 4.02 2.42 5.95 3.03.48-.66.9-1.37 1.26-2.13a12.7 12.7 0 0 1-1.87-.89c.16-.12.31-.24.46-.37 3.69 1.7 7.7 1.7 11.41 0 .15.13.31.25.46.37-.59.35-1.22.65-1.87.89.36.76.78 1.47 1.26 2.13 1.93-.61 3.91-1.53 5.95-3.03a19.46 19.46 0 0 0-3.17-10.04zM8.02 12.82c-.88 0-1.6-.82-1.6-1.82s.7-1.82 1.6-1.82c.89 0 1.6.82 1.6 1.82s-.71 1.82-1.6 1.82zm7.97 0c-.88 0-1.6-.82-1.6-1.82s.7-1.82 1.6-1.82c.89 0 1.6.82 1.6 1.82s-.71 1.82-1.6 1.82z" 
-                                                  Fill="{Binding RelativeSource={RelativeSource AncestorType=Button}, Path=Foreground}" 
-                                                  Width="14" Height="14" Stretch="Uniform" Margin="0,0,6,0" VerticalAlignment="Center"/>
-                                            <TextBlock Text="Discord" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </Button.ContentTemplate>
-                            </Button>
-                        </UniformGrid>
-                    </Grid>
-                </Border>
+                    </Border>
+                </GroupBox>
             </Grid>
-        </Grid>
-    </ScrollViewer>
+        </StackPanel>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

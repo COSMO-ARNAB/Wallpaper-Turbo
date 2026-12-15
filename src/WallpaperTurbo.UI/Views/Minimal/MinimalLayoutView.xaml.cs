@@ -22,6 +22,15 @@ namespace WallpaperTurbo.UI.Views.Minimal
         private bool _isRenderingGlow;
         private TimeSpan? _lastGlowFrame;
 
+        private void ToggleReleaseNotes(object sender, RoutedEventArgs e)
+        {
+            bool showNotes = FullNotes.Visibility == Visibility.Collapsed;
+            FullNotes.Visibility = showNotes ? Visibility.Visible : Visibility.Collapsed;
+            SummaryRows.Visibility = showNotes ? Visibility.Collapsed : Visibility.Visible;
+            NotesButton.Content = showNotes ? "Back to highlights" : "Full release notes";
+            NotesScroll.ScrollToTop();
+        }
+
         public Brush? MicaGlowSource
         {
             get => (Brush?)GetValue(MicaGlowSourceProperty);

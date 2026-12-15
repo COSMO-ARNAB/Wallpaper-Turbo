@@ -4,6 +4,8 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:local="clr-namespace:WallpaperTurbo.UI.Views.Minimal"
+             xmlns:conv="clr-namespace:WallpaperTurbo.UI.Converters"
              mc:Ignorable="d"
              d:DesignHeight="700" d:DesignWidth="1100">
 
@@ -13,593 +15,238 @@
                 <ResourceDictionary Source="../../Theme/GlassStyles.xaml" />
             </ResourceDictionary.MergedDictionaries>
             <BooleanToVisibilityConverter x:Key="BoolToVisConverter" />
-        </ResourceDictionary>
-    </UserControl.Resources>
-
-    <Grid Margin="0,0,0,16">
-        <Grid.RowDefinitions>
-            <!-- ROW 0: PAGE HEADER -->
-            <RowDefinition Height="Auto" />
-            <!-- ROW 1: NOW PLAYING BENTO BANNER -->
-            <RowDefinition Height="Auto" />
-            <!-- ROW 2: FILTERS & SEARCH -->
-            <RowDefinition Height="Auto" />
-            <!-- ROW 3: MY COLLECTION GRID -->
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-
-        <!-- ========================================== -->
-        <!-- ROW 0: PAGE HEADER                         -->
-        <!-- ========================================== -->
-        <Grid Grid.Row="0" Margin="0,0,0,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0">
-                <Button Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                        CommandParameter="Dashboard"
-                        Background="Transparent"
-                        BorderThickness="0"
-                        Padding="0"
-                        Cursor="Hand"
-                        HorizontalAlignment="Left">
-                    <Button.Template>
+            <CollectionViewSource x:Key="LibraryResults" Source="{Binding FilteredWallpapers}"/>
+            <conv:DashboardTitleConverter x:Key="DisplayTitle"/>
+            <Style x:Key="PlainAction" TargetType="Button">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="Template">
+                    <Setter.Value>
                         <ControlTemplate TargetType="Button">
-                            <StackPanel Orientation="Horizontal">
-                                <ui:SymbolIcon x:Name="BackArrow" Symbol="ArrowLeft24" FontSize="20" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,10,0" VerticalAlignment="Center">
-                                    <ui:SymbolIcon.RenderTransform>
-                                        <TranslateTransform X="0" />
-                                    </ui:SymbolIcon.RenderTransform>
-                                </ui:SymbolIcon>
-                                <TextBlock Text="Wallpaper Library" Style="{StaticResource TitleStyle}" FontSize="24" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
-                            </StackPanel>
+                            <Border Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
-                                    <Setter TargetName="BackArrow" Property="RenderTransform">
-                                        <Setter.Value>
-                                            <TranslateTransform X="-4" />
-                                        </Setter.Value>
-                                    </Setter>
+                                    <Setter Property="Opacity" Value="0.84"/>
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter Property="Opacity" Value="0.65"/>
+                                </Trigger>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter Property="Opacity" Value="0.5"/>
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
-                    </Button.Template>
-                </Button>
-                <TextBlock Text="Manage, explore, and hot-swap your desktop canvases instantly."
-                           Style="{StaticResource SecondaryStyle}" FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="30,4,0,0" />
-            </StackPanel>
-
-            <!-- Import Button -->
-            <ui:Button Grid.Column="1"
-                    Content="Import Media"
-                    Icon="Add24"
-                    Command="{Binding ImportWallpaperCommand}"
-                    Appearance="Primary"
-                    Height="36"
-                    Padding="16,0"
-                    VerticalAlignment="Center"
-                    CornerRadius="8" />
-        </Grid>
-
-        <!-- ========================================== -->
-        <!-- ROW 1: NOW PLAYING BENTO BANNER            -->
-        <!-- ========================================== -->
-        <Grid Grid.Row="1" Margin="0,0,0,24">
-            <!-- Active Wallpaper State -->
-            <Border CornerRadius="16" 
-                    Padding="20,16">
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                        <Setter Property="Visibility" Value="Visible" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ActiveWallpaper}" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <Border.Effect>
-                    <DropShadowEffect Color="#00F5D4" BlurRadius="20" ShadowDepth="0" Opacity="0.08" />
-                </Border.Effect>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- Preview Thumbnail -->
-                    <Border Grid.Column="0" Width="240" Height="135" CornerRadius="10" ClipToBounds="True" BorderThickness="1" BorderBrush="#15FFFFFF">
-                        <Grid>
-                            <Image Source="{Binding ActiveWallpaper.LoadedThumbnail}" Stretch="UniformToFill" />
-                            
-                            <!-- Glowing Active live badge -->
-                            <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="10" Padding="8,4" CornerRadius="6" Background="#B00F172A">
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="6" Height="6" Fill="#22C55E" Margin="0,0,6,0">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Style.Triggers>
-                                                    <EventTrigger RoutedEvent="Loaded">
-                                                        <BeginStoryboard>
-                                                            <Storyboard RepeatBehavior="Forever">
-                                                                <DoubleAnimation Storyboard.TargetProperty="Opacity" From="0.3" To="1.0" Duration="0:0:0.8" AutoReverse="True" />
-                                                            </Storyboard>
-                                                        </BeginStoryboard>
-                                                    </EventTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock Text="NOW PLAYING" FontSize="9" FontWeight="Bold" Foreground="#22C55E" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </Border>
-                        </Grid>
-                    </Border>
-
-                    <!-- Details Area -->
-                    <StackPanel Grid.Column="1" Margin="24,4,24,0" VerticalAlignment="Center">
-                        <TextBlock Text="{Binding ActiveWallpaper.Title}" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                            <Border Background="#10FFFFFF" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding ActiveWallpaper.Resolution}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource TextSecondaryBrush}" />
-                            </Border>
-                            <Border Background="#10FFFFFF" CornerRadius="4" Padding="6,2" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding ActiveWallpaper.Fps}" FontSize="11" FontWeight="Medium" Foreground="{StaticResource AccentBrush}" />
-                            </Border>
-                            <TextBlock Text="{Binding ActiveWallpaper.Author, StringFormat='by {0}'}" FontSize="12.5" Foreground="{StaticResource TextTertiaryBrush}" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <TextBlock Text="Engine is running smoothly in hardware composition mode." FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,12,0,0" Opacity="0.8" />
-                    </StackPanel>
-
-                    <!-- Large Play/Pause Toggle -->
-                    <StackPanel Grid.Column="2" VerticalAlignment="Center" Orientation="Horizontal">
-                        <ui:Button ToolTip="Pause / Play"
-                                   Command="{Binding DataContext.ToggleEngineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   Width="44" Height="44" CornerRadius="22" Margin="0,0,12,0"
-                                   Appearance="Transparent">
-                            <Grid>
-                                <ui:SymbolIcon FontSize="20">
-                                    <ui:SymbolIcon.Style>
-                                        <Style TargetType="ui:SymbolIcon">
-                                            <Setter Property="Symbol" Value="Play24" />
-                                            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding DataContext.IsPlaying, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                    <Setter Property="Symbol" Value="Pause24" />
-                                                    <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
-                                                </DataTrigger>
-                                                <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                    <Setter Property="Opacity" Value="0" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ui:SymbolIcon.Style>
-                                </ui:SymbolIcon>
-                                <ui:ProgressRing Width="22" Height="22"
-                                                 Foreground="{StaticResource AccentBrush}"
-                                                 IsIndeterminate="True"
-                                                 Visibility="Collapsed">
-                                    <ui:ProgressRing.Style>
-                                        <Style TargetType="ui:ProgressRing">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </ui:ProgressRing.Style>
-                                </ui:ProgressRing>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+            <Style x:Key="Category" TargetType="ListBoxItem">
+                <Setter Property="Cursor" Value="Hand"/>
+                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                <Setter Property="Margin" Value="0,0,20,0"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="ListBoxItem">
+                            <Grid Background="Transparent">
+                                <ContentPresenter Margin="4,11,4,13" VerticalAlignment="Center"/>
+                                <Border x:Name="Line" VerticalAlignment="Bottom" Height="3" CornerRadius="2"/>
                             </Grid>
-                        </ui:Button>
-                        <ui:Button ToolTip="Open file location"
-                                   Command="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   CommandParameter="{Binding ActiveWallpaper}"
-                                   Width="44" Height="44" CornerRadius="22"
-                                   Appearance="Transparent"
-                                   Foreground="{StaticResource TextSecondaryBrush}">
-                            <ui:SymbolIcon Symbol="Folder24" FontSize="20" />
-                        </ui:Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    <Setter TargetName="Line" Property="Background" Value="#40FFFFFF"/>
+                                </Trigger>
+                                <Trigger Property="IsSelected" Value="True">
+                                    <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter TargetName="Line" Property="Background" Value="#BDDDFB"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
 
-            <!-- No Active Wallpaper Empty State Banner -->
-            <Border CornerRadius="16" 
-                    Padding="20,24">
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource Card}">
-                        <Setter Property="Visibility" Value="Collapsed" />
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding ActiveWallpaper}" Value="{x:Null}">
-                                <Setter Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    
-                    <Border Grid.Column="0" Width="44" Height="44" CornerRadius="22" Background="#10FFFFFF" Margin="0,0,16,0" VerticalAlignment="Center">
-                        <ui:SymbolIcon Symbol="Flash24" Foreground="{StaticResource TextTertiaryBrush}" FontSize="20" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                    </Border>
-                    
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock Text="No active wallpaper on desktop" FontSize="14" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" />
-                        <TextBlock Text="Choose any item from your collection below and click Live Swap to bring your display to life." FontSize="12.5" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,2,0,0" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
-
-        <!-- ========================================== -->
-        <!-- ROW 2: FILTERS & SEARCH                    -->
-        <!-- ========================================== -->
-        <Grid Grid.Row="2" Margin="0,0,0,20">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="300" />
-            </Grid.ColumnDefinitions>
-
-            <!-- Modern Pill Filters -->
-            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                <RadioButton Content="All Collections" Command="{Binding SelectCategoryCommand}" CommandParameter="All"
-                             IsChecked="True" Height="32" Padding="14,4" Margin="0,0,8,0"
-                             Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextPrimaryBrush}" />
-                <RadioButton Content="4K Ultra" Command="{Binding SelectCategoryCommand}" CommandParameter="4K"
-                             Height="32" Padding="14,4" Margin="0,0,8,0"
-                             Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextSecondaryBrush}" />
-                <RadioButton Content="Ultrawide" Command="{Binding SelectCategoryCommand}" CommandParameter="Ultrawide"
-                             Height="32" Padding="14,4" Margin="0,0,8,0"
-                             Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextSecondaryBrush}" />
-                <RadioButton Content="Abstract" Command="{Binding SelectCategoryCommand}" CommandParameter="Abstract"
-                             Height="32" Padding="14,4" Margin="0,0,8,0"
-                             Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextSecondaryBrush}" />
-                <RadioButton Content="Sci-fi" Command="{Binding SelectCategoryCommand}" CommandParameter="Sci-Fi"
-                             Height="32" Padding="14,4" Margin="0,0,8,0"
-                             Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextSecondaryBrush}" />
-                <RadioButton Content="Nature" Command="{Binding SelectCategoryCommand}" CommandParameter="Nature"
-                             Height="32" Padding="14,4" Margin="0,0,8,0"
-                             Background="{StaticResource Surface2Brush}" Foreground="{StaticResource TextSecondaryBrush}" />
+    <Grid Margin="4,8,4,0">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+        <DockPanel>
+            <Button DockPanel.Dock="Right" Command="{Binding ImportWallpaperCommand}" Style="{StaticResource PlainAction}"
+                    Background="#F1F2F3" Foreground="#171A1F" Padding="18,11" VerticalAlignment="Center"
+                    AutomationProperties.Name="Import wallpaper">
+                <StackPanel Orientation="Horizontal">
+                    <ui:SymbolIcon Symbol="Add24" FontSize="17" Margin="0,0,8,0"/>
+                    <TextBlock Text="Import wallpaper" FontWeight="SemiBold"/>
+                </StackPanel>
+            </Button>
+            <StackPanel Margin="0,0,12,0">
+                <TextBlock Text="Wallpaper Library" Foreground="{StaticResource TextPrimaryBrush}" FontSize="28"
+                           FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level1"/>
+                <TextBlock Margin="0,5,0,0" TextTrimming="CharacterEllipsis">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource SecondaryStyle}">
+                            <Setter Property="Text" Value="{Binding ActiveWallpaper.Title, Converter={StaticResource DisplayTitle}, StringFormat='On desktop · {0}'}"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ActiveWallpaper}" Value="{x:Null}">
+                                    <Setter Property="Text" Value="No active wallpaper on desktop"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <Setter Property="Text" Value="Applying wallpaper…"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
             </StackPanel>
+        </DockPanel>
 
-            <!-- Search box -->
-            <ui:TextBox Grid.Column="1"
-                        PlaceholderText="Filter collection..."
-                        Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                        Icon="Search24"
-                        Style="{StaticResource Input}"
-                        Height="32" />
-        </Grid>
+        <Border Grid.Row="1" BorderBrush="#24FFFFFF" BorderThickness="0,0,0,1" Margin="0,20,0,0">
+            <DockPanel>
+                <ui:TextBox x:Name="Search" DockPanel.Dock="Right" Width="288" Height="38" Margin="0,0,0,6"
+                            PlaceholderText="Search wallpapers" AutomationProperties.Name="Search wallpapers"
+                            Background="#13FFFFFF" BorderBrush="#2AFFFFFF" Foreground="{StaticResource TextPrimaryBrush}">
+                    <ui:TextBox.Icon><ui:SymbolIcon Symbol="Search24" FontSize="16"/></ui:TextBox.Icon>
+                </ui:TextBox>
+                <ListBox x:Name="Categories" SelectedValue="{Binding SelectedCategory, Mode=TwoWay}" SelectedValuePath="Tag"
+                         Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource Category}"
+                         AutomationProperties.Name="Wallpaper categories" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate>
+                    </ListBox.Template>
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBoxItem Content="All collections" Tag="All"/>
+                    <ListBoxItem Content="4K Ultra" Tag="4K"/>
+                    <ListBoxItem Content="Ultrawide" Tag="Ultrawide"/>
+                    <ListBoxItem Content="Abstract" Tag="Abstract"/>
+                    <ListBoxItem Content="Sci-fi" Tag="Sci-Fi"/>
+                    <ListBoxItem Content="Nature" Tag="Nature"/>
+                </ListBox>
+            </DockPanel>
+        </Border>
 
-        <!-- ========================================== -->
-        <!-- ROW 3: MY COLLECTION GRID                  -->
-        <!-- ========================================== -->
-        <ScrollViewer Grid.Row="3" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <ItemsControl ItemsSource="{Binding FilteredWallpapers}" HorizontalAlignment="Center">
+        <ScrollViewer Grid.Row="2" x:Name="GalleryScroll" Margin="-8,0,-17,0" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="Gallery" ItemsSource="{Binding Source={StaticResource LibraryResults}}" Margin="0,22,9,0">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal" />
+                        <UniformGrid Columns="{Binding GalleryColumns, RelativeSource={RelativeSource AncestorType=local:MinimalLibraryView}}"/>
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
-
                 <ItemsControl.ItemTemplate>
                     <DataTemplate>
-                        <!-- Grid Card Container -->
-                        <Border x:Name="CardBorder" Margin="10,10,10,12" Width="230" Height="215" CornerRadius="14" Style="{StaticResource Card}" ClipToBounds="True" MouseLeftButtonDown="OnCardMouseLeftButtonDown" Cursor="Hand">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="130" />
-                                    <RowDefinition Height="*" />
-                                </Grid.RowDefinitions>
-
-                                <!-- Thumbnail Image -->
-                                <Grid Grid.Row="0" ClipToBounds="True">
-                                    <Image x:Name="CardThumb" Source="{Binding LoadedThumbnail}" Stretch="UniformToFill" HorizontalAlignment="Center" VerticalAlignment="Center" RenderTransformOrigin="0.5,0.5">
-                                        <Image.RenderTransform>
-                                            <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                                        </Image.RenderTransform>
-                                    </Image>
-                                    
-                                    <!-- Hover Scrim overlay -->
-                                    <Border x:Name="HoverScrim" Opacity="0">
-                                        <Border.Background>
-                                            <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
-                                                <GradientStop Color="#00000000" Offset="0" />
-                                                <GradientStop Color="#CC060811" Offset="1" />
-                                            </LinearGradientBrush>
-                                        </Border.Background>
-                                    </Border>
-                                    
-                                    <!-- Active Green Indicator Dot (with shadow glow) in top-left -->
-                                    <Border x:Name="ActiveDot" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="8" Width="10" Height="10" CornerRadius="5" Background="#22C55E" Visibility="Collapsed">
-                                        <Border.Effect>
-                                            <DropShadowEffect Color="#22C55E" BlurRadius="8" ShadowDepth="0" Opacity="0.8" />
-                                        </Border.Effect>
-                                    </Border>
-
-                                    <!-- Delete Button (Only visible on hover) -->
-                                    <Button x:Name="DeleteButton"
-                                            Command="{Binding DataContext.DeleteWallpaperCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                            CommandParameter="{Binding}"
-                                            Width="24" Height="24"
-                                            HorizontalAlignment="Right"
-                                            VerticalAlignment="Top"
-                                            Margin="8"
-                                            Panel.ZIndex="20">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="btnBorder" Background="#B00F172A" CornerRadius="12" RenderTransformOrigin="0.5,0.5">
-                                                    <Border.RenderTransform>
-                                                        <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                                                    </Border.RenderTransform>
-                                                    <ui:SymbolIcon x:Name="btnIcon" Symbol="Delete20" Foreground="{StaticResource StatusErrBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="11" RenderTransformOrigin="0.5,0.5">
-                                                        <ui:SymbolIcon.RenderTransform>
-                                                            <RotateTransform Angle="0" />
-                                                        </ui:SymbolIcon.RenderTransform>
-                                                    </ui:SymbolIcon>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="btnBorder" Property="Background" Value="#FF3366" />
-                                                        <Setter TargetName="btnIcon" Property="Foreground" Value="White" />
-                                                        <Trigger.EnterActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetName="btnBorder" Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleX)" To="1.15" Duration="0:0:0.12" />
-                                                                    <DoubleAnimation Storyboard.TargetName="btnBorder" Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleY)" To="1.15" Duration="0:0:0.12" />
-                                                                    <DoubleAnimation Storyboard.TargetName="btnIcon" Storyboard.TargetProperty="(ui:SymbolIcon.RenderTransform).(RotateTransform.Angle)" To="-10" Duration="0:0:0.12" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </Trigger.EnterActions>
-                                                        <Trigger.ExitActions>
-                                                            <BeginStoryboard>
-                                                                <Storyboard>
-                                                                    <DoubleAnimation Storyboard.TargetName="btnBorder" Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.15" />
-                                                                    <DoubleAnimation Storyboard.TargetName="btnBorder" Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.15" />
-                                                                    <DoubleAnimation Storyboard.TargetName="btnIcon" Storyboard.TargetProperty="(ui:SymbolIcon.RenderTransform).(RotateTransform.Angle)" To="0" Duration="0:0:0.15" />
-                                                                </Storyboard>
-                                                            </BeginStoryboard>
-                                                        </Trigger.ExitActions>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
-                                        <Button.Style>
-                                            <Style TargetType="Button">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                <Style.Triggers>
-                                                    <MultiDataTrigger>
-                                                        <MultiDataTrigger.Conditions>
-                                                            <Condition Binding="{Binding IsDeletable}" Value="True" />
-                                                            <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Border}}" Value="True" />
-                                                        </MultiDataTrigger.Conditions>
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </MultiDataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Button.Style>
-                                    </Button>
-                                </Grid>
-
-                                <!-- Bottom Info & Swapper Area -->
-                                <Border Grid.Row="1" Padding="10,8">
-                                    <Grid>
-                                        <!-- Default State: Details Panel -->
-                                        <Grid x:Name="DetailsPanel">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Title}" FontSize="12.5" FontWeight="Medium" Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Text="{Binding Resolution}" FontSize="10" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,1,0,0" />
-                                            </StackPanel>
-                                            <Border Grid.Column="1" Background="#15FFFFFF" CornerRadius="4" Padding="5,1.5" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding Fps, StringFormat='{}{0}F'}" FontSize="9.5" FontWeight="600" Foreground="{StaticResource AccentBrush}" />
+                        <StackPanel Margin="8,0,8,22">
+                            <Grid MouseLeftButtonDown="OnCardMouseLeftButtonDown" Background="Transparent"
+                                  MouseEnter="OnCardPreviewEntered" MouseLeave="OnCardPreviewEnded"
+                                  MouseMove="OnCardPreviewMoved" Unloaded="OnCardPreviewEnded">
+                                <Viewbox Stretch="Uniform">
+                                    <Border Width="320" Height="188" CornerRadius="13" Background="#39000000">
+                                        <Grid>
+                                            <Border CornerRadius="13" BorderBrush="#30FFFFFF" BorderThickness="1">
+                                                <Border.Background>
+                                                    <ImageBrush ImageSource="{Binding LoadedThumbnail}" Stretch="UniformToFill"/>
+                                                </Border.Background>
+                                            </Border>
+                                            <Border CornerRadius="13" IsHitTestVisible="False"
+                                                    Visibility="{Binding IsPreviewActive, Converter={StaticResource BoolToVisConverter}}">
+                                                <Border.Background>
+                                                    <ImageBrush ImageSource="{Binding PreviewSource}" Stretch="UniformToFill"/>
+                                                </Border.Background>
                                             </Border>
                                         </Grid>
-
-                                         <!-- Hover State: Brand New Live Swap Pill Button -->
-                                         <Button x:Name="LiveSwapPill"
-                                                 Command="{Binding DataContext.PlayWallpaperCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                 CommandParameter="{Binding}"
-                                                 Tag="{Binding IsActive}"
-                                                 Height="30"
-                                                 HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                                                 Opacity="0" IsHitTestVisible="False"
-                                                 RenderTransformOrigin="0.5,0.5">
-                                             <Button.RenderTransform>
-                                                 <ScaleTransform ScaleX="0.9" ScaleY="0.9" />
-                                             </Button.RenderTransform>
-                                             <Button.Template>
-                                                 <ControlTemplate TargetType="Button">
-                                                     <Border x:Name="PillBorder"
-                                                             CornerRadius="15"
-                                                             BorderThickness="1"
-                                                             RenderTransformOrigin="0.5,0.5">
-                                                         <Border.Background>
-                                                             <SolidColorBrush Color="#0D1A1F" />
-                                                         </Border.Background>
-                                                         <Border.BorderBrush>
-                                                             <SolidColorBrush x:Name="PillStroke" Color="#00F5D4" Opacity="0.35" />
-                                                         </Border.BorderBrush>
-                                                         <Border.RenderTransform>
-                                                             <ScaleTransform ScaleX="1.0" ScaleY="1.0" />
-                                                         </Border.RenderTransform>
-                                                         <Border.Effect>
-                                                             <DropShadowEffect x:Name="PillGlow"
-                                                                               Color="#00F5D4"
-                                                                               BlurRadius="0"
-                                                                               ShadowDepth="0"
-                                                                               Opacity="0" />
-                                                         </Border.Effect>
-                                                         <StackPanel Orientation="Horizontal"
-                                                                     HorizontalAlignment="Center"
-                                                                     VerticalAlignment="Center">
-                                                             <ui:SymbolIcon x:Name="SwapIcon"
-                                                                            Symbol="ArrowSync20"
-                                                                            FontSize="12"
-                                                                            Foreground="#00F5D4"
-                                                                            Margin="0,0,5,0"
-                                                                            VerticalAlignment="Center"
-                                                                            RenderTransformOrigin="0.5,0.5">
-                                                                 <ui:SymbolIcon.RenderTransform>
-                                                                     <RotateTransform Angle="0" />
-                                                                 </ui:SymbolIcon.RenderTransform>
-                                                             </ui:SymbolIcon>
-                                                             <TextBlock x:Name="PillLabel"
-                                                                        Text="Live Swap"
-                                                                        FontSize="11"
-                                                                        FontWeight="600"
-                                                                        Foreground="#00F5D4"
-                                                                        VerticalAlignment="Center" />
-                                                         </StackPanel>
-                                                     </Border>
-                                                     <ControlTemplate.Triggers>
-                                                         <Trigger Property="IsMouseOver" Value="True">
-                                                             <Setter TargetName="PillBorder" Property="Background">
-                                                                 <Setter.Value>
-                                                                     <SolidColorBrush Color="#12292F" />
-                                                                 </Setter.Value>
-                                                             </Setter>
-                                                             <Trigger.EnterActions>
-                                                                 <BeginStoryboard>
-                                                                     <Storyboard>
-                                                                         <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                          Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleX)"
-                                                                                          To="1.03" Duration="0:0:0.18">
-                                                                             <DoubleAnimation.EasingFunction>
-                                                                                 <QuadraticEase EasingMode="EaseOut" />
-                                                                             </DoubleAnimation.EasingFunction>
-                                                                         </DoubleAnimation>
-                                                                         <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                          Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                                          To="1.03" Duration="0:0:0.18">
-                                                                             <DoubleAnimation.EasingFunction>
-                                                                                 <QuadraticEase EasingMode="EaseOut" />
-                                                                             </DoubleAnimation.EasingFunction>
-                                                                         </DoubleAnimation>
-                                                                         <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                          Storyboard.TargetProperty="Opacity"
-                                                                                          To="0.7" Duration="0:0:0.2" />
-                                                                         <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                          Storyboard.TargetProperty="BlurRadius"
-                                                                                          To="10" Duration="0:0:0.2" />
-                                                                         <DoubleAnimation Storyboard.TargetName="SwapIcon"
-                                                                                          Storyboard.TargetProperty="(ui:SymbolIcon.RenderTransform).(RotateTransform.Angle)"
-                                                                                          To="360" Duration="0:0:0.45">
-                                                                             <DoubleAnimation.EasingFunction>
-                                                                                 <QuadraticEase EasingMode="EaseInOut" />
-                                                                             </DoubleAnimation.EasingFunction>
-                                                                         </DoubleAnimation>
-                                                                     </Storyboard>
-                                                                 </BeginStoryboard>
-                                                             </Trigger.EnterActions>
-                                                             <Trigger.ExitActions>
-                                                                 <BeginStoryboard>
-                                                                     <Storyboard>
-                                                                         <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                          Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleX)"
-                                                                                          To="1.0" Duration="0:0:0.2" />
-                                                                         <DoubleAnimation Storyboard.TargetName="PillBorder"
-                                                                                          Storyboard.TargetProperty="(Border.RenderTransform).(ScaleTransform.ScaleY)"
-                                                                                          To="1.0" Duration="0:0:0.2" />
-                                                                         <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                          Storyboard.TargetProperty="Opacity"
-                                                                                          To="0" Duration="0:0:0.2" />
-                                                                         <DoubleAnimation Storyboard.TargetName="PillGlow"
-                                                                                          Storyboard.TargetProperty="BlurRadius"
-                                                                                          To="0" Duration="0:0:0.2" />
-                                                                         <DoubleAnimation Storyboard.TargetName="SwapIcon"
-                                                                                          Storyboard.TargetProperty="(ui:SymbolIcon.RenderTransform).(RotateTransform.Angle)"
-                                                                                          To="0" Duration="0:0:0.0" />
-                                                                     </Storyboard>
-                                                                 </BeginStoryboard>
-                                                             </Trigger.ExitActions>
-                                                         </Trigger>
-                                                         <Trigger Property="IsPressed" Value="True">
-                                                             <Setter TargetName="PillBorder" Property="Opacity" Value="0.6" />
-                                                         </Trigger>
-                                                         <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Value="False">
-                                                             <Setter TargetName="SwapIcon" Property="Symbol" Value="Play20" />
-                                                             <Setter TargetName="PillLabel" Property="Text" Value="Apply" />
-                                                         </DataTrigger>
-                                                     </ControlTemplate.Triggers>
-                                                 </ControlTemplate>
-                                             </Button.Template>
-                                         </Button>
-                                    </Grid>
+                                    </Border>
+                                </Viewbox>
+                                <Border CornerRadius="11" IsHitTestVisible="False" BorderBrush="#C4E1FB" BorderThickness="2"
+                                        Visibility="{Binding IsActive, Converter={StaticResource BoolToVisConverter}}"/>
+                                <Border HorizontalAlignment="Left" VerticalAlignment="Top" Padding="9,4" Margin="10" CornerRadius="7"
+                                        Background="#D417191C" Visibility="{Binding IsActive, Converter={StaticResource BoolToVisConverter}}">
+                                    <TextBlock Text="On desktop" FontSize="12" Foreground="White"/>
                                 </Border>
+                                <Button x:Name="Swap" Command="{Binding DataContext.PlayWallpaperCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                        CommandParameter="{Binding}" AutomationProperties.Name="{Binding Title, StringFormat='Live Swap {0}'}"
+                                        HorizontalAlignment="Center" VerticalAlignment="Center" Background="#F4F5F6"
+                                        Content="Live Swap" Foreground="#15171B" FontWeight="SemiBold" Padding="14,8">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PlainAction}">
+                                            <Setter Property="Opacity" Value="0"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Grid}}" Value="True">
+                                                    <Setter Property="Opacity" Value="1"/>
+                                                </DataTrigger>
+                                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                                    <Setter Property="Opacity" Value="1"/>
+                                                </Trigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
                             </Grid>
-                        </Border>
-
-                        <DataTemplate.Triggers>
-                            <!-- DataTrigger for IsActive green dot (scoped properly to the item) -->
-                            <DataTrigger Binding="{Binding IsActive}" Value="True">
-                                <Setter TargetName="ActiveDot" Property="Visibility" Value="Visible" />
-                            </DataTrigger>
-
-                            <!-- Hover Animation Triggers on Card -->
-                            <Trigger SourceName="CardBorder" Property="IsMouseOver" Value="True">
-                                <Setter TargetName="LiveSwapPill" Property="IsHitTestVisible" Value="True" />
-                                <Trigger.EnterActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <!-- Card image scales smoothly to 1.05 -->
-                                            <DoubleAnimation Storyboard.TargetName="CardThumb" Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleX)" To="1.05" Duration="0:0:0.25">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <QuadraticEase EasingMode="EaseOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="CardThumb" Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleY)" To="1.05" Duration="0:0:0.25">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <QuadraticEase EasingMode="EaseOut" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="HoverScrim" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
-                                            
-                                            <!-- Switch card details with Live Swap pill button -->
-                                            <DoubleAnimation Storyboard.TargetName="DetailsPanel" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.1" />
-                                            <DoubleAnimation Storyboard.TargetName="LiveSwapPill" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.2" />
-                                            <DoubleAnimation Storyboard.TargetName="LiveSwapPill" Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.2">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <BackEase EasingMode="EaseOut" Amplitude="0.3" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                            <DoubleAnimation Storyboard.TargetName="LiveSwapPill" Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.2">
-                                                <DoubleAnimation.EasingFunction>
-                                                    <BackEase EasingMode="EaseOut" Amplitude="0.3" />
-                                                </DoubleAnimation.EasingFunction>
-                                            </DoubleAnimation>
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.EnterActions>
-                                <Trigger.ExitActions>
-                                    <BeginStoryboard>
-                                        <Storyboard>
-                                            <DoubleAnimation Storyboard.TargetName="CardThumb" Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleX)" To="1.0" Duration="0:0:0.2" />
-                                            <DoubleAnimation Storyboard.TargetName="CardThumb" Storyboard.TargetProperty="(Image.RenderTransform).(ScaleTransform.ScaleY)" To="1.0" Duration="0:0:0.2" />
-                                            <DoubleAnimation Storyboard.TargetName="HoverScrim" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.2" />
-                                            
-                                            <!-- Restore card details panel -->
-                                            <DoubleAnimation Storyboard.TargetName="DetailsPanel" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" />
-                                            <DoubleAnimation Storyboard.TargetName="LiveSwapPill" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" />
-                                            <DoubleAnimation Storyboard.TargetName="LiveSwapPill" Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleX)" To="0.9" Duration="0:0:0.15" />
-                                            <DoubleAnimation Storyboard.TargetName="LiveSwapPill" Storyboard.TargetProperty="(Button.RenderTransform).(ScaleTransform.ScaleY)" To="0.9" Duration="0:0:0.15" />
-                                        </Storyboard>
-                                    </BeginStoryboard>
-                                </Trigger.ExitActions>
-                            </Trigger>
-                        </DataTemplate.Triggers>
+                            <DockPanel Margin="2,7,0,0">
+                                <Button DockPanel.Dock="Right" Style="{StaticResource PlainAction}" Width="32" Height="32"
+                                        AutomationProperties.Name="{Binding Title, StringFormat='Options for {0}'}"
+                                        Click="OpenOptions" CommandParameter="{Binding DataContext.OpenFolderCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Tag="{Binding RelativeSource={RelativeSource AncestorType=local:MinimalLibraryView}}">
+                                    <ui:SymbolIcon Symbol="MoreHorizontal24" FontSize="18"/>
+                                    <Button.ContextMenu>
+                                        <ContextMenu DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+                                            <MenuItem Header="Show in folder" CommandParameter="{Binding DataContext}"
+                                                      Command="{Binding CommandParameter}"/>
+                                            <MenuItem Header="Delete wallpaper…" CommandParameter="{Binding DataContext}"
+                                                      Command="{Binding Tag.DataContext.DeleteWallpaperCommand}"
+                                                      Visibility="{Binding DataContext.IsDeletable, Converter={StaticResource BoolToVisConverter}}"/>
+                                        </ContextMenu>
+                                    </Button.ContextMenu>
+                                </Button>
+                                <StackPanel>
+                                    <TextBlock Text="{Binding Title, Converter={StaticResource DisplayTitle}}"
+                                               FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimaryBrush}"/>
+                                    <TextBlock Style="{StaticResource SecondaryStyle}" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">
+                                        <Run Text="{Binding Resolution, Mode=OneWay}"/><Run Text="   ·   "/><Run Text="{Binding Fps, Mode=OneWay}"/>
+                                    </TextBlock>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
         </ScrollViewer>
+        <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel.Style>
+                <Style TargetType="StackPanel">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Items.Count, ElementName=Gallery}" Value="0">
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </StackPanel.Style>
+            <TextBlock Text="No wallpapers found" Style="{StaticResource TitleStyle}" HorizontalAlignment="Center"/>
+            <Button Content="Clear filters" Padding="14,8" Background="#20FFFFFF"
+                    Margin="0,12,0,0" Click="ClearFilters" HorizontalAlignment="Center">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource PlainAction}">
+                        <Style.Triggers>
+                            <MultiDataTrigger>
+                                <MultiDataTrigger.Conditions>
+                                    <Condition Binding="{Binding Text, ElementName=Search}" Value=""/>
+                                    <Condition Binding="{Binding SelectedCategory}" Value="All"/>
+                                </MultiDataTrigger.Conditions>
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </MultiDataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+        </StackPanel>
     </Grid>
 </UserControl>
