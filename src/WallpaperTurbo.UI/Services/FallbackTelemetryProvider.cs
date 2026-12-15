@@ -27,6 +27,7 @@ public class FallbackTelemetryProvider : ITelemetryProvider
 
     public void Poll(int pid, TelemetryMetrics metrics)
     {
+        metrics.ClearUsage();
         try
         {
             using var process = Process.GetProcessById(pid);

@@ -87,7 +87,13 @@ public partial class PresentationManager : ObservableObject, IDisposable
         }
         else
         {
-            dispatcher.BeginInvoke(new Action(() => ApplyState(session)));
+            dispatcher.BeginInvoke(new Action(() =>
+            {
+                if (!_disposed)
+                {
+                    ApplyState(_wallpaperService.ActiveSession);
+                }
+            }));
         }
     }
 
@@ -102,6 +108,15 @@ public partial class PresentationManager : ObservableObject, IDisposable
 
         ThemeResult result = _themeResolver.Resolve(inputs);
 
+        var backdrop = result.BackdropMode;
+        var glow = result.IsWallpaperVisible ? PrepareMicaGlow(session?.ThumbnailPath) : null;
+        if (backdrop == WindowBackdropMode.Tabbed && glow == null &&
+            IsWallpaperVisible && BackdropMode == WindowBackdropMode.Transient &&
+            string.Equals(settings.Layout, "Minimal", StringComparison.OrdinalIgnoreCase))
+        {
+            backdrop = WindowBackdropMode.Transient;
+        }
+
         // Duplicate suppression: only set when value actually differs to avoid duplicate PropertyChanged
         // ObservableProperty's SetProperty also guards, but explicit check makes intent clear and
         // satisfies PresentationManagerTests.DoesNotTriggerDuplicateTransitions.
@@ -110,10 +125,7 @@ public partial class PresentationManager : ObservableObject, IDisposable
             IsWallpaperVisible = result.IsWallpaperVisible;
         }
 
-        if (BackdropMode != result.BackdropMode)
-        {
-            BackdropMode = result.BackdropMode;
-        }
+        MicaGlow = backdrop == WindowBackdropMode.Tabbed ? glow : null;
 
         if (!OverlayOpacity.Equals(result.OverlayOpacity))
         {
@@ -125,15 +137,17 @@ public partial class PresentationManager : ObservableObject, IDisposable
             MaterialMode = result.MaterialMode;
         }
 
-        ApplyMicaWallpaper(session?.ThumbnailPath);
+        if (BackdropMode != backdrop)
+        {
+            BackdropMode = backdrop;
+        }
     }
 
-    internal void ApplyMicaWallpaper(string? path)
+    private Brush? PrepareMicaGlow(string? path)
     {
-        if (BackdropMode != WindowBackdropMode.Tabbed || string.IsNullOrWhiteSpace(path))
+        if (string.IsNullOrWhiteSpace(path))
         {
-            MicaGlow = null;
-            return;
+            return null;
         }
 
         if (!string.Equals(_micaGlowPath, path, StringComparison.OrdinalIgnoreCase))
@@ -141,7 +155,7 @@ public partial class PresentationManager : ObservableObject, IDisposable
             _cachedMicaGlow = MicaWallpaperGlow.TryCreate(path);
             _micaGlowPath = _cachedMicaGlow == null ? null : path;
         }
-        MicaGlow = _cachedMicaGlow;
+        return _cachedMicaGlow;
     }
 
     public void Dispose()

@@ -12,6 +12,8 @@ public class AppSettings
 
     public string Theme { get; set; } = "Dark";
     public string Layout { get; set; } = "Minimal";
+    public string Language { get; set; } = "English";
+    public string PerformanceMode { get; set; } = "Balanced";
     public bool PauseOnMaximized { get; set; } = true;
     public bool MuteAudio { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;

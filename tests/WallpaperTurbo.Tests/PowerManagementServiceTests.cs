@@ -407,4 +407,69 @@ public class PowerManagementServiceTests
         Assert.NotNull(service);
         service.Dispose();
     }
+
+    [Fact]
+    public async Task RapidPauseThenResume_SerializesTransitionsInOrder()
+    {
+        var store = new FakeSettingsStore();
+        var policy = new RecordingPolicy();
+        var time = new FakeTimeProvider();
+        var commands = new List<string>();
+        var pauseEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowPauseToFinish = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var wallpaperService = CreateWallpaperService(store, engineAlive: true);
+        wallpaperService.IpcCommandOverride = async cmd =>
+        {
+            lock (commands)
+            {
+                commands.Add(cmd);
+            }
+
+            if (cmd == "pause")
+            {
+                pauseEntered.TrySetResult();
+                return await allowPauseToFinish.Task;
+            }
+
+            return "success";
+        };
+
+        using var service = new PowerManagementService(wallpaperService, store, policy, time);
+
+        policy.Next = PowerAction.Pause;
+        service.EvaluatePowerState("test: unplugged");
+        await pauseEntered.Task.WaitAsync(TimeSpan.FromSeconds(2));
+
+        // Plug back in while PausePlaybackAsync is still in flight.
+        policy.Next = PowerAction.Resume;
+        service.EvaluatePowerState("test: plugged in while pause in flight");
+
+        // Give the resume transition a moment to queue on the gate, then allow pause to finish.
+        await Task.Delay(50);
+        lock (commands)
+        {
+            Assert.Equal(new[] { "pause" }, commands);
+        }
+
+        allowPauseToFinish.TrySetResult("success");
+
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (commands)
+            {
+                if (commands.Count >= 2)
+                {
+                    break;
+                }
+            }
+            await Task.Delay(10);
+        }
+
+        lock (commands)
+        {
+            Assert.Equal(new[] { "pause", "play" }, commands);
+        }
+    }
 }

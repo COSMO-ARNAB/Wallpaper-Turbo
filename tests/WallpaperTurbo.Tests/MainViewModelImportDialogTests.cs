@@ -196,12 +196,14 @@ public class MainViewModelImportDialogTests
             UpdaterViewModel = new UpdaterViewModel(Coordinator, UpdaterSettingsStore);
             LayoutHostViewModel = new LayoutHostViewModel(LayoutStore);
 
-            // Nonexistent AppRunner path by default so no test ever spawns a real engine process.
+            // Nonexistent AppRunner path and pinned probes so tests never depend on host processes.
             WallpaperService = new WallpaperService(
                 LibraryService,
                 SettingsStore,
                 GpuService,
                 appRunnerExePath ?? Path.Combine(Path.GetTempPath(), "WallpaperTurbo.Tests", "missing", "WallpaperTurbo.AppRunner.exe"));
+            WallpaperService.AppRunnerProcessProbe = () => MainViewModel?.IsEngineRunning ?? false;
+            WallpaperService.IpcCommandOverride = static _ => Task.FromResult("error");
 
             SettingsViewModel = new SettingsViewModel(
                 WallpaperService,
@@ -234,6 +236,7 @@ public class MainViewModelImportDialogTests
 
         public void Dispose()
         {
+            TelemetryService.Stop();
             MainViewModel?.Dispose();
             UpdaterViewModel?.Dispose();
             Coordinator?.Dispose();
@@ -560,5 +563,38 @@ public class MainViewModelImportDialogTests
 
         Assert.DoesNotContain(true, fixture.WallpaperVisibility.ExpectedStates);
         Assert.Contains(false, fixture.WallpaperVisibility.ExpectedStates);
+    }
+
+    [Fact]
+    public void OnMetricsUpdated_ClearsTimeoutAndRearmsWatchdog_WhenSlowEngineBecomesActive()
+    {
+        using var fixture = new MainViewModelFixture();
+        var wallpaper = new WallpaperEntry
+        {
+            Id = "wp-1",
+            Title = "Slow Start",
+            Video = "slow.mp4",
+            Resolution = "3840x2160",
+            Fps = "60 FPS"
+        };
+
+        fixture.MainViewModel.ApplyStartupResult(new StartupResult
+        {
+            IsEngineRunning = false,
+            ActiveWallpaper = wallpaper,
+            TimedOut = true,
+            ErrorMessage = "Wallpaper engine is still starting. Please wait or click Retry."
+        });
+
+        Assert.True(fixture.MainViewModel.IsEngineStartupTimedOut);
+        Assert.DoesNotContain(true, fixture.WallpaperVisibility.ExpectedStates);
+
+        fixture.MainViewModel.IsEngineRunning = true;
+        fixture.WallpaperService.PublishStartupSession(1, wallpaper, isPlaying: true, DateTime.UtcNow);
+        fixture.MainViewModel.OnMetricsUpdated(new TelemetryMetrics());
+
+        Assert.False(fixture.MainViewModel.IsEngineStartupTimedOut);
+        Assert.Equal(string.Empty, fixture.MainViewModel.EngineStartupMessage);
+        Assert.True(fixture.WallpaperVisibility.ExpectedStates[^1]);
     }
 }

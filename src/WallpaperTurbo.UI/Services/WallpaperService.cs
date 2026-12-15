@@ -41,7 +41,49 @@ public class WallpaperEntry : ObservableObject
     public string Video
     {
         get => _video;
-        set => SetProperty(ref _video, value);
+        set
+        {
+            if (SetProperty(ref _video, value))
+                OnPropertyChanged(nameof(SourceVideoText));
+        }
+    }
+
+    // Requested asynchronously by the Minimal dashboard. Older manifests can contain
+    // placeholder dimensions and frame rates, so read the actual file properties.
+    [JsonIgnore]
+    public string SourceVideoText
+    {
+        get
+        {
+            var path = Video;
+            if (!Path.IsPathFullyQualified(path) || !File.Exists(path)) return "Video details unavailable";
+            object? shell = null, folder = null, item = null;
+            try
+            {
+                shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application", true)!);
+                folder = ((dynamic)shell!).NameSpace(Path.GetDirectoryName(path));
+                item = ((dynamic)folder!).ParseName(Path.GetFileName(path));
+                dynamic file = item!;
+                int width = Convert.ToInt32(file.ExtendedProperty("System.Video.FrameWidth"));
+                int height = Convert.ToInt32(file.ExtendedProperty("System.Video.FrameHeight"));
+                double fps = Convert.ToDouble(file.ExtendedProperty("System.Video.FrameRate")) / 1000d;
+                var details = new List<string>();
+                if (width > 0 && height > 0) details.Add($"{width} × {height}");
+                if (fps > 0) details.Add($"Source {fps:0.###} FPS");
+                if (details.Count > 0) return string.Join("   ·   ", details);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"Video properties unavailable: {ex.Message}");
+            }
+            finally
+            {
+                foreach (var instance in new[] { item, folder, shell })
+                    if (instance != null && System.Runtime.InteropServices.Marshal.IsComObject(instance))
+                        System.Runtime.InteropServices.Marshal.ReleaseComObject(instance);
+            }
+            return "Video details unavailable";
+        }
     }
 
     private string _thumbnail = string.Empty;
@@ -345,6 +387,9 @@ public class WallpaperService
         private string? _activeWallpaperId; // Track by ID for stability across reloads
         private bool _mockEngineRunning = false; // Mock engine status for SafeDebugMode
         private DateTime _lastStateFileWriteTime = DateTime.MinValue;
+        private Task<List<WallpaperEntry>>? _initialLibraryLoad;
+        private volatile bool _libraryLoaded;
+        private volatile bool _startupReconciliationPending;
         private string? _cachedIpcPipeName;
         // Explicit rendezvous pipe for an engine this instance is spawning. Set just before
         // Process.Start (and passed to the child via --pipe-name) so readiness pings dial the
@@ -366,6 +411,20 @@ public class WallpaperService
         /// <summary>Unique pipe name for a fresh engine launch (passed via --pipe-name).</summary>
         internal static string CreateLaunchPipeName()
             => $"WallpaperTurbo_IPC_{Environment.ProcessId}_{Guid.NewGuid():N}";
+
+        /// <summary>
+        /// Creates a windowless direct process start configuration for AppRunner so UI-owned launches
+        /// avoid ShellExecute overhead and hidden console control events.
+        /// </summary>
+        internal ProcessStartInfo CreateAppRunnerStartInfo(string arguments) => new()
+        {
+            FileName = _appRunnerExePath,
+            Arguments = arguments,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            WindowStyle = ProcessWindowStyle.Hidden,
+            WorkingDirectory = _appRunnerDir
+        };
 
         /// <summary>
         /// Builds the AppRunner command line. Extracted as a pure function so the
@@ -471,42 +530,11 @@ public class WallpaperService
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _gpuPreferenceService = gpuPreferenceService ?? throw new ArgumentNullException(nameof(gpuPreferenceService));
         
-        // Initialize active pause profile from persisted settings
+        // Initialize active pause profile and decoding preference from persisted settings
         var settings = _settingsStore.Load();
         _activePauseProfile = settings.PauseOnMaximized ? "Maximized" : "Disabled";
-        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-        
-        // Resolve path to WallpaperTurbo.AppRunner
-        // Check local publish/debug first, fallback to visual source structure
-        string appRunnerCandidate = Path.Combine(baseDir, "WallpaperTurbo.AppRunner.exe");
-        if (File.Exists(appRunnerCandidate))
-        {
-            _appRunnerExePath = appRunnerCandidate;
-            _appRunnerDir = baseDir;
-        }
-        else
-        {
-            // Back out from UI debug directory to solution structure:
-            // "src/WallpaperTurbo.UI/bin/Debug/net8.0-windows" -> 4 directories up to src/
-            string srcPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
-            
-            // Search all common build output directories (both Debug and Release configurations across various architectures)
-            var candidates = new[]
-            {
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Debug", "net8.0-windows"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows", "win-x64"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Debug", "net8.0-windows", "win-x64"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Release", "net8.0-windows"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Release", "net8.0-windows"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Release", "net8.0-windows", "win-x64"),
-                Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Release", "net8.0-windows", "win-x64")
-            };
-
-            string fallbackDir = Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows", "win-x64");
-            _appRunnerDir = candidates.FirstOrDefault(dir => File.Exists(Path.Combine(dir, "WallpaperTurbo.AppRunner.exe"))) ?? fallbackDir;
-            _appRunnerExePath = Path.Combine(_appRunnerDir, "WallpaperTurbo.AppRunner.exe");
-        }
+        UseSoftwareDecoding = !settings.UseHardwareAcceleration;
+        (_appRunnerDir, _appRunnerExePath) = ResolveAppRunnerLocation();
 
         _manifestPath = Path.Combine(_appRunnerDir, "Assets", "WallpaperManifest.json");
 
@@ -529,7 +557,77 @@ public class WallpaperService
         _manifestPath = Path.Combine(_appRunnerDir, "Assets", "WallpaperManifest.json");
     }
 
+    internal static string ResolveSourceDirectory(string baseDir)
+    {
+        var sourceDirectory = new DirectoryInfo(baseDir).Parent;
+        while (sourceDirectory != null && sourceDirectory.Name != "WallpaperTurbo.UI")
+            sourceDirectory = sourceDirectory.Parent;
+        return sourceDirectory?.Parent?.FullName ??
+            Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
+    }
+
+    internal static (string Directory, string ExePath) ResolveAppRunnerLocation(string? baseDir = null, string? preferredConfiguration = null)
+    {
+        baseDir ??= AppDomain.CurrentDomain.BaseDirectory;
+        string appRunnerCandidate = Path.Combine(baseDir, "WallpaperTurbo.AppRunner.exe");
+        if (File.Exists(appRunnerCandidate))
+            return (baseDir, appRunnerCandidate);
+
+        string srcPath = ResolveSourceDirectory(baseDir);
+        var candidates = new[]
+        {
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Debug", "net8.0-windows"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows", "win-x64"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Debug", "net8.0-windows", "win-x64"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Release", "net8.0-windows"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Release", "net8.0-windows"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Release", "net8.0-windows", "win-x64"),
+            Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Release", "net8.0-windows", "win-x64")
+        };
+
+        string configuration = preferredConfiguration ?? (typeof(WallpaperService).Assembly
+            .GetCustomAttributes(typeof(System.Reflection.AssemblyConfigurationAttribute), false)
+            .OfType<System.Reflection.AssemblyConfigurationAttribute>()
+            .FirstOrDefault()?.Configuration ?? "Release");
+        string resolvedDir = candidates
+            .Where(dir => File.Exists(Path.Combine(dir, "WallpaperTurbo.AppRunner.exe")))
+            .OrderByDescending(dir => dir.Split(Path.DirectorySeparatorChar).Contains(configuration, StringComparer.OrdinalIgnoreCase))
+            .FirstOrDefault() ?? Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", configuration, "net8.0-windows");
+        return (resolvedDir, Path.Combine(resolvedDir, "WallpaperTurbo.AppRunner.exe"));
+    }
+
+    internal async Task<List<WallpaperEntry>> GetInitialWallpapersAsync()
+    {
+        Task<List<WallpaperEntry>> load;
+        lock (_wallpaperLock)
+        {
+            if (_libraryLoaded)
+            {
+                return _wallpapers.ToList();
+            }
+
+            if (_initialLibraryLoad == null || _initialLibraryLoad.IsFaulted || _initialLibraryLoad.IsCanceled)
+            {
+                _initialLibraryLoad = LoadWallpaperLibraryAsync();
+            }
+
+            load = _initialLibraryLoad;
+        }
+
+        return (await load).ToList();
+    }
+
     public async Task<List<WallpaperEntry>> GetWallpapersAsync()
+    {
+        var wallpapers = _libraryLoaded
+            ? await LoadWallpaperLibraryAsync()
+            : await GetInitialWallpapersAsync();
+        IsEngineRunning();
+        return wallpapers;
+    }
+
+    private async Task<List<WallpaperEntry>> LoadWallpaperLibraryAsync()
     {
         var list = await _libraryService.GetWallpapersAsync();
         lock (_wallpaperLock)
@@ -564,9 +662,14 @@ public class WallpaperService
 
             _wallpapers = mergedList;
 
-            // Sync active states on reload
-            bool running = IsEngineRunning();
-            UpdateActiveStates(running ? _activeWallpaperIndex : -1);
+            UpdateActiveStates(_activeWallpaperIndex);
+            _libraryLoaded = true;
+            var active = _wallpapers.FirstOrDefault(wallpaper =>
+                string.Equals(wallpaper.Id, _activeWallpaperId, StringComparison.OrdinalIgnoreCase));
+            if (active != null)
+            {
+                RefreshActiveWallpaperMetadata(active);
+            }
 
             return _wallpapers.ToList();
         }
@@ -628,7 +731,10 @@ public class WallpaperService
 
         if (isRunning)
         {
-            SyncActiveStateFromFile();
+            if (_libraryLoaded && !_startupReconciliationPending)
+            {
+                SyncActiveStateFromFile();
+            }
         }
         else
         {
@@ -649,12 +755,14 @@ public class WallpaperService
         return isRunning;
     }
 
-private void SyncActiveStateFromFile()
+        internal Func<string> StateFilePathProvider { get; set; } = static () => Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo", "active_state.json");
+
+        private void SyncActiveStateFromFile()
         {
             try
             {
-                string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo");
-                string stateFilePath = Path.Combine(appDataDir, "active_state.json");
+                string stateFilePath = StateFilePathProvider();
                 if (File.Exists(stateFilePath))
                 {
                     // Performance cache optimization: Check last write time before parsing JSON from disk
@@ -663,7 +771,6 @@ private void SyncActiveStateFromFile()
                     {
                         return;
                     }
-                    _lastStateFileWriteTime = currentWriteTime;
 
                     string title = string.Empty;
                     bool isPlaying = false;
@@ -755,6 +862,7 @@ private void SyncActiveStateFromFile()
                         if (activeIndex > 0 && activeIndex <= _wallpapers.Count)
                         {
                             activeWallpaperForSession = _wallpapers[activeIndex - 1];
+                            _activeWallpaperId = activeWallpaperForSession.Id;
                             if (string.IsNullOrEmpty(title))
                             {
                                 title = activeWallpaperForSession.Title;
@@ -771,21 +879,72 @@ private void SyncActiveStateFromFile()
                     }
                     
                     var newSession = new WallpaperSessionEventArgs(title, thumbnail, isPlaying, isVisible);
-                    if (ActiveSession == null || 
-                        ActiveSession.WallpaperTitle != newSession.WallpaperTitle || 
-                        ActiveSession.ThumbnailPath != newSession.ThumbnailPath ||
-                        ActiveSession.IsPlaying != newSession.IsPlaying || 
-                        ActiveSession.IsActive != newSession.IsActive)
+                    if (activeIndex <= 0 || activeWallpaperForSession != null)
                     {
-                        ActiveSession = newSession;
-                        SessionStateChanged?.Invoke(this, newSession);
+                        _lastStateFileWriteTime = currentWriteTime;
                     }
+                    PublishSession(newSession);
                 }
             }
             catch
             {
                 // Ignore file read/parse errors during polling
             }
+        }
+
+        internal void UseAdoptedEnginePipe(string pipeName)
+        {
+            SetExplicitPipeName(null);
+            _cachedIpcPipeName = string.IsNullOrWhiteSpace(pipeName) ? "WallpaperTurbo_IPC" : pipeName;
+        }
+
+        internal void SetStartupReconciliationPending(bool pending) => _startupReconciliationPending = pending;
+
+        private void InvalidateProcessProbeCache()
+        {
+            lock (_engineProbeLock)
+            {
+                _lastProcessCheck = DateTime.MinValue;
+            }
+        }
+
+        internal void PublishStartupSession(int index, WallpaperEntry wallpaper, bool isPlaying, DateTime stateFileWriteTime)
+        {
+            InvalidateProcessProbeCache();
+            lock (_wallpaperLock)
+            {
+                _activeWallpaperIndex = index;
+                _activeWallpaperId = wallpaper.Id;
+                UpdateActiveStates(index);
+                _lastStateFileWriteTime = stateFileWriteTime;
+                PublishSession(new WallpaperSessionEventArgs(wallpaper.Title, wallpaper.Thumbnail, isPlaying, isPlaying));
+            }
+        }
+
+        internal void RefreshActiveWallpaperMetadata(WallpaperEntry wallpaper)
+        {
+            lock (_wallpaperLock)
+            {
+                if (ActiveSession is { } session && string.Equals(_activeWallpaperId, wallpaper.Id, StringComparison.OrdinalIgnoreCase))
+                {
+                    PublishSession(new WallpaperSessionEventArgs(wallpaper.Title, wallpaper.Thumbnail, session.IsPlaying, session.IsActive));
+                }
+            }
+        }
+
+        private void PublishSession(WallpaperSessionEventArgs session)
+        {
+            if (ActiveSession is { } previous &&
+                previous.WallpaperTitle == session.WallpaperTitle &&
+                previous.ThumbnailPath == session.ThumbnailPath &&
+                previous.IsPlaying == session.IsPlaying &&
+                previous.IsActive == session.IsActive)
+            {
+                return;
+            }
+
+            ActiveSession = session;
+            SessionStateChanged?.Invoke(this, session);
         }
 
         private bool ValidateStateFile(JsonElement root)
@@ -996,15 +1155,7 @@ private void SyncActiveStateFromFile()
 
                         DiagnosticsService.SetAction($"Wallpaper Service Starting process: {args}");
 
-                        var psi = new ProcessStartInfo
-                        {
-                            FileName = _appRunnerExePath,
-                            Arguments = args,
-                            UseShellExecute = true,
-                            CreateNoWindow = true,
-                            WindowStyle = ProcessWindowStyle.Hidden,
-                            WorkingDirectory = _appRunnerDir
-                        };
+                        var psi = CreateAppRunnerStartInfo(args);
 
                         using var p = Process.Start(psi);
                         return true;
@@ -1092,15 +1243,7 @@ private void SyncActiveStateFromFile()
             {
                 DiagnosticsService.SetAction("Wallpaper Service Starting stop process");
 
-                var psi = new ProcessStartInfo
-                {
-                    FileName = _appRunnerExePath,
-                    Arguments = "--stop",
-                    UseShellExecute = true,
-                    CreateNoWindow = true,
-                    WindowStyle = ProcessWindowStyle.Hidden,
-                    WorkingDirectory = _appRunnerDir
-                };
+                var psi = CreateAppRunnerStartInfo("--stop");
 
                 using var p = Process.Start(psi);
                 DiagnosticsService.SetAction("Wallpaper Service Waiting for stop process exit");
@@ -1119,10 +1262,7 @@ private void SyncActiveStateFromFile()
             return false;
         }
 
-        lock (_engineProbeLock)
-        {
-            _lastProcessCheck = DateTime.MinValue;
-        }
+        InvalidateProcessProbeCache();
 
         lock (_wallpaperLock)
         {
@@ -1165,7 +1305,7 @@ private void SyncActiveStateFromFile()
 
             try
             {
-                // 1. Write GPU routing to Registry for both AppRunner and UI executables across all configurations
+                // Apply engine routing before restarting playback.
                 SyncGpuPreferences(mode);
 
                 // 2. Restart engine if currently running
@@ -1197,31 +1337,28 @@ private void SyncActiveStateFromFile()
     }
 
     /// <summary>
-    /// Synchronizes the DirectX UserGpuPreferences registry configuration for both the
-    /// background Wallpaper Engine (AppRunner) and the primary UI process to ensure all
-    /// child processes strictly adhere to the chosen GPU preference.
+    /// Keep the UI on the power-saving adapter across launches. Only AppRunner
+    /// follows the wallpaper GPU setting, including Windows default (Auto).
     /// </summary>
     public void SyncGpuPreferences(GpuPreference? explicitMode = null)
     {
         var mode = explicitMode ?? _settingsStore.Load().GpuPreference;
-        var pathsToSync = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var enginePaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // 1. Primary AppRunner executable path
         if (!string.IsNullOrEmpty(_appRunnerExePath) && File.Exists(_appRunnerExePath))
         {
-            pathsToSync.Add(_appRunnerExePath);
+            enginePaths.Add(_appRunnerExePath);
         }
 
         // 2. Probed candidate paths for AppRunner and UI executables across build configurations
         try
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string srcPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
+            string srcPath = ResolveSourceDirectory(baseDir);
             var candidates = new[]
             {
                 Path.Combine(baseDir, "WallpaperTurbo.AppRunner.exe"),
-                Path.Combine(baseDir, "WallpaperTurbo.UI.exe"),
-                Path.Combine(baseDir, "WallpaperTurbo.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows", "WallpaperTurbo.AppRunner.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows", "win-x64", "WallpaperTurbo.AppRunner.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Release", "net8.0-windows", "WallpaperTurbo.AppRunner.exe"),
@@ -1230,29 +1367,22 @@ private void SyncActiveStateFromFile()
                 Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Debug", "net8.0-windows", "win-x64", "WallpaperTurbo.AppRunner.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Release", "net8.0-windows", "WallpaperTurbo.AppRunner.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Release", "net8.0-windows", "win-x64", "WallpaperTurbo.AppRunner.exe"),
+            };
+            var uiCandidates = new[]
+            {
+                Path.Combine(baseDir, "WallpaperTurbo.UI.exe"),
+                Path.Combine(baseDir, "WallpaperTurbo.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.UI", "bin", "Debug", "net8.0-windows", "WallpaperTurbo.UI.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.UI", "bin", "Release", "net8.0-windows", "WallpaperTurbo.UI.exe"),
                 Path.Combine(srcPath, "WallpaperTurbo.UI", "bin", "x64", "Release", "net8.0-windows", "win-x64", "WallpaperTurbo.UI.exe")
             };
 
-            var currentExe = Process.GetCurrentProcess().MainModule?.FileName;
-            if (!string.IsNullOrEmpty(currentExe) && File.Exists(currentExe))
-            {
-                pathsToSync.Add(currentExe);
-            }
+            enginePaths.UnionWith(candidates.Where(File.Exists));
+            _gpuPreferenceService.SetGpuPreferences(enginePaths, mode);
 
-            foreach (var candidate in candidates)
-            {
-                if (File.Exists(candidate))
-                {
-                    pathsToSync.Add(candidate);
-                }
-            }
-
-            if (pathsToSync.Count > 0)
-            {
-                _gpuPreferenceService.SetGpuPreferences(pathsToSync, mode);
-            }
+            foreach (var uiPath in uiCandidates.Where(File.Exists).Distinct(StringComparer.OrdinalIgnoreCase))
+                if (_gpuPreferenceService.GetGpuPreference(uiPath) != GpuPreference.Integrated)
+                    _gpuPreferenceService.SetGpuPreference(uiPath, GpuPreference.Integrated);
         }
         catch (Exception ex)
         {
@@ -1365,6 +1495,9 @@ private void SyncActiveStateFromFile()
 
         if (!string.IsNullOrEmpty(_cachedIpcPipeName))
             return _cachedIpcPipeName;
+
+        if (!_libraryLoaded || _startupReconciliationPending)
+            return "WallpaperTurbo_IPC";
 
         try
         {

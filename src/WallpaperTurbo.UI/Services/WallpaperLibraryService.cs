@@ -48,24 +48,8 @@ public class WallpaperLibraryService : IWallpaperLibraryService
         _manifestPath = Path.Combine(_localAppDir, "WallpaperManifest.json");
         _backupManifestPath = Path.Combine(_localAppDir, "WallpaperManifest.backup.json");
 
-        // Resolve AppRunner paths for fallback default manifest loading
-        string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-        string appRunnerCandidate = Path.Combine(baseDir, "WallpaperTurbo.AppRunner.exe");
-        if (File.Exists(appRunnerCandidate))
-        {
-            _appRunnerDir = baseDir;
-        }
-        else
-        {
-            string srcPath = Path.GetFullPath(Path.Combine(baseDir, "..", "..", "..", ".."));
-            string dir1 = Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows");
-            string dir2 = Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "x64", "Debug", "net8.0-windows");
-            string dir3 = Path.Combine(srcPath, "WallpaperTurbo.AppRunner", "bin", "Debug", "net8.0-windows", "win-x64");
-
-            if (File.Exists(Path.Combine(dir1, "WallpaperTurbo.AppRunner.exe"))) _appRunnerDir = dir1;
-            else if (File.Exists(Path.Combine(dir2, "WallpaperTurbo.AppRunner.exe"))) _appRunnerDir = dir2;
-            else _appRunnerDir = dir3;
-        }
+        // Resolve AppRunner paths for fallback default manifest loading across Debug/Release outputs
+        (_appRunnerDir, _) = WallpaperService.ResolveAppRunnerLocation();
 
         // Guarantee managed folders exist
         Directory.CreateDirectory(_localAppDir);
@@ -150,6 +134,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                                             
                                             wpCopy.Thumbnail = finalPath;
                                             wpCopy.IsFallbackThumbnail = false;
+                                            MetadataChanged?.Invoke(this, wpCopy);
                                             System.Diagnostics.Debug.WriteLine($"[Thumbnail Success] Successfully saved unique thumbnail for '{wpCopy.Title}' to '{finalPath}'");
                                         }
                                         else
@@ -305,6 +290,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                                             
                                             await UpdateUserManifestThumbnailAsync(wpCopy.Id, thumb, wpCopy.Resolution);
                                             await WriteMetadataJsonAsync(dir, wpCopy, CancellationToken.None);
+                                            MetadataChanged?.Invoke(this, wpCopy);
                                         }
                                         else
                                         {

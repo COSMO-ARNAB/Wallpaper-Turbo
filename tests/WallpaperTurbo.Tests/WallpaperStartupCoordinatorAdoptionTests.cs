@@ -148,7 +148,10 @@ public class WallpaperStartupCoordinatorAdoptionTests
         try
         {
             var library = new FakeWallpaperLibraryService();
-            library.Wallpapers.Add(new WallpaperEntry { Id = "wp-1", Title = "First", Video = "a.mp4" });
+            library.Wallpapers.Add(new WallpaperEntry
+            {
+                Id = "wp-1", Title = "First", Video = "a.mp4", Thumbnail = "first.jpg"
+            });
 
             var store = new FakeSettingsStore(new AppSettings { RememberLastWallpaper = false });
             var ipc = new FakeEngineIpc();
@@ -168,6 +171,7 @@ public class WallpaperStartupCoordinatorAdoptionTests
 
             Assert.True(result.IsEngineRunning);
             Assert.Equal("First", result.ActiveWallpaper!.Title);
+            Assert.Equal("first.jpg", wallpaperService.ActiveSession?.ThumbnailPath);
 
             // The whole point: the adopted engine is told who the UI is now.
             Assert.Contains($"ui-pid {Environment.ProcessId}", ipc.Commands);

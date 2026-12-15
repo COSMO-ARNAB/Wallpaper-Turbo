@@ -1980,6 +1980,7 @@ internal static class Program
 
             UpdateActiveStateFile(newIndex, newWallpaper.Title, isPlaying: true, isReady: false);
             newSession.Play();
+            _pausedByHost = false;
 
             // Run post-swap transparency and trimming in background without blocking IPC acknowledgement response
             _ = Task.Run(async () =>

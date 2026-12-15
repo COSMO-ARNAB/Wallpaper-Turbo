@@ -33,6 +33,13 @@ public class WallpaperPreviewService : IWallpaperPreviewService
     private const int CooldownMs = 500;
     private const int ResetThrottleMs = 250;
 
+    private readonly ISettingsStore _settingsStore;
+
+    public WallpaperPreviewService(ISettingsStore settingsStore)
+    {
+        _settingsStore = settingsStore;
+    }
+
     // Single lock only for short, synchronous state mutations.
     // NEVER await inside this lock - that causes mouse-leave deadlocks.
     private readonly object _stateLock = new();
@@ -121,6 +128,11 @@ public class WallpaperPreviewService : IWallpaperPreviewService
     {
         if (entry == null) return;
 
+        // Register the request before dispatching so a quick mouse leave can invalidate it.
+        long sessionId;
+        lock (_stateLock)
+            sessionId = ++_activeSessionId;
+
         // Offload all checks, file I/O, and lock contention to a background thread pool thread.
         // This ensures the UI thread remains 100% responsive during mouse hover.
         await Task.Run(async () =>
@@ -131,16 +143,11 @@ public class WallpaperPreviewService : IWallpaperPreviewService
                 return;
             }
 
-            try
+            if (_settingsStore.Load().LowPowerStaticPreview)
             {
-                var settingsStore = App.GetService<ISettingsStore>();
-                if (settingsStore?.Load().LowPowerStaticPreview == true)
-                {
-                    Debug.WriteLine("[Preview] Skip preview: LowPowerStaticPreview enabled.");
-                    return;
-                }
+                Debug.WriteLine("[Preview] Skip preview: LowPowerStaticPreview enabled.");
+                return;
             }
-            catch { }
 
             DiagnosticsService.SetAction($"Hover Preview Start dwelling: '{entry.Title}'");
 
@@ -165,22 +172,19 @@ public class WallpaperPreviewService : IWallpaperPreviewService
             }
 
             // Atomically claim a new session and cancel the previous one
-            long sessionId;
-            CancellationTokenSource sessionCts;
+            CancellationToken token;
             lock (_stateLock)
             {
-                sessionId = ++_activeSessionId;
+                if (_activeSessionId != sessionId) return;
                 // Cancel previous dwell/watchdog immediately
                 _activeCts?.Cancel();
                 _activeCts?.Dispose();
-                sessionCts = new CancellationTokenSource();
-                _activeCts = sessionCts;
+                _activeCts = new CancellationTokenSource();
+                token = _activeCts.Token;
                 _activeEntry = entry;
             }
 
             Debug.WriteLine($"{LogPrefix(sessionId)} StartPreview '{entry.Title}'");
-
-            var token = sessionCts.Token;
 
             // 1.5-second dwell debounce (fully background, no locks held)
             try
@@ -348,23 +352,13 @@ public class WallpaperPreviewService : IWallpaperPreviewService
             // CRITICAL: Lock is NOT held here. We await freely.
             // ────────────────────────────────────────────────────────────
             var watchdogDelay = Task.Delay(WatchdogStartupMs, token);
-            Task completed;
-            try
-            {
-                completed = await Task.WhenAny(openedTcs.Task, watchdogDelay);
-            }
-            catch (OperationCanceledException)
-            {
-                Debug.WriteLine($"{LogPrefix(sessionId)} Watchdog await cancelled.");
-                TearDownPlayer_UIThread();
-                return;
-            }
+            var completed = await Task.WhenAny(openedTcs.Task, watchdogDelay);
 
             // Final session guard after async gap
-            if (token.IsCancellationRequested) { TearDownPlayer_UIThread(); return; }
+            if (token.IsCancellationRequested) return;
             lock (_stateLock)
             {
-                if (_activeSessionId != sessionId) { TearDownPlayer_UIThread(); return; }
+                if (_activeSessionId != sessionId) return;
             }
 
             if (completed == watchdogDelay)
@@ -385,6 +379,8 @@ public class WallpaperPreviewService : IWallpaperPreviewService
             DiagnosticsService.SetAction($"Hover Preview MediaPlayer Playing: '{entry.Title}'");
 
             // Success - start playback and activate visual state
+            if (_mediaPlayer.NaturalVideoWidth > 0 && _mediaPlayer.NaturalVideoHeight > 0)
+                _videoDrawing.Rect = new Rect(0, 0, _mediaPlayer.NaturalVideoWidth, _mediaPlayer.NaturalVideoHeight);
             _mediaPlayer.Play();
             entry.PreviewSource = drawingImage;
             entry.IsPreviewActive = true;
@@ -438,6 +434,8 @@ public class WallpaperPreviewService : IWallpaperPreviewService
         }
         if (prevEntry != null)
         {
+            if (prevEntry.IsPreviewActive)
+                DiagnosticsService.OnPreviewStopped();
             prevEntry.PreviewSource = null;
             prevEntry.IsPreviewActive = false;
         }
@@ -469,7 +467,6 @@ public class WallpaperPreviewService : IWallpaperPreviewService
         {
             _lastResetTime = DateTime.MinValue;
         }
-        DiagnosticsService.OnPreviewStopped(); // Track active preview sessions
         DiagnosticsService.SetAction("Hover Preview Idle / TearDown complete");
         Debug.WriteLine("[Preview] TearDown complete.");
     }

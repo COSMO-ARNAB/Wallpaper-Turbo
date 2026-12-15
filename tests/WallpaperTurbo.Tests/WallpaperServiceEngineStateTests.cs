@@ -38,8 +38,15 @@ public class WallpaperServiceEngineStateTests
     private sealed class FakeWallpaperLibraryService : IWallpaperLibraryService
     {
         public event EventHandler<WallpaperEntry>? MetadataChanged;
+        public int Loads { get; private set; }
+        public Task<IReadOnlyList<WallpaperEntry>> Entries { get; init; } =
+            Task.FromResult<IReadOnlyList<WallpaperEntry>>(Array.Empty<WallpaperEntry>());
+
         public Task<IReadOnlyList<WallpaperEntry>> GetWallpapersAsync(CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<WallpaperEntry>>(new List<WallpaperEntry>());
+        {
+            Loads++;
+            return Entries;
+        }
         public Task<WallpaperEntry> ImportWallpaperAsync(string sourceFilePath, Action<WallpaperEntry> onThumbnailCompleted, CancellationToken cancellationToken = default, IProgress<ImportProgress>? progress = null)
             => throw new NotImplementedException();
         public Task ShutdownAsync() => Task.CompletedTask;
@@ -47,6 +54,74 @@ public class WallpaperServiceEngineStateTests
             => Task.FromResult(false);
         public Task<bool> UpdateWallpaperMetadataAsync(string guid, string? title, string? author, CancellationToken cancellationToken = default)
             => Task.FromResult(false);
+    }
+
+    [Fact]
+    public async Task InitialLibraryLoadIsSharedAndPublishesTheOrderedSnapshot()
+    {
+        var entries = new TaskCompletionSource<IReadOnlyList<WallpaperEntry>>();
+        var library = new FakeWallpaperLibraryService { Entries = entries.Task };
+        var service = new WallpaperService(library, new FakeSettingsStore(), new FakeGpuPreferenceService());
+        var first = service.GetInitialWallpapersAsync();
+        var second = service.GetInitialWallpapersAsync();
+        Assert.Equal(1, library.Loads);
+        Assert.False(second.IsCompleted);
+
+        var wallpaper = new WallpaperEntry { Id = "wallpaper", Title = "Red" };
+        entries.SetResult(new[] { wallpaper });
+        Assert.Same(wallpaper, Assert.Single(await first));
+        Assert.Same(wallpaper, Assert.Single(await second));
+        Assert.Same(wallpaper, Assert.Single(await service.GetInitialWallpapersAsync()));
+        Assert.Equal(1, library.Loads);
+    }
+
+    [Fact]
+    public async Task PollingDefersUntilStartupAndRetriesAnUnreadableStateFile()
+    {
+        var service = CreateService(engineAlive: true);
+        string path = Path.GetTempFileName();
+        try
+        {
+            int reads = 0;
+            service.StateFilePathProvider = () => { reads++; return path; };
+            service.SetStartupReconciliationPending(true);
+            Assert.True(service.IsEngineRunning());
+            await service.GetInitialWallpapersAsync();
+            Assert.True(service.IsEngineRunning());
+            Assert.Equal(0, reads);
+
+            service.SetStartupReconciliationPending(false);
+            Assert.True(service.IsEngineRunning());
+            Assert.True(service.IsEngineRunning());
+            Assert.Equal(2, reads);
+            Assert.Equal(DateTime.MinValue, GetPrivateField<DateTime>(service, "_lastStateFileWriteTime"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task ActiveThumbnailCanArriveWithoutAnEngineStateRewrite()
+    {
+        var wallpaper = new WallpaperEntry { Id = "wallpaper", Title = "Red" };
+        var library = new FakeWallpaperLibraryService
+        {
+            Entries = Task.FromResult<IReadOnlyList<WallpaperEntry>>(new[] { wallpaper })
+        };
+        var service = new WallpaperService(library, new FakeSettingsStore(), new FakeGpuPreferenceService());
+        await service.GetInitialWallpapersAsync();
+        var timestamp = DateTime.UtcNow;
+        service.PublishStartupSession(1, wallpaper, true, timestamp);
+
+        service.RefreshActiveWallpaperMetadata(new WallpaperEntry
+        {
+            Id = wallpaper.Id, Title = wallpaper.Title, Thumbnail = "ready.jpg"
+        });
+
+        Assert.Equal("ready.jpg", service.ActiveSession?.ThumbnailPath);
+        Assert.Equal(timestamp, GetPrivateField<DateTime>(service, "_lastStateFileWriteTime"));
     }
 
     private static WallpaperService CreateService(bool engineAlive = false)

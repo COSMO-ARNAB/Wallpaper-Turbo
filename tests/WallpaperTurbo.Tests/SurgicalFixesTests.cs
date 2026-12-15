@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.DependencyInjection;
 using WallpaperTurbo.Core.Hardware;
 using WallpaperTurbo.Core.Hardware.Models;
 using WallpaperTurbo.Core.Updates.Interfaces;
@@ -294,5 +295,326 @@ public class SurgicalFixesTests
         Assert.Equal(string.Empty, result.ThumbnailPath);
         Assert.Equal(1920, result.Width);
         Assert.Equal(1080, result.Height);
+    }
+
+    private sealed class InMemorySettingsStore : ISettingsStore
+    {
+        private AppSettings _settings;
+
+        public InMemorySettingsStore(AppSettings? initial = null)
+        {
+            _settings = initial ?? new AppSettings();
+        }
+
+        public event EventHandler<AppSettings>? SettingsChanged;
+
+        public AppSettings Load() => new()
+        {
+            Theme = _settings.Theme,
+            Layout = _settings.Layout,
+            Language = _settings.Language,
+            PerformanceMode = _settings.PerformanceMode,
+            PauseOnMaximized = _settings.PauseOnMaximized,
+            MuteAudio = _settings.MuteAudio,
+            StartWithWindows = _settings.StartWithWindows,
+            LastRunVersion = _settings.LastRunVersion,
+            LastActiveWallpaperId = _settings.LastActiveWallpaperId,
+            AutoStartWallpaperEngine = _settings.AutoStartWallpaperEngine,
+            RememberLastWallpaper = _settings.RememberLastWallpaper,
+            GpuPreference = _settings.GpuPreference,
+            GlassBackdrop = _settings.GlassBackdrop,
+            GlassOpacity = _settings.GlassOpacity,
+            UseHardwareAcceleration = _settings.UseHardwareAcceleration,
+            BatterySaverEnabled = _settings.BatterySaverEnabled,
+            LowPowerStaticPreview = _settings.LowPowerStaticPreview
+        };
+
+        public void Save(AppSettings settings)
+        {
+            _settings = settings;
+            SettingsChanged?.Invoke(this, Load());
+        }
+    }
+
+    private sealed class MutableLayoutPreferenceStore : ILayoutPreferenceStore
+    {
+        public LayoutMode SavedLayout { get; private set; }
+
+        public MutableLayoutPreferenceStore(LayoutMode initial = LayoutMode.Minimal)
+        {
+            SavedLayout = initial;
+        }
+
+        public LayoutMode GetSavedLayout() => SavedLayout;
+        public void SaveLayout(LayoutMode layoutMode) => SavedLayout = layoutMode;
+    }
+
+    [Fact]
+    public void WallpaperService_And_SettingsViewModel_SyncUseSoftwareDecodingFromPersistedSetting()
+    {
+        var store = new InMemorySettingsStore(new AppSettings { UseHardwareAcceleration = false });
+        var wallpaperService = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        Assert.True(wallpaperService.UseSoftwareDecoding);
+
+        var layoutHostVm = new LayoutHostViewModel(new MutableLayoutPreferenceStore());
+        var updaterVm = new UpdaterViewModel(
+            new UpdateCoordinator(
+                new FakeUpdateService(),
+                new NoOpDownloadManager(),
+                new AlwaysValidSignatureValidator(),
+                new NoOpUpdateApplier(),
+                new NoOpProcessManager()),
+            new FakeUpdaterSettingsStore());
+
+        using var vm = new SettingsViewModel(wallpaperService, updaterVm, layoutHostVm, store);
+        Assert.False(vm.UseHardwareAcceleration);
+        Assert.True(wallpaperService.UseSoftwareDecoding);
+    }
+
+    [Fact]
+    public async Task SettingsViewModel_ResetAllSettings_ResetsBackdropSoftwareDecodingAndLayout()
+    {
+        var store = new InMemorySettingsStore(new AppSettings
+        {
+            UseHardwareAcceleration = false,
+            GlassBackdrop = "Glass",
+            Layout = "Techie"
+        });
+        var wallpaperService = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        var layoutStore = new MutableLayoutPreferenceStore(LayoutMode.Techie);
+        var layoutHostVm = new LayoutHostViewModel(layoutStore);
+        var updaterVm = new UpdaterViewModel(
+            new UpdateCoordinator(
+                new FakeUpdateService(),
+                new NoOpDownloadManager(),
+                new AlwaysValidSignatureValidator(),
+                new NoOpUpdateApplier(),
+                new NoOpProcessManager()),
+            new FakeUpdaterSettingsStore());
+
+        using var vm = new SettingsViewModel(wallpaperService, updaterVm, layoutHostVm, store);
+        Assert.True(wallpaperService.UseSoftwareDecoding);
+        Assert.Equal("Glass", vm.SelectedGlassBackdrop);
+        Assert.Equal(LayoutMode.Techie, layoutHostVm.CurrentLayout);
+
+        await vm.ResetAllSettingsCommand.ExecuteAsync(null);
+
+        Assert.True(vm.UseHardwareAcceleration);
+        Assert.False(wallpaperService.UseSoftwareDecoding);
+        Assert.Equal("Mica", vm.SelectedGlassBackdrop);
+        Assert.Equal("Minimal", vm.SelectedLayout);
+        Assert.Equal(LayoutMode.Minimal, layoutHostVm.CurrentLayout);
+        Assert.Equal(LayoutMode.Minimal, layoutStore.SavedLayout);
+    }
+
+    [Fact]
+    public void JsonSettingsStore_FailedSave_DoesNotUpdateCacheOrRaiseSettingsChanged()
+    {
+        var tempDir = System.IO.Directory.CreateTempSubdirectory();
+        try
+        {
+            // Point the store at a directory path so File.WriteAllText fails reliably.
+            var blockerPath = System.IO.Path.Combine(tempDir.FullName, "blocked");
+            System.IO.Directory.CreateDirectory(blockerPath);
+
+            var store = new JsonSettingsStore(blockerPath);
+            var initial = store.Load();
+            Assert.Equal("Dark", initial.Theme);
+
+            bool eventFired = false;
+            store.SettingsChanged += (_, _) => eventFired = true;
+
+            store.Save(new AppSettings { Theme = "Light" });
+
+            Assert.False(eventFired);
+            Assert.Equal("Dark", store.Load().Theme);
+        }
+        finally
+        {
+            tempDir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void SettingsViewModel_LanguageAndPerformanceMode_PersistAndApplyPresets()
+    {
+        var store = new InMemorySettingsStore();
+        var wallpaperService = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        var layoutHostVm = new LayoutHostViewModel(new MutableLayoutPreferenceStore());
+        var updaterVm = new UpdaterViewModel(
+            new UpdateCoordinator(
+                new FakeUpdateService(),
+                new NoOpDownloadManager(),
+                new AlwaysValidSignatureValidator(),
+                new NoOpUpdateApplier(),
+                new NoOpProcessManager()),
+            new FakeUpdaterSettingsStore());
+
+        using var vm = new SettingsViewModel(wallpaperService, updaterVm, layoutHostVm, store);
+        Assert.Equal("English", vm.SelectedLanguage);
+        Assert.Equal("Balanced", vm.PerformanceMode);
+
+        vm.PerformanceMode = "Power Saver";
+        Assert.True(vm.BatterySaverEnabled);
+        Assert.True(vm.LowPowerStaticPreview);
+        Assert.Equal("Power Saver", store.Load().PerformanceMode);
+        Assert.True(store.Load().BatterySaverEnabled);
+        Assert.True(store.Load().LowPowerStaticPreview);
+
+        vm.UseHardwareAcceleration = false;
+        vm.PerformanceMode = "High Performance";
+        Assert.False(vm.BatterySaverEnabled);
+        Assert.False(vm.LowPowerStaticPreview);
+        Assert.True(vm.UseHardwareAcceleration);
+        Assert.False(wallpaperService.UseSoftwareDecoding);
+        Assert.Equal("High Performance", store.Load().PerformanceMode);
+
+        vm.SelectedLanguage = "English (UK)";
+        Assert.Equal("English (UK)", store.Load().Language);
+
+        using var reloadedVm = new SettingsViewModel(wallpaperService, updaterVm, layoutHostVm, store);
+        Assert.Equal("English (UK)", reloadedVm.SelectedLanguage);
+        Assert.Equal("High Performance", reloadedVm.PerformanceMode);
+    }
+
+    [Fact]
+    public void SettingsViewModel_OnSettingsStoreChanged_UpdatesActivePauseProfile()
+    {
+        var store = new InMemorySettingsStore(new AppSettings { PauseOnMaximized = true });
+        var wallpaperService = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        var layoutHostVm = new LayoutHostViewModel(new MutableLayoutPreferenceStore());
+        var updaterVm = new UpdaterViewModel(
+            new UpdateCoordinator(
+                new FakeUpdateService(),
+                new NoOpDownloadManager(),
+                new AlwaysValidSignatureValidator(),
+                new NoOpUpdateApplier(),
+                new NoOpProcessManager()),
+            new FakeUpdaterSettingsStore());
+
+        using var vm = new SettingsViewModel(wallpaperService, updaterVm, layoutHostVm, store);
+        Assert.True(vm.PauseOnFullscreen);
+        Assert.Equal("Maximized", vm.ActivePauseProfile);
+
+        store.Save(new AppSettings { PauseOnMaximized = false });
+        Assert.False(vm.PauseOnFullscreen);
+        Assert.Equal("Disabled", vm.ActivePauseProfile);
+
+        store.Save(new AppSettings { PauseOnMaximized = true });
+        Assert.True(vm.PauseOnFullscreen);
+        Assert.Equal("Maximized", vm.ActivePauseProfile);
+    }
+
+    [Fact]
+    public void DashboardViewModel_OnSettingsStoreChanged_SyncsStartWithWindows()
+    {
+        var store = new InMemorySettingsStore(new AppSettings { StartWithWindows = false });
+        var wallpaperService = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        var appliedStates = new List<bool>();
+
+        using var vm = new DashboardViewModel(
+            wallpaperService,
+            new DiagnosticsService(),
+            store,
+            batterySaverPolicy: null,
+            applyStartWithWindows: enabled => appliedStates.Add(enabled));
+
+        Assert.False(vm.StartWithWindows);
+        Assert.Empty(appliedStates);
+
+        store.Save(new AppSettings { StartWithWindows = true });
+
+        Assert.True(vm.StartWithWindows);
+        Assert.Equal(new[] { true }, appliedStates);
+    }
+
+    private sealed class TrackingDisposable : IDisposable
+    {
+        public bool Disposed { get; private set; }
+        public void Dispose() => Disposed = true;
+    }
+
+    [Fact]
+    public void App_DisposeServices_DisposesRegisteredSingletons()
+    {
+        var services = new ServiceCollection();
+        services.AddSingleton<TrackingDisposable>();
+        var provider = services.BuildServiceProvider();
+        var tracked = provider.GetRequiredService<TrackingDisposable>();
+
+        WallpaperTurbo.UI.App.DisposeServices(provider);
+
+        Assert.True(tracked.Disposed);
+    }
+
+    [Fact]
+    public async Task DashboardViewModel_HydratesAutoStartAndDoesNotLaunchEngineDuringLibraryLoad()
+    {
+        var store = new InMemorySettingsStore(new AppSettings { AutoStartWallpaperEngine = false });
+        var library = new FakeWallpaperLibraryService();
+        library.Wallpapers.Add(new WallpaperEntry { Id = "wp-1", Title = "One", Video = "one.mp4" });
+        var wallpaperService = new WallpaperService(library, store, new FakeGpuPreferenceService());
+        wallpaperService.AppRunnerProcessProbe = () => false;
+
+        using var vm = new DashboardViewModel(
+            wallpaperService,
+            new DiagnosticsService(),
+            store,
+            batterySaverPolicy: null,
+            applyStartWithWindows: _ => { });
+
+        Assert.False(vm.AutoStartEngine);
+
+        store.Save(new AppSettings { AutoStartWallpaperEngine = true });
+        Assert.True(vm.AutoStartEngine);
+
+        store.Save(new AppSettings { AutoStartWallpaperEngine = false });
+        Assert.False(vm.AutoStartEngine);
+
+        await vm.LoadLibraryAsync();
+        await Task.Delay(50);
+
+        // LoadLibraryAsync must not hold a background auto-start path; WallpaperStartupCoordinator owns startup.
+        var autoStartField = typeof(DashboardViewModel).GetField("_autoStartEngine", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+        Assert.NotNull(autoStartField);
+        Assert.False(vm.IsPlaying && vm.ActiveWallpaper != null);
+    }
+
+    [Fact]
+    public void WallpaperService_ResolveAppRunnerLocation_FindsReleaseConfigurationOutsideBaseDirectory()
+    {
+        var tempRoot = System.IO.Directory.CreateTempSubdirectory("wt-resolve-");
+        try
+        {
+            var uiBase = System.IO.Path.Combine(tempRoot.FullName, "src", "WallpaperTurbo.UI", "bin", "Release", "net8.0-windows");
+            var releaseRunnerDir = System.IO.Path.Combine(tempRoot.FullName, "src", "WallpaperTurbo.AppRunner", "bin", "Release", "net8.0-windows");
+            System.IO.Directory.CreateDirectory(uiBase);
+            System.IO.Directory.CreateDirectory(releaseRunnerDir);
+            var expectedExe = System.IO.Path.Combine(releaseRunnerDir, "WallpaperTurbo.AppRunner.exe");
+            System.IO.File.WriteAllBytes(expectedExe, Array.Empty<byte>());
+
+            var resolved = WallpaperService.ResolveAppRunnerLocation(uiBase, "Release");
+            Assert.Equal(releaseRunnerDir, resolved.Directory);
+            Assert.Equal(expectedExe, resolved.ExePath);
+        }
+        finally
+        {
+            tempRoot.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void WallpaperService_CreateAppRunnerStartInfo_DisablesShellExecuteAndConsoleWindow()
+    {
+        var store = new InMemorySettingsStore(new AppSettings());
+        var library = new FakeWallpaperLibraryService();
+        var service = new WallpaperService(library, store, new FakeGpuPreferenceService());
+
+        var psi = service.CreateAppRunnerStartInfo("--wallpaper 1 --silent");
+
+        Assert.False(psi.UseShellExecute);
+        Assert.True(psi.CreateNoWindow);
+        Assert.Equal(System.Diagnostics.ProcessWindowStyle.Hidden, psi.WindowStyle);
+        Assert.Equal("--wallpaper 1 --silent", psi.Arguments);
     }
 }

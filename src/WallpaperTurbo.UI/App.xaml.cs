@@ -72,7 +72,9 @@ public partial class App : Application
             new HttpDownloadManager(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<ISignatureValidator>(_ => new AuthenticodeValidator(UpdatePublisherName));
         services.AddSingleton<IUpdateApplier>(_ => new InnoSetupApplier());
-        services.AddSingleton<IProcessManager, WindowsProcessManager>();
+        services.AddSingleton<IProcessManager>(sp => new WindowsProcessManager(
+            () => sp.GetRequiredService<Services.WallpaperService>().StopPlaybackAsync(),
+            () => Current.Dispatcher.BeginInvoke(new Action(() => sp.GetRequiredService<MainWindow>().Close()))));
         services.AddSingleton<UpdateCoordinator>(sp => new UpdateCoordinator(
             sp.GetRequiredService<IUpdateService>(),
             sp.GetRequiredService<IDownloadManager>(),
@@ -216,6 +218,7 @@ public partial class App : Application
         #endif
         var settingsStore = _serviceProvider.GetRequiredService<Services.ISettingsStore>();
         var settings = settingsStore.Load();
+        Services.StartupConstants.RemoveDuplicateRegistration();
         if (string.Equals(settings.Theme, "Light", StringComparison.OrdinalIgnoreCase))
         {
             Wpf.Ui.Appearance.ApplicationThemeManager.Apply(Wpf.Ui.Appearance.ApplicationTheme.Light);
@@ -228,6 +231,9 @@ public partial class App : Application
         {
             Wpf.Ui.Appearance.ApplicationThemeManager.ApplySystemTheme();
         }
+
+        var wallpaperService = _serviceProvider.GetRequiredService<Services.WallpaperService>();
+        wallpaperService.SetStartupReconciliationPending(true);
 
         // Initialize PowerManagementService to begin listening to Windows power line events
         _serviceProvider.GetRequiredService<Services.PowerManagementService>();
@@ -274,7 +280,6 @@ public partial class App : Application
         // H2 cold-start: offload GPU preference registry sync off critical first-frame path.
         // Previously synchronous before base.OnStartup blocked Rendering by ~ File.Exists + registry IO.
         // Now fire-and-forget at ApplicationIdle, matching updater/startupCoordinator deferral.
-        var wallpaperService = _serviceProvider.GetRequiredService<Services.WallpaperService>();
         mainWindow.Dispatcher.BeginInvoke(new Action(async () =>
         {
             await System.Threading.Tasks.Task.Run(() => wallpaperService.SyncGpuPreferences());
@@ -315,37 +320,20 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
-        try
-        {
-            // Dispose the coordinator so it can unsubscribe from underlying service events
-            if (_serviceProvider.GetService<Updater.UpdateCoordinator>() is IDisposable disposableCoordinator)
-            {
-                disposableCoordinator.Dispose();
-            }
-        }
-        catch { /* best-effort cleanup */ }
-
-        try
-        {
-            // Dispose MainViewModel to unsubscribe from telemetry events (D-1 Part A)
-            if (_serviceProvider.GetService<ViewModels.MainViewModel>() is IDisposable disposableMainViewModel)
-            {
-                disposableMainViewModel.Dispose();
-            }
-        }
-        catch { /* best-effort cleanup */ }
-
-        try
-        {
-            // Dispose PresentationManager to clean up session event handler
-            if (_serviceProvider.GetService<Services.PresentationManager>() is IDisposable disposablePresentation)
-            {
-                disposablePresentation.Dispose();
-            }
-        }
-        catch { /* best-effort cleanup */ }
-
+        DisposeServices();
         base.OnExit(e);
+    }
+
+    internal static void DisposeServices(IServiceProvider? provider = null)
+    {
+        try
+        {
+            if ((provider ?? _serviceProvider) is IDisposable disposableProvider)
+            {
+                disposableProvider.Dispose();
+            }
+        }
+        catch { /* best-effort cleanup */ }
     }
 
     private enum InstanceStatus

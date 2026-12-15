@@ -17,6 +17,7 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
 
     private class GpuCounterInfo
     {
+        public bool HasBaseline { get; set; }
         public string InstanceName { get; set; } = "";
         public string EngineId { get; set; } = "";
         public string EngineType { get; set; } = ""; // 3d, videodecode, copy
@@ -156,6 +157,7 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
 
     public void Poll(int pid, TelemetryMetrics metrics)
     {
+        metrics.ClearUsage();
         if (!_isSupported || pid != _initializedPid)
             return;
 
@@ -191,6 +193,13 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
                 try
                 {
                     float val = info.Counter.NextValue();
+                    // A rate counter needs two samples before it has a utilization value.
+                    if (!info.HasBaseline)
+                    {
+                        info.HasBaseline = true;
+                        continue;
+                    }
+                    if (!float.IsFinite(val) || val < 0) continue;
                     engineValues.TryGetValue(info.EngineId, out var current);
                     engineValues[info.EngineId] = (info.EngineType, current.Usage + val);
                 }
@@ -223,16 +232,17 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
                 metrics.IsGpu3DAssistAvailable = assist3dEngines.Length > 0;
 
                 long dedicatedBytes = 0;
+                bool memoryAvailable = _vramCounters.Count > 0;
                 foreach (var vramInfo in _vramCounters)
                 {
                     try
                     {
                         dedicatedBytes += (long)vramInfo.Counter.NextValue();
                     }
-                    catch { }
+                    catch { memoryAvailable = false; }
                 }
                 metrics.VramUsageGb = Math.Round(dedicatedBytes / (1024.0 * 1024.0 * 1024.0), 2);
-                metrics.IsVramAvailable = _vramCounters.Count > 0;
+                metrics.IsVramAvailable = memoryAvailable;
             }
             else
             {
@@ -249,6 +259,7 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
         catch (Exception ex)
         {
             Debug.WriteLine($"Error polling performance counters: {ex.Message}");
+            _isSupported = false;
         }
     }
 

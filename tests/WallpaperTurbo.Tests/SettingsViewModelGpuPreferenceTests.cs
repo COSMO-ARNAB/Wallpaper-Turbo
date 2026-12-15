@@ -150,6 +150,7 @@ public class SettingsViewModelGpuPreferenceTests
         public LayoutHostViewModel LayoutHostViewModel { get; }
         public WallpaperService WallpaperService { get; }
         public SettingsViewModel SettingsViewModel { get; }
+        public string EnginePath { get; } = Path.GetTempFileName();
 
         public SettingsFixture(AppSettings? initialSettings = null)
         {
@@ -165,7 +166,7 @@ public class SettingsViewModelGpuPreferenceTests
 
             UpdaterViewModel = new UpdaterViewModel(Coordinator, UpdaterSettingsStore);
             LayoutHostViewModel = new LayoutHostViewModel(LayoutStore);
-            WallpaperService = new WallpaperService(LibraryService, SettingsStore, GpuService);
+            WallpaperService = new WallpaperService(LibraryService, SettingsStore, GpuService, EnginePath);
 
             SettingsViewModel = new SettingsViewModel(
                 WallpaperService,
@@ -176,6 +177,8 @@ public class SettingsViewModelGpuPreferenceTests
 
         public void Dispose()
         {
+            SettingsViewModel.Dispose();
+            File.Delete(EnginePath);
             UpdaterViewModel?.Dispose();
             Coordinator?.Dispose();
         }
@@ -227,10 +230,33 @@ public class SettingsViewModelGpuPreferenceTests
         // Wait for all async operations to settle (debounce is 600ms in production)
         for (int i = 0; i < 20 && fixture.GpuService.SetCalls.Count == 0; i++) await Task.Delay(100);
 
-        // Assert: Only Dedicated should have been applied to the GPU service
-        var appliedModes = fixture.GpuService.SetCalls.ConvertAll(c => c.Mode);
-        Assert.DoesNotContain(GpuPreference.Integrated, appliedModes);
-        Assert.Contains(GpuPreference.Dedicated, appliedModes);
+        var engineWrites = fixture.GpuService.SetCalls.Where(call => call.ExePath == fixture.EnginePath).ToArray();
+        Assert.NotEmpty(engineWrites);
+        Assert.All(engineWrites, call => Assert.Equal(GpuPreference.Dedicated, call.Mode));
+    }
+
+    [Theory]
+    [InlineData(GpuPreference.Auto)]
+    [InlineData(GpuPreference.Integrated)]
+    [InlineData(GpuPreference.Dedicated)]
+    public void GpuSelectionOnlyControlsEngine(GpuPreference preference)
+    {
+        using var fixture = new SettingsFixture(new AppSettings { GpuPreference = preference });
+        var ui = Path.Combine(AppContext.BaseDirectory, "WallpaperTurbo.UI.exe");
+        fixture.GpuService.SetGpuPreference(ui, GpuPreference.Dedicated);
+        fixture.GpuService.SetCalls.Clear();
+
+        fixture.WallpaperService.SyncGpuPreferences();
+
+        Assert.Equal(preference, fixture.GpuService.GetGpuPreference(fixture.EnginePath));
+        Assert.Equal(GpuPreference.Integrated, fixture.GpuService.GetGpuPreference(ui));
+        Assert.DoesNotContain(fixture.GpuService.SetCalls, call => call.ExePath == Environment.ProcessPath);
+        fixture.WallpaperService.SyncGpuPreferences(GpuPreference.Dedicated);
+        Assert.Equal(GpuPreference.Dedicated, fixture.GpuService.GetGpuPreference(fixture.EnginePath));
+        fixture.WallpaperService.SyncGpuPreferences(preference);
+        Assert.Equal(preference, fixture.GpuService.GetGpuPreference(fixture.EnginePath));
+        Assert.All(fixture.GpuService.SetCalls.Where(call => call.ExePath == ui),
+            call => Assert.Equal(GpuPreference.Integrated, call.Mode));
     }
 
     [Fact]

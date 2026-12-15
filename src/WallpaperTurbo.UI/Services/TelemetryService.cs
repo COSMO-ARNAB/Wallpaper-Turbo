@@ -16,6 +16,12 @@ public class TelemetryMetrics
     public bool IsVideoDecodeAvailable { get; set; }
     public double Gpu3DAssistUsage { get; set; }
     public bool IsGpu3DAssistAvailable { get; set; }
+    internal void ClearUsage()
+    {
+        CpuUsage = GpuUsage = VideoDecodeUsage = Gpu3DAssistUsage = RamUsageGb = VramUsageGb = 0;
+        IsCpuAvailable = IsGpuAvailable = IsVideoDecodeAvailable = false;
+        IsGpu3DAssistAvailable = IsRamAvailable = IsVramAvailable = false;
+    }
     public double RamUsageGb { get; set; }
     public bool IsRamAvailable { get; set; }
     public double RamTotalGb { get; set; }
@@ -269,11 +275,14 @@ public class TelemetryService
                         lock (_metricsLock)
                         {
                             _provider.Poll(pid, _metrics);
+                            if (!_provider.IsSupported)
+                                _lastAppRunnerPid = -1;
                         }
                     }
                     catch (Exception ex)
                     {
                         Debug.WriteLine($"Error polling telemetry provider: {ex.Message}");
+                        lock (_metricsLock) _metrics.ClearUsage();
                         // Force a fallback switch next loop
                         _lastAppRunnerPid = -1;
                         _fallbackPolls = 0;
@@ -351,6 +360,8 @@ public class TelemetryService
         catch (Exception ex)
         {
             Debug.WriteLine($"Error polling telemetry metrics: {ex.Message}");
+            lock (_metricsLock) _metrics.ClearUsage();
+            PublishSnapshot();
         }
         finally
         {
@@ -381,16 +392,7 @@ public class TelemetryService
 
     private static void ResetProcessMetrics(TelemetryMetrics metrics)
     {
-        metrics.CpuUsage = 0;
-        metrics.IsCpuAvailable = false;
-        metrics.GpuUsage = 0;
-        metrics.IsGpuAvailable = false;
-        metrics.VideoDecodeUsage = 0;
-        metrics.IsVideoDecodeAvailable = false;
-        metrics.RamUsageGb = 0;
-        metrics.IsRamAvailable = false;
-        metrics.VramUsageGb = 0;
-        metrics.IsVramAvailable = false;
+        metrics.ClearUsage();
         metrics.Fps = 0;
         metrics.IsFpsAvailable = false;
         metrics.Uptime = TimeSpan.Zero;

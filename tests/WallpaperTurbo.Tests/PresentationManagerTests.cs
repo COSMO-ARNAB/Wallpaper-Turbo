@@ -110,6 +110,107 @@ public class PresentationManagerTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PublishesWallpaperGlowBeforeEnteringMica(bool startFromGlass)
+    {
+        var store = new FakeSettingsStore();
+        store.Save(new AppSettings { GlassBackdrop = startFromGlass ? "Glass" : "Mica", GlassOpacity = 0 });
+        var service = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        using var presentation = new PresentationManager(service, store);
+        string thumbnail = Path.GetTempFileName();
+        try
+        {
+            WriteThumbnail(thumbnail, Colors.DarkRed);
+            var session = new WallpaperSessionEventArgs("Red", thumbnail, true, true);
+            if (startFromGlass)
+            {
+                SimulateSessionStateChange(service, session);
+            }
+
+            Brush? glowAtBackdropChange = null;
+            presentation.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(PresentationManager.BackdropMode) &&
+                    presentation.BackdropMode == WindowBackdropMode.Tabbed)
+                {
+                    glowAtBackdropChange = presentation.MicaGlow;
+                }
+            };
+
+            if (startFromGlass)
+            {
+                store.Save(new AppSettings { GlassBackdrop = "Mica", GlassOpacity = 0 });
+            }
+            else
+            {
+                Assert.Equal(1.0, presentation.OverlayOpacity);
+                SimulateSessionStateChange(service, session);
+            }
+
+            Assert.Equal(WindowBackdropMode.Tabbed, presentation.BackdropMode);
+            Assert.IsType<RadialGradientBrush>(glowAtBackdropChange);
+            Assert.Equal(0.0, presentation.OverlayOpacity);
+        }
+        finally
+        {
+            File.Delete(thumbnail);
+        }
+    }
+
+    [Fact]
+    public void SelectingMicaFromGlassUsesThePreparedTintWithoutReopeningTheThumbnail()
+    {
+        var store = new FakeSettingsStore();
+        store.Save(new AppSettings { GlassBackdrop = "Glass", GlassOpacity = 0 });
+        var service = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        using var presentation = new PresentationManager(service, store);
+        string thumbnail = Path.GetTempFileName();
+        try
+        {
+            WriteThumbnail(thumbnail, Colors.DarkRed);
+            SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Red", thumbnail, true, true));
+            Assert.Null(presentation.MicaGlow);
+            File.Delete(thumbnail);
+
+            store.Save(new AppSettings { GlassBackdrop = "Mica", GlassOpacity = 0 });
+            Assert.IsType<RadialGradientBrush>(presentation.MicaGlow);
+            Assert.Equal(WindowBackdropMode.Tabbed, presentation.BackdropMode);
+            Assert.Equal(0.0, presentation.OverlayOpacity);
+        }
+        finally
+        {
+            File.Delete(thumbnail);
+        }
+    }
+
+    [Fact]
+    public void GlassStaysVisibleUntilTheRequestedMicaTintIsReady()
+    {
+        var store = new FakeSettingsStore();
+        store.Save(new AppSettings { GlassBackdrop = "Glass", GlassOpacity = 0 });
+        var service = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
+        using var presentation = new PresentationManager(service, store);
+        string thumbnail = Path.GetTempFileName();
+        try
+        {
+            SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Red", "", true, true));
+            store.Save(new AppSettings { GlassBackdrop = "Mica", GlassOpacity = 0 });
+            Assert.Equal(WindowBackdropMode.Transient, presentation.BackdropMode);
+            Assert.Null(presentation.MicaGlow);
+
+            WriteThumbnail(thumbnail, Colors.DarkRed);
+            SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Red", thumbnail, true, true));
+            Assert.IsType<RadialGradientBrush>(presentation.MicaGlow);
+            Assert.Equal(WindowBackdropMode.Tabbed, presentation.BackdropMode);
+        }
+        finally
+        {
+            File.Delete(thumbnail);
+        }
+    }
+
     private static void WriteThumbnail(string path, Color color)
     {
         var source = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null,

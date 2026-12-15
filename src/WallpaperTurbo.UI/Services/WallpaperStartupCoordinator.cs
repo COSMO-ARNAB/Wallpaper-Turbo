@@ -41,7 +41,6 @@ public class WallpaperStartupCoordinator
     internal static readonly TimeSpan ReadinessTimeout =
         TimeSpan.FromMilliseconds((long)ReadinessPollIntervalMs * ReadinessMaxAttempts);
 
-    private readonly IWallpaperLibraryService _libraryService;
     private readonly WallpaperService _wallpaperService;
     private readonly ISettingsStore _settingsStore;
     private readonly IBatterySaverPolicy _batterySaverPolicy;
@@ -96,7 +95,7 @@ public class WallpaperStartupCoordinator
         ISettingsStore settingsStore,
         IBatterySaverPolicy? batterySaverPolicy = null)
     {
-        _libraryService = libraryService ?? throw new ArgumentNullException(nameof(libraryService));
+        ArgumentNullException.ThrowIfNull(libraryService);
         _wallpaperService = wallpaperService ?? throw new ArgumentNullException(nameof(wallpaperService));
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _batterySaverPolicy = batterySaverPolicy ?? new BatterySaverPolicy();
@@ -125,12 +124,13 @@ public class WallpaperStartupCoordinator
     {
         var sw = Stopwatch.StartNew();
         Log("Startup coordinator starting");
+        _wallpaperService.SetStartupReconciliationPending(true);
 
         try
         {
             // 1. Load library (blocking for startup)
             Log("Loading wallpaper library");
-            var wallpapers = await _libraryService.GetWallpapersAsync();
+            var wallpapers = await _wallpaperService.GetInitialWallpapersAsync().WaitAsync(ct);
             Log($"Library loaded: {wallpapers.Count} wallpapers in {sw.ElapsedMilliseconds}ms");
 
             if (wallpapers.Count == 0)
@@ -164,9 +164,6 @@ public class WallpaperStartupCoordinator
             {
                 Log($"Adopted existing session: {existingSession.Title} in {sw.ElapsedMilliseconds}ms");
                 StartupDiagnostics.LogWithMemory($"Startup coordinator adopted existing session in {sw.ElapsedMilliseconds}ms");
-                // Talk to the adopted engine via its own state-file pipe, not any explicit
-                // launch pipe pinned earlier in this process.
-                _wallpaperService.SetExplicitPipeName(null);
                 return new StartupResult
                 {
                     IsEngineRunning = true,
@@ -256,6 +253,10 @@ public class WallpaperStartupCoordinator
                 ErrorMessage = ex.Message
             };
         }
+        finally
+        {
+            _wallpaperService.SetStartupReconciliationPending(false);
+        }
     }
 
     private async Task<WallpaperEntry?> TryAdoptExistingSessionAsync(
@@ -288,7 +289,8 @@ public class WallpaperStartupCoordinator
             return null;
         }
 
-        // IPC ping to confirm responsiveness
+        // Reuse the validated snapshot for IPC instead of reading the state file again.
+        _wallpaperService.UseAdoptedEnginePipe(state.IpcPipeName);
         var ipcOk = await _wallpaperService.PingIpcAsync();
         if (!ipcOk)
         {
@@ -324,6 +326,7 @@ public class WallpaperStartupCoordinator
         {
             var wp = wallpapers[state.ActiveWallpaperIndex - 1];
             // Persist the confirmed active wallpaper ID
+            _wallpaperService.PublishStartupSession(state.ActiveWallpaperIndex, wp, state.IsPlaying, state.FileWriteTimeUtc);
             await PersistLastActiveWallpaperIdAsync(wp.Id);
             return wp;
         }
@@ -344,6 +347,7 @@ public class WallpaperStartupCoordinator
                 return null;
             }
 
+            var writeTime = File.GetLastWriteTimeUtc(stateFilePath);
             using var fs = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var doc = await JsonDocument.ParseAsync(fs, cancellationToken: ct);
             var root = doc.RootElement;
@@ -382,6 +386,7 @@ public class WallpaperStartupCoordinator
             // Parse the rest
             var state = new ActiveStateFile
             {
+                FileWriteTimeUtc = writeTime,
                 ProcessId = statePid,
                 ActiveWallpaperIndex = root.TryGetProperty("ActiveWallpaperIndex", out var idxProp)
                     ? idxProp.GetInt32()
@@ -452,6 +457,7 @@ public class WallpaperStartupCoordinator
                     state.UpdatedAt >= launchStartedAt && _wallpaperService.MatchesLaunchPipe(state.IpcPipeName))
                 {
                     StartupDiagnostics.Log($"[WallpaperStartupCoordinator] First displayed frame confirmed for wallpaper #{index}, AppRunner PID {state.ProcessId}.");
+                    _wallpaperService.PublishStartupSession(index, wallpaperToLaunch, state.IsPlaying, state.FileWriteTimeUtc);
                     await PersistLastActiveWallpaperIdAsync(wallpaperToLaunch.Id);
                     return new StartupResult
                     {
@@ -626,6 +632,7 @@ public class WallpaperStartupCoordinator
 
     private class ActiveStateFile
     {
+        public DateTime FileWriteTimeUtc { get; set; }
         public int ProcessId { get; set; }
         public int ActiveWallpaperIndex { get; set; }
         public string ActiveWallpaperTitle { get; set; } = string.Empty;

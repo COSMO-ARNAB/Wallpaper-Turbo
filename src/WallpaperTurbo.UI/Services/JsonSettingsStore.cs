@@ -56,9 +56,11 @@ public class JsonSettingsStore : ISettingsStore
 
     public void Save(AppSettings settings)
     {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        bool saved = false;
         lock (_lock)
         {
-            _cachedSettings = Clone(settings);
             try
             {
                 string? dir = Path.GetDirectoryName(_filePath);
@@ -69,6 +71,8 @@ public class JsonSettingsStore : ISettingsStore
 
                 string json = JsonSerializer.Serialize(settings, SerializerOptions);
                 File.WriteAllText(_filePath, json);
+                _cachedSettings = Clone(settings);
+                saved = true;
             }
             catch (Exception ex)
             {
@@ -77,7 +81,10 @@ public class JsonSettingsStore : ISettingsStore
         }
 
         // Fire event outside lock to avoid deadlocks
-        SettingsChanged?.Invoke(this, Clone(settings));
+        if (saved)
+        {
+            SettingsChanged?.Invoke(this, Clone(settings));
+        }
     }
 
     private static AppSettings Clone(AppSettings source)
@@ -86,6 +93,8 @@ public class JsonSettingsStore : ISettingsStore
         {
             Theme = source.Theme,
             Layout = source.Layout,
+            Language = source.Language,
+            PerformanceMode = source.PerformanceMode,
             PauseOnMaximized = source.PauseOnMaximized,
             MuteAudio = source.MuteAudio,
             StartWithWindows = source.StartWithWindows,

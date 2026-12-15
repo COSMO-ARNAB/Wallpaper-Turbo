@@ -6,6 +6,31 @@ namespace WallpaperTurbo.Tests;
 public class TelemetryViewModelTests
 {
     [Fact]
+    public void MissingVideoDoesNotDisplayGuessedFrameRate()
+    {
+        var entry = new WallpaperEntry { Fps = "60 FPS", Resolution = "3840 x 2160" };
+        Assert.Equal("Video details unavailable", entry.SourceVideoText);
+    }
+
+    [Fact]
+    public void InvalidProcessClearsOldMeasurements()
+    {
+        using var provider = new PerformanceCounterTelemetryProvider();
+        var metrics = new TelemetryMetrics
+        {
+            IsCpuAvailable = true, IsRamAvailable = true, IsGpuAvailable = true,
+            IsGpu3DAssistAvailable = true, IsVideoDecodeAvailable = true, IsVramAvailable = true
+        };
+        provider.Poll(123, metrics);
+        Assert.False(metrics.IsCpuAvailable);
+        Assert.False(metrics.IsRamAvailable);
+        Assert.False(metrics.IsGpuAvailable);
+        Assert.False(metrics.IsGpu3DAssistAvailable);
+        Assert.False(metrics.IsVideoDecodeAvailable);
+        Assert.False(metrics.IsVramAvailable);
+    }
+
+    [Fact]
     public void Update_FormatsAvailableRealMeasurements()
     {
         var viewModel = new TelemetryViewModel();

@@ -42,8 +42,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
 
     /// <summary>
     /// Process ID of the managing UI application. Windows owned by this PID are
-    /// never treated as obscuring the desktop, so the wallpaper keeps playing
-    /// while the WallpaperTurbo UI is in the foreground.
+    /// eligible for maximized-mode pausing only when explicitly maximized.
     /// </summary>
     public int ExcludedPid { get; set; } = 0;
 
@@ -173,7 +172,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
 
         // Verify the window is actually visible on screen.
         // Invisible/ghost foreground windows should never pause the wallpaper.
-        if (!IsWindowVisible(hwnd))
+        if (!IsWindowVisible(hwnd) || IsIconic(hwnd))
         {
             return false;
         }
@@ -224,15 +223,10 @@ public sealed class ForegroundWindowWatcher : IDisposable
             {
                 RECT monRect = monitorInfo.rcMonitor;
                 RECT workRect = monitorInfo.rcWork;
-                int monitorWidth = monRect.Right - monRect.Left;
-                int monitorHeight = monRect.Bottom - monRect.Top;
-                long monitorArea = (long)monitorWidth * monitorHeight;
-                long workArea = (long)(workRect.Right - workRect.Left) * (workRect.Bottom - workRect.Top);
-
                 uint currentPid = (uint)Environment.ProcessId;
 
                 // 1. FAST PATH: Check if the foreground window itself is maximized/fullscreen.
-                // Exclude desktop, taskbar, start menu, and our own processes.
+                // Exclude shell windows and windows owned by the rendering process.
                 StringBuilder className = new StringBuilder(256);
                 GetClassName(hwnd, className, className.Capacity);
                 string fgClassName = className.ToString();
@@ -240,7 +234,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
                 if (!DesktopClasses.Contains(fgClassName))
                 {
                     GetWindowThreadProcessId(hwnd, out uint fgOwnerPid);
-                    if (fgOwnerPid != currentPid && (ExcludedPid <= 0 || fgOwnerPid != (uint)ExcludedPid))
+                    if (fgOwnerPid != currentPid)
                     {
                         // Native Win32 maximized check
                         if (IsZoomed(hwnd))
@@ -249,41 +243,17 @@ public sealed class ForegroundWindowWatcher : IDisposable
                             return true;
                         }
 
-                        if (hasRect)
+                        if (fgOwnerPid != (uint)ExcludedPid && hasRect &&
+                            (CoversArea(fgRect, monRect) || CoversArea(fgRect, workRect)))
                         {
-                            int w = fgRect.Right - fgRect.Left;
-                            int h = fgRect.Bottom - fgRect.Top;
-
-                            // Fullscreen check on this monitor
-                            if (fgRect.Left <= monRect.Left && fgRect.Top <= monRect.Top &&
-                                fgRect.Right >= monRect.Right && fgRect.Bottom >= monRect.Bottom)
-                            {
-                                if (captureReason) pauseReason = $"fast-cover-monitor {DescribeWindow(hwnd)}";
-                                return true;
-                            }
-
-                            // Work area maximized check
-                            if (fgRect.Left <= workRect.Left && fgRect.Top <= workRect.Top &&
-                                fgRect.Right >= workRect.Right && fgRect.Bottom >= workRect.Bottom)
-                            {
-                                if (captureReason) pauseReason = $"fast-cover-work {DescribeWindow(hwnd)}";
-                                return true;
-                            }
-
-                            // Maximized area check (>= 85% of work area or monitor area)
-                            long windowArea = (long)w * h;
-                            if ((workArea > 0 && windowArea >= workArea * 0.85) || windowArea >= monitorArea * 0.85)
-                            {
-                                if (captureReason) pauseReason = $"fast-85pct area={windowArea} work={workArea} mon={monitorArea} {DescribeWindow(hwnd)}";
-                                return true;
-                            }
+                            if (captureReason) pauseReason = $"fast-cover-screen {DescribeWindow(hwnd)}";
+                            return true;
                         }
                     }
                 }
 
                 // 2. SLOW PATH: Walk top-level windows in Z-order.
-                // Stop when we reach a window owned by our player process (currentPid) on this monitor
-                // because any window below the wallpaper cannot obscure it.
+                // A smaller foreground window may sit above an app that still covers the screen.
                 IntPtr wnd = GetTopWindow(IntPtr.Zero);
                 while (wnd != IntPtr.Zero)
                 {
@@ -310,44 +280,17 @@ public sealed class ForegroundWindowWatcher : IDisposable
 
                             if (wndCloaked == 0 && !IsTransparentOverlay(wnd))
                             {
-                                // Exclude UI process (ExcludedPid)
-                                if (ownerPid != currentPid && (ExcludedPid <= 0 || ownerPid != (uint)ExcludedPid))
+                                if (IsZoomed(wnd))
                                 {
-                                    if (IsZoomed(wnd))
-                                    {
-                                        if (captureReason) pauseReason = $"slow-zoomed {DescribeWindow(wnd)}";
-                                        return true;
-                                    }
+                                    if (captureReason) pauseReason = $"slow-zoomed {DescribeWindow(wnd)}";
+                                    return true;
+                                }
 
-                                    if (GetWindowRect(wnd, out RECT rect))
-                                    {
-                                        int w = rect.Right - rect.Left;
-                                        int h = rect.Bottom - rect.Top;
-                                        long windowArea = (long)w * h;
-
-                                        // Fullscreen check on this monitor
-                                        if (rect.Left <= monRect.Left && rect.Top <= monRect.Top &&
-                                            rect.Right >= monRect.Right && rect.Bottom >= monRect.Bottom)
-                                        {
-                                            if (captureReason) pauseReason = $"slow-cover-monitor {DescribeWindow(wnd)}";
-                                            return true;
-                                        }
-
-                                        // Work area check on this monitor
-                                        if (rect.Left <= workRect.Left && rect.Top <= workRect.Top &&
-                                            rect.Right >= workRect.Right && rect.Bottom >= workRect.Bottom)
-                                        {
-                                            if (captureReason) pauseReason = $"slow-cover-work {DescribeWindow(wnd)}";
-                                            return true;
-                                        }
-
-                                        // Maximized check on this monitor (>= 85% area)
-                                        if ((workArea > 0 && windowArea >= workArea * 0.85) || windowArea >= monitorArea * 0.85)
-                                        {
-                                            if (captureReason) pauseReason = $"slow-85pct area={windowArea} work={workArea} mon={monitorArea} {DescribeWindow(wnd)}";
-                                            return true;
-                                        }
-                                    }
+                                if (ownerPid != (uint)ExcludedPid && GetWindowRect(wnd, out RECT rect) &&
+                                    (CoversArea(rect, monRect) || CoversArea(rect, workRect)))
+                                {
+                                    if (captureReason) pauseReason = $"slow-cover-screen {DescribeWindow(wnd)}";
+                                    return true;
                                 }
                             }
                         }
@@ -359,6 +302,12 @@ public sealed class ForegroundWindowWatcher : IDisposable
         }
 
         return false;
+    }
+
+    private static bool CoversArea(RECT window, RECT area)
+    {
+        return window.Left <= area.Left && window.Top <= area.Top &&
+               window.Right >= area.Right && window.Bottom >= area.Bottom;
     }
 
     private bool IsSessionLocked()

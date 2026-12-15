@@ -21,6 +21,9 @@ public class PowerManagementService : IDisposable
     private readonly IBatterySaverPolicy _policy;
     private readonly Debouncer _debouncer;
 
+    private readonly object _stateLock = new();
+    private readonly SemaphoreSlim _transitionGate = new(1, 1);
+    private CancellationTokenSource? _transitionCts;
     private bool _suppressedByBatterySaver;
     private bool _disposed;
 
@@ -130,36 +133,53 @@ public class PowerManagementService : IDisposable
             // publish twice.
             bool engineRunning = _wallpaperService.IsEngineRunning();
 
+            bool suppressed;
+            lock (_stateLock)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                suppressed = _suppressedByBatterySaver;
+            }
+
             var inputs = new PowerInputs(
                 OnBattery: onBattery,
                 BatterySaverEnabled: settings.BatterySaverEnabled,
                 EngineRunning: engineRunning,
-                SuppressedByBatterySaver: _suppressedByBatterySaver);
+                SuppressedByBatterySaver: suppressed);
 
             var action = _policy.Decide(inputs);
 
             Debug.WriteLine(
                 $"[PowerManagementService] EvaluatePowerState ({reason}): OnBattery={onBattery}, " +
                 $"BatterySaverEnabled={settings.BatterySaverEnabled}, EngineRunning={engineRunning}, " +
-                $"SuppressedByBatterySaver={_suppressedByBatterySaver} -> {action}");
+                $"SuppressedByBatterySaver={suppressed} -> {action}");
 
             switch (action)
             {
                 case PowerAction.Pause:
                     Debug.WriteLine("[PowerManagementService] Freezing wallpaper playback because system is on battery power.");
-                    _suppressedByBatterySaver = true;
-                    _ = FreezePlaybackAsync();
+                    lock (_stateLock)
+                    {
+                        _suppressedByBatterySaver = true;
+                    }
+                    ScheduleTransition(FreezePlaybackAsync);
                     break;
 
                 case PowerAction.Resume:
                     Debug.WriteLine("[PowerManagementService] Resuming wallpaper playback because system is plugged in or Battery Saver was turned off.");
-                    _suppressedByBatterySaver = false;
+                    lock (_stateLock)
+                    {
+                        _suppressedByBatterySaver = false;
+                    }
 
                     int activeIndex = _wallpaperService.ActiveWallpaperIndex >= 0
                         ? _wallpaperService.ActiveWallpaperIndex
                         : _wallpaperService.LastActiveWallpaperIndex;
 
-                    _ = ThawPlaybackAsync(activeIndex, engineRunning);
+                    ScheduleTransition(ct => ThawPlaybackAsync(activeIndex, engineRunning, ct));
                     break;
 
                 case PowerAction.None:
@@ -177,6 +197,76 @@ public class PowerManagementService : IDisposable
         }
     }
 
+    private void ScheduleTransition(Func<CancellationToken, Task> transition)
+    {
+        var cts = new CancellationTokenSource();
+        CancellationTokenSource? previous;
+        lock (_stateLock)
+        {
+            if (_disposed)
+            {
+                cts.Dispose();
+                return;
+            }
+
+            previous = _transitionCts;
+            _transitionCts = cts;
+        }
+
+        try
+        {
+            previous?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
+        _ = RunTransitionAsync(transition, cts);
+    }
+
+    private async Task RunTransitionAsync(Func<CancellationToken, Task> transition, CancellationTokenSource cts)
+    {
+        var ct = cts.Token;
+        bool acquired = false;
+        try
+        {
+            await _transitionGate.WaitAsync(ct).ConfigureAwait(false);
+            acquired = true;
+
+            if (ct.IsCancellationRequested || Volatile.Read(ref _disposed))
+            {
+                return;
+            }
+
+            await transition(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer transition or service disposal before starting.
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine($"[PowerManagementService] Error during power transition: {ex.Message}");
+        }
+        finally
+        {
+            if (acquired)
+            {
+                _transitionGate.Release();
+            }
+
+            lock (_stateLock)
+            {
+                if (ReferenceEquals(_transitionCts, cts))
+                {
+                    _transitionCts = null;
+                }
+            }
+
+            cts.Dispose();
+        }
+    }
+
     /// <summary>
     /// Stops the engine decoding without tearing it down, leaving the last frame on the desktop.
     /// </summary>
@@ -191,9 +281,14 @@ public class PowerManagementService : IDisposable
     /// has stopped decoding, and an unresponsive process draining the battery is worse than a
     /// blank desktop.
     /// </remarks>
-    private async Task FreezePlaybackAsync()
+    private async Task FreezePlaybackAsync(CancellationToken ct)
     {
         if (await _wallpaperService.PausePlaybackAsync())
+        {
+            return;
+        }
+
+        if (ct.IsCancellationRequested || Volatile.Read(ref _disposed))
         {
             return;
         }
@@ -210,9 +305,19 @@ public class PowerManagementService : IDisposable
     /// is instant. But a startup that declined to launch on battery, or a freeze that had to fall
     /// back to a stop, leaves no process at all — there the recorded index is the only way back.
     /// </remarks>
-    private async Task ThawPlaybackAsync(int activeIndex, bool engineRunning)
+    private async Task ThawPlaybackAsync(int activeIndex, bool engineRunning, CancellationToken ct)
     {
+        if (ct.IsCancellationRequested || Volatile.Read(ref _disposed))
+        {
+            return;
+        }
+
         if (engineRunning && await _wallpaperService.ResumePlaybackAsync())
+        {
+            return;
+        }
+
+        if (ct.IsCancellationRequested || Volatile.Read(ref _disposed))
         {
             return;
         }
@@ -237,17 +342,35 @@ public class PowerManagementService : IDisposable
     public void NotifyPlaybackSuppressedAtStartup()
     {
         Debug.WriteLine("[PowerManagementService] Startup declined to launch the engine (battery saver); will resume when plugged in.");
-        _suppressedByBatterySaver = true;
+        lock (_stateLock)
+        {
+            _suppressedByBatterySaver = true;
+        }
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        CancellationTokenSource? pendingCts;
+        lock (_stateLock)
         {
-            return;
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            pendingCts = _transitionCts;
+            _transitionCts = null;
         }
 
-        _disposed = true;
+        try
+        {
+            pendingCts?.Cancel();
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+
         SystemEvents.PowerModeChanged -= OnPowerModeChanged;
         _settingsStore.SettingsChanged -= OnSettingsChanged;
         _wallpaperService.SessionStateChanged -= OnSessionStateChanged;

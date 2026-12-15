@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using WallpaperTurbo.Core.Services.Performance;
@@ -9,6 +11,31 @@ namespace WallpaperTurbo.Tests;
 
 public class ForegroundWindowWatcherTests
 {
+    [Theory]
+    [InlineData(-1920, 0, 0, 1080, true)]
+    [InlineData(-1928, -8, 8, 1088, true)]
+    [InlineData(-1900, 20, -20, 1060, false)]
+    [InlineData(-1820, 0, 100, 1080, false)]
+    public void ScreenCoverageRequiresEveryEdge(int left, int top, int right, int bottom, bool expected)
+    {
+        var coversArea = typeof(ForegroundWindowWatcher).GetMethod("CoversArea", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var rectType = coversArea.GetParameters()[0].ParameterType;
+
+        object CreateRectangle(int x1, int y1, int x2, int y2)
+        {
+            var rectangle = Activator.CreateInstance(rectType)!;
+            rectType.GetField("Left")!.SetValue(rectangle, x1);
+            rectType.GetField("Top")!.SetValue(rectangle, y1);
+            rectType.GetField("Right")!.SetValue(rectangle, x2);
+            rectType.GetField("Bottom")!.SetValue(rectangle, y2);
+            return rectangle;
+        }
+
+        var window = CreateRectangle(left, top, right, bottom);
+        var monitor = CreateRectangle(-1920, 0, 0, 1080);
+        Assert.Equal(expected, (bool)coversArea.Invoke(null, new[] { window, monitor })!);
+    }
+
     [Fact]
     public void InitializingWithPauseModeNone_KeepsPauseModeNone()
     {
