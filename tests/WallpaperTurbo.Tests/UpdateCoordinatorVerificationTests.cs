@@ -10,8 +10,12 @@ using WallpaperTurbo.Updater.Events;
 
 namespace WallpaperTurbo.Tests;
 
-public class UpdateCoordinatorVerificationTests
+public class UpdateCoordinatorVerificationTests : IDisposable
 {
+    private readonly DirectoryInfo _cache = Directory.CreateTempSubdirectory("WallpaperTurboTests-");
+
+    public void Dispose() => _cache.Delete(recursive: true);
+
     private static readonly byte[] TestBytes = new byte[]
     {
         0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
@@ -52,7 +56,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Preview,
             version: new SemanticVersion(2, 0, 0, "rc.1"));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = TestBytes;
 
@@ -81,7 +85,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Preview,
             version: new SemanticVersion(2, 0, 0, "rc.1"));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = TestBytes;
 
@@ -105,7 +109,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Stable,
             version: new SemanticVersion(2, 0, 0));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = TestBytes;
         fixture.SignatureValidator.ReturnValue = true;
@@ -130,7 +134,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Stable,
             version: new SemanticVersion(2, 0, 0));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = TestBytes;
         fixture.SignatureValidator.ReturnValue = false;
@@ -157,7 +161,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Preview,
             version: new SemanticVersion(2, 0, 0, "rc.1"));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = new byte[] { 0xFF, 0xFE, 0xFD };
 
@@ -187,7 +191,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Stable,
             version: new SemanticVersion(2, 0, 0));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = TestBytes;
 
@@ -214,7 +218,7 @@ public class UpdateCoordinatorVerificationTests
             channel: ReleaseChannel.Preview,
             version: new SemanticVersion(2, 0, 0, "rc.1"));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = manifest;
         fixture.DownloadManager.BytesToWrite = TestBytes;
 
@@ -269,9 +273,145 @@ public class UpdateCoordinatorVerificationTests
         Assert.Equal(UpdateState.Failed, fixture.Coordinator.CurrentState);
     }
 
-    private static async Task<CoordinatorFixture> CreateReadyToInstallFixtureAsync()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Install_UnrelatedFailure_RetriesWithoutCheckingOrDownloading(bool launchFailed)
     {
-        var fixture = new CoordinatorFixture();
+        var fixture = await CreateReadyToInstallFixtureAsync();
+        if (launchFailed)
+            fixture.Applier.ExceptionToThrow = new System.ComponentModel.Win32Exception(1223);
+        else
+            fixture.ProcessManager.ShutdownOthersResult = false;
+
+        await fixture.Coordinator.InstallUpdateAsync();
+
+        Assert.Equal(UpdateState.Failed, fixture.Coordinator.CurrentState);
+        Assert.True(fixture.Coordinator.CanRetryInstall);
+        Assert.True(File.Exists(fixture.DownloadManager.LastDestinationPath));
+        fixture.ProcessManager.ShutdownOthersResult = true;
+        fixture.Applier.ExceptionToThrow = null;
+        fixture.Events.Clear();
+
+        await fixture.Coordinator.InstallUpdateAsync();
+
+        Assert.Equal(new[] { "shutdown-others", "launch-installer", "shutdown-current" }, fixture.Events);
+        Assert.Equal(1, fixture.UpdateService.CheckCount);
+        Assert.Equal(1, fixture.DownloadManager.DownloadCount);
+        Assert.False(fixture.Coordinator.CanRetryInstall);
+        Assert.Equal(UpdateState.Installing, fixture.Coordinator.CurrentState);
+    }
+
+    [Fact]
+    public async Task Install_RetryRechecksDigestAndDiscardsChangedFile()
+    {
+        var fixture = await CreateReadyToInstallFixtureAsync();
+        fixture.ProcessManager.ShutdownOthersResult = false;
+        await fixture.Coordinator.InstallUpdateAsync();
+        fixture.Events.Clear();
+        var path = fixture.DownloadManager.LastDestinationPath!;
+        File.WriteAllBytes(path, new byte[TestBytes.Length]);
+
+        await fixture.Coordinator.InstallUpdateAsync();
+        Assert.False(File.Exists(path));
+        File.WriteAllBytes(path, TestBytes);
+        try
+        {
+            await fixture.Coordinator.InstallUpdateAsync();
+            Assert.Empty(fixture.Events);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task Download_BlockedCacheAllowsRetryAfterFolderIsRestored()
+    {
+        var cache = Path.GetTempFileName();
+        try
+        {
+            var fixture = new CoordinatorFixture(cache);
+            using var coordinator = fixture.Coordinator;
+            fixture.UpdateService.ManifestToReturn = MakeManifest(ComputeSha256Hex(TestBytes),
+                SignatureRequirement.Sha256Only, ReleaseChannel.Stable, new SemanticVersion(2, 0, 1));
+            fixture.DownloadManager.BytesToWrite = TestBytes;
+            await coordinator.CheckForUpdatesAsync(ReleaseChannel.Stable);
+            await coordinator.DownloadUpdateAsync();
+            Assert.Equal(UpdateState.Failed, coordinator.CurrentState);
+
+            File.Delete(cache);
+            await coordinator.CheckForUpdatesAsync(ReleaseChannel.Stable);
+            await coordinator.DownloadUpdateAsync();
+            Assert.Equal(UpdateState.ReadyToInstall, coordinator.CurrentState);
+        }
+        finally
+        {
+            if (File.Exists(cache)) File.Delete(cache);
+            if (Directory.Exists(cache)) Directory.Delete(cache, true);
+        }
+    }
+
+    [Fact]
+    public async Task Install_OfflineRecheckKeepsVerifiedRetry()
+    {
+        var fixture = await CreateReadyToInstallFixtureAsync();
+        using var coordinator = fixture.Coordinator;
+        fixture.Applier.ExceptionToThrow = new System.ComponentModel.Win32Exception(1223);
+        await coordinator.InstallUpdateAsync();
+        fixture.UpdateService.Offline = true;
+        await coordinator.CheckForUpdatesAsync(ReleaseChannel.Stable);
+        Assert.True(coordinator.CanRetryInstall);
+
+        fixture.Applier.ExceptionToThrow = null;
+        await coordinator.InstallUpdateAsync();
+        Assert.Equal(UpdateState.Installing, coordinator.CurrentState);
+        Assert.Equal(1, fixture.DownloadManager.DownloadCount);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Install_OfflineRecheckNeverRestoresMissingOrDifferentChannelInstaller(bool removeFile)
+    {
+        var fixture = await CreateReadyToInstallFixtureAsync();
+        using var coordinator = fixture.Coordinator;
+        fixture.ProcessManager.ShutdownOthersResult = false;
+        await coordinator.InstallUpdateAsync();
+        if (removeFile) File.Delete(fixture.DownloadManager.LastDestinationPath!);
+        fixture.UpdateService.Offline = true;
+
+        await coordinator.CheckForUpdatesAsync(removeFile ? ReleaseChannel.Stable : ReleaseChannel.Preview);
+
+        Assert.False(coordinator.CanRetryInstall);
+    }
+
+    [Fact]
+    public async Task Install_ChangedFileIsRejectedBeforeShutdown()
+    {
+        var fixture = await CreateReadyToInstallFixtureAsync();
+        var path = fixture.DownloadManager.LastDestinationPath!;
+        File.WriteAllBytes(path, new byte[TestBytes.Length]);
+        await fixture.Coordinator.InstallUpdateAsync();
+        Assert.Empty(fixture.Events);
+        Assert.Equal(UpdateState.Failed, fixture.Coordinator.CurrentState);
+        Assert.False(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task Verify_CorruptFullSizeDownloadIsRemovedBeforeRetry()
+    {
+        var fixture = new CoordinatorFixture(_cache.FullName);
+        fixture.UpdateService.ManifestToReturn = MakeManifest(ComputeSha256Hex(TestBytes),
+            SignatureRequirement.Sha256Only, ReleaseChannel.Stable, new SemanticVersion(3, 2, 1));
+        fixture.DownloadManager.BytesToWrite = new byte[TestBytes.Length];
+        await fixture.Coordinator.CheckForUpdatesAsync(ReleaseChannel.Stable);
+        await fixture.Coordinator.DownloadUpdateAsync();
+        Assert.Equal(UpdateState.Failed, fixture.Coordinator.CurrentState);
+        Assert.False(File.Exists(fixture.DownloadManager.LastDestinationPath));
+    }
+
+    private async Task<CoordinatorFixture> CreateReadyToInstallFixtureAsync()
+    {
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = MakeManifest(
             ComputeSha256Hex(TestBytes),
             SignatureRequirement.Sha256Only,
@@ -290,11 +430,15 @@ public class UpdateCoordinatorVerificationTests
     // -----------------------------------------------------------------------
     private sealed class FakeUpdateService : IUpdateService
     {
+        public bool Offline { get; set; }
+        public int CheckCount { get; private set; }
         public UpdateManifest? ManifestToReturn;
         public Task<(bool IsAvailable, UpdateManifest? Manifest)> CheckForUpdatesAsync(
             ReleaseChannel channel,
             CancellationToken cancellationToken = default)
         {
+            CheckCount++;
+            if (Offline) throw new System.Net.Http.HttpRequestException("Offline");
             return Task.FromResult((ManifestToReturn != null, ManifestToReturn));
         }
     }
@@ -302,6 +446,7 @@ public class UpdateCoordinatorVerificationTests
     private sealed class FakeDownloadManager : IDownloadManager
     {
         public byte[] BytesToWrite = Array.Empty<byte>();
+        public int DownloadCount { get; private set; }
         public string? LastDestinationPath { get; private set; }
         public Task<string> DownloadUpdateAsync(
             UpdateManifest manifest,
@@ -312,6 +457,7 @@ public class UpdateCoordinatorVerificationTests
             var dir = Path.GetDirectoryName(destinationPath);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
             File.WriteAllBytes(destinationPath, BytesToWrite);
+            DownloadCount++;
             LastDestinationPath = destinationPath;
             return Task.FromResult(destinationPath);
         }
@@ -365,7 +511,7 @@ public class UpdateCoordinatorVerificationTests
         public FakeProcessManager ProcessManager { get; }
         public UpdateCoordinator Coordinator { get; }
 
-        public CoordinatorFixture()
+        public CoordinatorFixture(string downloadDirectory)
         {
             Applier = new FakeUpdateApplier(Events);
             ProcessManager = new FakeProcessManager(Events);
@@ -374,7 +520,7 @@ public class UpdateCoordinatorVerificationTests
                 DownloadManager,
                 SignatureValidator,
                 Applier,
-                ProcessManager);
+                ProcessManager, downloadDirectory);
         }
     }
 }

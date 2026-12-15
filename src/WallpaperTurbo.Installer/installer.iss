@@ -20,12 +20,15 @@ OutputDir=..\..\setup
 OutputBaseFilename=Wallpaper_Turbo_Setup
 Compression=lzma2/ultra
 SolidCompression=yes
-WizardStyle=modern
+WizardStyle=modern dark includetitlebar hidebevels
+WizardBackColor=#021629
+WizardImageFile=Assets\WizardWelcomeOcean.png
+WizardSmallImageFile=
 SetupIconFile=..\WallpaperTurbo.UI\Assets\Branding\wallpaper-turbo.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ArchitecturesInstallIn64BitMode=x64
 CloseApplications=yes
-RestartApplications=yes
+RestartApplications=no
 VersionInfoDescription=Wallpaper Turbo Setup/Uninstaller
 VersionInfoProductName=Wallpaper Turbo
 VersionInfoCompany={#MyAppPublisher}
@@ -46,6 +49,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 Name: "startup"; Description: "Start {#MyAppName} automatically on Windows startup"; GroupDescription: "Startup Options:"; Flags: unchecked
 
 [Files]
+Source: "Assets\MidnightOceanSetupBack.png"; Flags: dontcopy noencryption
 ; Copy all published files from the local publish folder
 Source: "..\..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -55,11 +59,66 @@ Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "{#MyAppName}"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "WallpaperTurbo"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait runasoriginaluser; Check: IsAppUpdate
 ; Standard finish-page launch checkbox. Checked by default, user can untick it.
-Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName} after setup"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "Launch {#MyAppName} after setup"; Flags: nowait postinstall skipifsilent; Check: not IsAppUpdate
 
 [Code]
-// No custom relaunch logic; the final page checkbox controls launch directly.
+function IsAppUpdate: Boolean;
+begin
+  // v1.5.2 passed /LOG alone and used this exact versioned cache filename.
+  Result := (ExpandConstant('{param:UPDATE|0}') = '1') or
+    (CompareText(ExtractFileName(ExpandConstant('{srcexe}')),
+      'WallpaperTurbo_Update_{#MyAppVersion}.exe') = 0);
+end;
+
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := IsAppUpdate and (PageID < wpInstalling);
+end;
+
+var
+  OceanBackImages: array of TGraphic;
+
+procedure InitializeWizard;
+var
+  Png: TPngImage;
+begin
+  ExtractTemporaryFile('MidnightOceanSetupBack.png');
+  Png := TPngImage.Create;
+  Png.LoadFromFile(ExpandConstant('{tmp}\MidnightOceanSetupBack.png'));
+  OceanBackImages := [Png];
+  WizardForm.ReadyMemo.Color := $00361E06;
+  WizardForm.ReadyMemo.Font.Color := $00E8DCD0;
+  WizardForm.ReadyMemo.StyleElements := [seBorder];
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID = wpWelcome) or (CurPageID = wpFinished) then
+    WizardSetBackImage([], True, False, 255)
+  else
+    WizardSetBackImage(OceanBackImages, True, False, 255);
+
+  if IsAppUpdate and (not WizardSilent) and
+     ((CurPageID = wpReady) or (CurPageID = wpFinished)) then
+    PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0); // BM_CLICK after page initialization
+end;
+
+function InitializeSetup: Boolean;
+var
+  Attempt: Integer;
+begin
+  Result := True;
+  if not IsAppUpdate then Exit;
+  for Attempt := 1 to 150 do
+  begin
+    if not CheckForMutexes('WallpaperTurbo_UI_Mutex,WallpaperTurbo_AppRunner_Mutex') then Exit;
+    Sleep(100);
+  end;
+  MsgBox('Wallpaper Turbo is still running. Close it and try the update again.', mbError, MB_OK);
+  Result := False;
+end;

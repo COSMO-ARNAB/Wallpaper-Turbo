@@ -92,7 +92,7 @@ public sealed class GitHubReleaseProvider : IUpdateSourceProvider
                         validManifests.Add(manifest);
                     }
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (ex is JsonException or InvalidOperationException)
                 {
                     UpdaterDiagnostic.Log("GitHubReleaseProvider.GetLatestManifest", $"Exception parsing release: {ex.Message}");
                     Debug.WriteLine($"[GitHubReleaseProvider] Skipping invalid release: {ex.Message}");
@@ -161,8 +161,7 @@ public sealed class GitHubReleaseProvider : IUpdateSourceProvider
         if (!response.IsSuccessStatusCode)
         {
             UpdaterDiagnostic.Log("GitHubReleaseProvider.GetLatestManifest", $"REJECTION: Non-success HTTP status {(int)response.StatusCode} {response.StatusCode} from {url}");
-            Debug.WriteLine($"[GitHubReleaseProvider] Failed to fetch releases: {response.StatusCode}");
-            return null;
+            response.EnsureSuccessStatusCode();
         }
 
         var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
@@ -258,23 +257,32 @@ public sealed class GitHubReleaseProvider : IUpdateSourceProvider
             ? assetsElem
             : default;
 
+        var assetRoot = $"https://github.com/{_owner}/{_repo}/releases/download/v{version}/";
+        if (tagName != $"v{version}") return null;
+
         string? updateJsonUrl = null;
+        long? installerSize = null;
         if (assets.ValueKind == JsonValueKind.Array)
         {
             foreach (var asset in assets.EnumerateArray())
             {
                 var name = asset.TryGetProperty("name", out var nameElem) ? nameElem.GetString() : null;
+                if (name == InstallerFileName &&
+                    asset.TryGetProperty("browser_download_url", out var installerUrl) &&
+                    installerUrl.GetString() == assetRoot + InstallerFileName &&
+                    asset.TryGetProperty("size", out var size) && size.TryGetInt64(out var bytes))
+                    installerSize = bytes;
+
                 if (string.Equals(name, UpdateJsonAssetName, StringComparison.OrdinalIgnoreCase))
                 {
                     updateJsonUrl = asset.TryGetProperty("browser_download_url", out var urlElem)
                         ? urlElem.GetString()
                         : null;
-                    break;
                 }
             }
         }
 
-        if (string.IsNullOrEmpty(updateJsonUrl))
+        if (updateJsonUrl != assetRoot + UpdateJsonAssetName || installerSize == null)
         {
             UpdaterDiagnostic.Log("GitHubReleaseProvider.ParseRelease", $"REJECTION: No update.json asset found for '{tagName}'.");
             Debug.WriteLine($"[GitHubReleaseProvider] Rejected {tagName}: Missing update.json.");
@@ -283,7 +291,9 @@ public sealed class GitHubReleaseProvider : IUpdateSourceProvider
 
         UpdaterDiagnostic.Log("GitHubReleaseProvider.ParseRelease", $"update.json asset found for '{tagName}' (url={updateJsonUrl})");
         var (manifestManifest, rejectionReason) = await TryFetchAndMapRemoteManifestAsync(updateJsonUrl!, releaseChannel, cancellationToken);
-        if (manifestManifest != null)
+        if (manifestManifest != null && manifestManifest.Version.ToString() == version.ToString() &&
+            manifestManifest.DownloadUrl == assetRoot + InstallerFileName &&
+            manifestManifest.FileSizeBytes == installerSize)
         {
             UpdaterDiagnostic.Log("GitHubReleaseProvider.ParseRelease", $"ACCEPTED: '{tagName}' manifest-driven path. hash={manifestManifest.Sha256Hash} size={manifestManifest.FileSizeBytes} sigReq={manifestManifest.MinSignatureRequirement} source=update.json");
             Debug.WriteLine($"[GitHubReleaseProvider] Returning manifest for {tagName} (source=update.json)");
@@ -335,7 +345,7 @@ public sealed class GitHubReleaseProvider : IUpdateSourceProvider
             }
             return (mapped, null);
         }
-        catch (OperationCanceledException)
+        catch (Exception error) when (error is OperationCanceledException or HttpRequestException)
         {
             throw;
         }
@@ -441,7 +451,8 @@ public sealed class GitHubReleaseProvider : IUpdateSourceProvider
             FileSizeBytes: remote.FileSizeBytes,
             MinSupportedVersion: minSupported,
             IsRollbackEligible: remote.RollbackEligible ?? false,
-            MinSignatureRequirement: sigReq
+            MinSignatureRequirement: sigReq,
+            PublisherSignature: remote.PublisherSignature
         );
     }
 

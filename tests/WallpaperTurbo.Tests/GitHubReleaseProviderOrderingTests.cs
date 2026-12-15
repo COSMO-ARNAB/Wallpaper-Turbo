@@ -61,12 +61,12 @@ public class GitHubReleaseProviderOrderingTests
             "assets": [
                 {
                     "name": "Wallpaper_Turbo_Setup.exe",
-                    "browser_download_url": "https://example.invalid/v1.2.0/setup.exe",
+                    "browser_download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe",
                     "size": 1000
                 },
                 {
                     "name": "update.json",
-                    "browser_download_url": "https://example.invalid/v1.2.0/update.json",
+                    "browser_download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/update.json",
                     "size": 200
                 }
             ]
@@ -80,7 +80,7 @@ public class GitHubReleaseProviderOrderingTests
             "version": "1.2.0",
             "channel": "stable",
             "installer_filename": "Wallpaper_Turbo_Setup.exe",
-            "download_url": "https://example.invalid/v1.2.0/setup.exe",
+            "download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe",
             "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
             "file_size_bytes": 1000,
             "min_supported_version": "1.0.0",
@@ -97,8 +97,18 @@ public class GitHubReleaseProviderOrderingTests
 
         Assert.NotNull(manifest);
         Assert.Equal(new SemanticVersion(1, 2, 0), manifest!.Version);
-        Assert.Equal("https://example.invalid/v1.2.0/setup.exe", manifest.DownloadUrl);
+        Assert.Equal("https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe", manifest.DownloadUrl);
         Assert.Contains("/releases/latest", handler.RequestUris[0]);
+
+        var service = new UpdateService(provider);
+        handler.UpdateJson = updateJson.Replace("1.2.0", "1.2.1");
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdatesAsync(ReleaseChannel.Stable));
+        handler.UpdateJson = updateJson.Replace("https://github.com/", "https://example.invalid/");
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdatesAsync(ReleaseChannel.Stable));
+        handler.UpdateJson = updateJson.Replace("1.2.0", "9999.0.0");
+        handler.ReleaseJson = releaseJson.Replace("1.2.0", "9999.0.0");
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => service.CheckForUpdatesAsync(ReleaseChannel.Stable));
+        Assert.Contains("publisher signature", error.Message);
     }
 
     [Fact]
@@ -117,12 +127,12 @@ public class GitHubReleaseProviderOrderingTests
             "assets": [
                 {
                     "name": "Wallpaper_Turbo_Setup.exe",
-                    "browser_download_url": "https://example.invalid/v1.2.0/setup.exe",
+                    "browser_download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe",
                     "size": 1000
                 },
                 {
                     "name": "update.json",
-                    "browser_download_url": "https://example.invalid/v1.2.0/update.json",
+                    "browser_download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/update.json",
                     "size": 200
                 }
             ]
@@ -136,7 +146,7 @@ public class GitHubReleaseProviderOrderingTests
             "version": "1.2.0",
             "channel": "stable",
             "installer_filename": "Wallpaper_Turbo_Setup.exe",
-            "download_url": "https://example.invalid/v1.2.0/setup.exe",
+            "download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe",
             "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
             "file_size_bytes": 1000,
             "min_supported_version": "1.0.0",
@@ -174,12 +184,12 @@ public class GitHubReleaseProviderOrderingTests
             "assets": [
                 {
                     "name": "Wallpaper_Turbo_Setup.exe",
-                    "browser_download_url": "https://example.invalid/v1.2.0/setup.exe",
+                    "browser_download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe",
                     "size": 1000
                 },
                 {
                     "name": "update.json",
-                    "browser_download_url": "https://example.invalid/v1.2.0/update.json",
+                    "browser_download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/update.json",
                     "size": 200
                 }
             ]
@@ -193,7 +203,7 @@ public class GitHubReleaseProviderOrderingTests
             "version": "1.2.0",
             "channel": "stable",
             "installer_filename": "Wallpaper_Turbo_Setup.exe",
-            "download_url": "https://example.invalid/v1.2.0/setup.exe",
+            "download_url": "https://github.com/test-owner/test-repo/releases/download/v1.2.0/Wallpaper_Turbo_Setup.exe",
             "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
             "file_size_bytes": 1000,
             "min_supported_version": "1.0.0",

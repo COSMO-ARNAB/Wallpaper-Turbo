@@ -15,6 +15,6 @@ public sealed class InnoSetupApplierTests
             .GetField("_installArgs", BindingFlags.Instance | BindingFlags.NonPublic)!
             .GetValue(applier);
 
-        Assert.Equal("/LOG", installArgs);
+        Assert.Equal("/LOG /SILENT /NORESTART /UPDATE=1", installArgs);
     }
 }

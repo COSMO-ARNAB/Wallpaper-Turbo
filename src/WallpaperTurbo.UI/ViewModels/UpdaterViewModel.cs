@@ -24,19 +24,23 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
     private bool _disposed;
     private DispatcherTimer? _periodicCheckTimer;
 
-    /// <summary>
-    /// Upper bound for the startup update check. The GitHub call has no usable timeout of
-    /// its own on this path, so a stalled network must not stall startup follow-ups forever;
-    /// the check keeps running in the background and applies normally if it finishes late.
-    /// </summary>
+    // Keep startup responsive even if a backend ignores cancellation.
     internal TimeSpan StartupCheckTimeout { get; set; } = TimeSpan.FromSeconds(30);
 
     [ObservableProperty] private string _currentVersion = "1.0.0";
     [ObservableProperty] private string _channelDisplay = "Stable";
-    [ObservableProperty] private UpdateState _state = UpdateState.Idle;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsUpdateActivityVisible), nameof(ShowDownloadProgress), nameof(UpdateActivityText))]
+    private UpdateState _state = UpdateState.Idle;
     [ObservableProperty] private string _statusText = "Ready to check for updates.";
     [ObservableProperty] private string _statusDetailText = string.Empty;
-    [ObservableProperty] private double _progressPercent;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(UpdateActivityText))]
+    private double _progressPercent;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowDownloadProgress), nameof(UpdateActivityText))]
+    private bool _hasKnownDownloadSize;
     [ObservableProperty] private string _progressText = string.Empty;
     [ObservableProperty] private string _downloadSpeedText = string.Empty;
     [ObservableProperty] private string? _availableVersionText;
@@ -65,6 +69,22 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
     public bool IsDownloadButtonVisible => CanDownload;
     public bool IsInstallButtonVisible => CanInstall;
     public bool IsCancelButtonVisible => CanCancel;
+
+    public bool IsUpdateActivityVisible => State is UpdateState.Downloading or UpdateState.Downloaded
+        or UpdateState.Verifying or UpdateState.ShuttingDown or UpdateState.Installing;
+
+    public bool ShowDownloadProgress => State == UpdateState.Downloading && HasKnownDownloadSize;
+
+    public string UpdateActivityText => State switch
+    {
+        UpdateState.Downloading when ShowDownloadProgress => $"{ProgressPercent:0}%",
+        UpdateState.Downloading => "Downloading…",
+        UpdateState.Downloaded => "Downloaded",
+        UpdateState.Verifying => "Verifying…",
+        UpdateState.ShuttingDown => "Preparing install…",
+        UpdateState.Installing => "Launching installer…",
+        _ => string.Empty
+    };
 
     // Progress fields for instantaneous speed calculation
     private DateTime _lastProgressTimestamp = DateTime.MinValue;
@@ -173,8 +193,12 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
     {
         try
         {
-            MarkSkipStartupCheckOnce();
             await _coordinator.InstallUpdateAsync();
+            if (_coordinator.CurrentState == UpdateState.Installing)
+            {
+                _settings.PendingInstallVersion = _coordinator.CurrentManifest?.Version.ToString();
+                _settingsStore.Save(_settings);
+            }
         }
         catch (Exception ex)
         {
@@ -205,6 +229,19 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
     public async Task RunStartupCheckAsync()
     {
         UpdaterDiagnostic.Log("UpdaterViewModel.RunStartupCheck", $"Entry. CheckOnStartup={_settings.CheckOnStartup} Channel={_settings.ReleaseChannel}");
+        if (_settings.PendingInstallVersion is { } target)
+        {
+            _settings.PendingInstallVersion = null;
+            _settingsStore.Save(_settings);
+            if (SemanticVersion.TryParse(target, out var expected) &&
+                SemanticVersion.TryParse(CurrentVersion, out var installed) && installed < expected)
+            {
+                SetErrorState($"Update to v{target} did not finish.", "Check for updates to retry.");
+                IsNotificationVisible = true;
+            }
+            return;
+        }
+
         if (!_settings.AutoUpdateEnabled)
         {
             UpdaterDiagnostic.Log("UpdaterViewModel.RunStartupCheck", "AutoUpdateEnabled is false; skipping startup check.");
@@ -237,7 +274,8 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
             var finished = await Task.WhenAny(checkTask, delayTask);
             if (finished != checkTask)
             {
-                UpdaterDiagnostic.Log("UpdaterViewModel.RunStartupCheck", $"Startup check still running after {StartupCheckTimeout.TotalSeconds:0}s; leaving it in the background.");
+                UpdaterDiagnostic.Log("UpdaterViewModel.RunStartupCheck", $"Startup check still running after {StartupCheckTimeout.TotalSeconds:0}s; canceling the request.");
+                if (_coordinator.CurrentState == UpdateState.Checking) _coordinator.CancelAsync();
                 return;
             }
             timeoutCts.Cancel();
@@ -306,11 +344,26 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
 
     private void OnCoordinatorErrorOccurred(object? sender, UpdateErrorEventArgs e)
     {
-        RunOnUi(() => SetErrorState(FriendlyErrorMessage(e), e.Exception?.Message));
+        RunOnUi(() =>
+        {
+            SetErrorState(FriendlyErrorMessage(e), e.Exception?.Message);
+            if (_coordinator.CanRetryInstall)
+            {
+                CanInstall = true;
+                IsNotificationVisible = true;
+                StatusDetailText = "The update is saved. Click Install to retry without downloading again.";
+            }
+        });
     }
 
     private void ApplyStateLocally(UpdateState newState)
     {
+        if (newState == UpdateState.Downloading)
+        {
+            HasKnownDownloadSize = false;
+            ProgressPercent = 0;
+        }
+
         State = newState;
         IsBusy = newState is UpdateState.Checking
             or UpdateState.Downloading
@@ -385,6 +438,7 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
     private void ApplyProgress(UpdateProgress p)
     {
         ProgressPercent = Math.Clamp(p.PercentComplete, 0, 100);
+        HasKnownDownloadSize = p.TotalBytes > 0;
         ProgressText = $"{FormatBytes(p.BytesDownloaded)} of {FormatBytes(p.TotalBytes)} ({ProgressPercent:0.0}%)";
 
         var now = DateTime.UtcNow;
@@ -432,7 +486,7 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
         }
 
         // Translate common technical conditions into actionable user messaging
-        if (e.Exception is OperationCanceledException)
+        if (e.Exception is OperationCanceledException or System.ComponentModel.Win32Exception { NativeErrorCode: 1223 })
         {
             return "Update was cancelled.";
         }
@@ -457,9 +511,12 @@ public partial class UpdaterViewModel : ObservableObject, IDisposable
             return "Couldn't stop the wallpaper engine cleanly. Close active wallpapers and try again.";
         }
 
+        if (msg.Contains("changed after verification", StringComparison.OrdinalIgnoreCase))
+            return msg;
+
         if (msg.IndexOf("install", StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            return "The installer failed to launch. Try running Wallpaper Turbo as administrator.";
+            return "The installer could not start.";
         }
 
         return msg;

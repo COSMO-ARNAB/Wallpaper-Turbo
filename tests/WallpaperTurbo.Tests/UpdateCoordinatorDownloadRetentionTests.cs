@@ -9,8 +9,12 @@ using WallpaperTurbo.Updater;
 
 namespace WallpaperTurbo.Tests;
 
-public class UpdateCoordinatorDownloadRetentionTests
+public class UpdateCoordinatorDownloadRetentionTests : IDisposable
 {
+    private readonly DirectoryInfo _cache = Directory.CreateTempSubdirectory("WallpaperTurboTests-");
+
+    public void Dispose() => _cache.Delete(recursive: true);
+
     private static readonly byte[] TestBytes = new byte[]
     {
         0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,
@@ -41,7 +45,7 @@ public class UpdateCoordinatorDownloadRetentionTests
     [Fact]
     public async Task Download_WhenDownloadFails_KeepsPartialFileForResume()
     {
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = MakeManifest(new SemanticVersion(3, 1, 0));
         fixture.DownloadManager.BytesToWrite = TestBytes[..6];
         fixture.DownloadManager.ExceptionToThrow = new IOException("simulated network failure");
@@ -58,7 +62,7 @@ public class UpdateCoordinatorDownloadRetentionTests
     [Fact]
     public async Task Download_WhenCancelled_KeepsPartialFileForResume()
     {
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = MakeManifest(new SemanticVersion(3, 2, 0));
         fixture.DownloadManager.BytesToWrite = TestBytes[..6];
         fixture.DownloadManager.ExceptionToThrow = new OperationCanceledException();
@@ -75,13 +79,12 @@ public class UpdateCoordinatorDownloadRetentionTests
     [Fact]
     public async Task Download_WhenSuccessful_RemovesStaleOlderVersionFiles()
     {
-        var tempDir = Path.Combine(Path.GetTempPath(), "WallpaperTurboUpdates");
-        Directory.CreateDirectory(tempDir);
+        var tempDir = _cache.FullName;
         var stalePath = Path.Combine(tempDir, "WallpaperTurbo_Update_1.0.0.exe");
         File.WriteAllBytes(stalePath, new byte[] { 0xAA });
         File.SetLastWriteTimeUtc(stalePath, DateTime.UtcNow - TimeSpan.FromDays(1));
 
-        var fixture = new CoordinatorFixture();
+        var fixture = new CoordinatorFixture(_cache.FullName);
         fixture.UpdateService.ManifestToReturn = MakeManifest(new SemanticVersion(3, 3, 0));
         fixture.DownloadManager.BytesToWrite = TestBytes;
 
@@ -153,14 +156,14 @@ public class UpdateCoordinatorDownloadRetentionTests
         public FakeDownloadManager DownloadManager { get; } = new();
         public UpdateCoordinator Coordinator { get; }
 
-        public CoordinatorFixture()
+        public CoordinatorFixture(string downloadDirectory)
         {
             Coordinator = new UpdateCoordinator(
                 UpdateService,
                 DownloadManager,
                 new FakeSignatureValidator(),
                 new FakeUpdateApplier(),
-                new FakeProcessManager());
+                new FakeProcessManager(), downloadDirectory);
         }
     }
 }

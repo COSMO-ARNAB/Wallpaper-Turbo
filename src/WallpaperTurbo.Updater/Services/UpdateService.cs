@@ -32,7 +32,7 @@ public sealed class UpdateService : IUpdateService
         {
             UpdaterDiagnostic.Log("UpdateService.CheckForUpdatesAsync", $"REJECTION: No manifest returned by provider for channel {channel}.");
             Debug.WriteLine($"[UpdateService] No manifest returned from provider for channel {channel}.");
-            return (false, null);
+            throw new InvalidDataException("No valid update manifest was available.");
         }
 
         UpdaterDiagnostic.Log("UpdateService.CheckForUpdatesAsync", $"Manifest received: version={manifest.Version} channel={manifest.Channel} url={manifest.DownloadUrl} sha256={(string.IsNullOrEmpty(manifest.Sha256Hash) ? "<missing>" : manifest.Sha256Hash)} size={manifest.FileSizeBytes}");
@@ -40,6 +40,10 @@ public sealed class UpdateService : IUpdateService
 
         if (manifest.Version > _currentVersion)
         {
+            if (!PublisherSignature.IsValid(manifest))
+                throw new InvalidDataException("Update publisher signature is missing or invalid.");
+            if (_currentVersion < manifest.MinSupportedVersion)
+                throw new InvalidDataException("Install the latest version manually to update this version.");
             UpdaterDiagnostic.Log("UpdateService.CheckForUpdatesAsync", $"RESULT: IsAvailable=True | {manifest.Version} > {_currentVersion}");
             Debug.WriteLine($"[UpdateService] Update available: {_currentVersion} -> {manifest.Version}");
             return (true, manifest);

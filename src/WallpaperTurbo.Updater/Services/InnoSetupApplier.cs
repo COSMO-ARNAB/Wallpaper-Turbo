@@ -15,7 +15,7 @@ public sealed class InnoSetupApplier : IUpdateApplier
         // path such as %TEMP%\WallpaperTurbo_Install.log is not expanded by
         // Inno Setup's /LOG="filename" parameter and can abort setup before the
         // wizard is shown.
-        _installArgs = installArgs ?? "/LOG";
+        _installArgs = installArgs ?? "/LOG /SILENT /NORESTART /UPDATE=1";
     }
 
     public void ApplyUpdate(string installerFilePath)

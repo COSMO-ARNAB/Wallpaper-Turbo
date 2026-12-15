@@ -110,9 +110,13 @@ public sealed class HttpDownloadManager : IDownloadManager, IDisposable
         bool isResumed = existingBytes > 0 && response.StatusCode == HttpStatusCode.PartialContent;
         long offset = isResumed ? existingBytes : 0;
 
-        long totalBytes = response.Content.Headers.ContentLength.HasValue
-            ? response.Content.Headers.ContentLength.Value + offset
-            : manifest.FileSizeBytes;
+        if (isResumed && response.Content.Headers.ContentRange is { } range && range.From != offset)
+            throw new InvalidDataException("The server returned a different resume offset.");
+
+        // Content-Length describes this response, which can be only part of the installer.
+        long totalBytes = manifest.FileSizeBytes > 0
+            ? manifest.FileSizeBytes
+            : response.Content.Headers.ContentLength + offset ?? 0;
 
         var content = response.Content;
 
@@ -145,6 +149,8 @@ public sealed class HttpDownloadManager : IDownloadManager, IDisposable
         }
 
         await fileStream.FlushAsync(cancellationToken);
+        if (totalBytes > 0 && downloadedBytes < totalBytes)
+            throw new EndOfStreamException($"Received {downloadedBytes} of {totalBytes} installer bytes.");
     }
 
     private static void TryDeleteFile(string path)

@@ -102,6 +102,36 @@ public class HttpDownloadManagerResumeTests
     }
 
     [Fact]
+    public async Task Download_ShortResponseResumesAtActualByteCount()
+    {
+        var destination = CreateTempDestination();
+        using var handler = new RangeAwareHandler(FullContent, true) { FirstResponseLimit = 12 };
+        using var client = new HttpClient(handler);
+        using var manager = new HttpDownloadManager(client);
+
+        await manager.DownloadUpdateAsync(MakeManifest(FullContent.Length), destination);
+
+        Assert.Equal(12L, handler.LastRangeFrom);
+        Assert.Equal(FullContent, File.ReadAllBytes(destination));
+    }
+
+    [Fact]
+    public async Task Download_RepeatedShortResponsesKeepPartialAfterRetryLimit()
+    {
+        var destination = CreateTempDestination();
+        using var handler = new RangeAwareHandler(FullContent[..12], true);
+        using var client = new HttpClient(handler);
+        using var manager = new HttpDownloadManager(client);
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            manager.DownloadUpdateAsync(MakeManifest(FullContent.Length), destination));
+
+        Assert.IsType<EndOfStreamException>(error.InnerException);
+        Assert.Equal(12L, handler.LastRangeFrom);
+        Assert.Equal(FullContent[..12], File.ReadAllBytes(destination));
+    }
+
+    [Fact]
     public async Task Download_WhenFileAlreadyComplete_SkipsNetwork()
     {
         var destination = CreateTempDestination();
@@ -163,6 +193,7 @@ public class HttpDownloadManagerResumeTests
 
         public int RequestCount { get; private set; }
         public long? LastRangeFrom { get; private set; }
+        public int? FirstResponseLimit { get; init; }
 
         public RangeAwareHandler(byte[] fullContent, bool supportsRange)
         {
@@ -178,6 +209,7 @@ public class HttpDownloadManagerResumeTests
 
             long from = _supportsRange ? range?.From ?? 0 : 0;
             var slice = _fullContent.Skip((int)from).ToArray();
+            if (RequestCount == 1 && FirstResponseLimit is int limit) slice = slice[..limit];
             var statusCode = from > 0 ? HttpStatusCode.PartialContent : HttpStatusCode.OK;
 
             var response = new HttpResponseMessage(statusCode)

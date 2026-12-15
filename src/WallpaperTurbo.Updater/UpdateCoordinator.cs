@@ -19,6 +19,7 @@ public sealed class UpdateCoordinator : IDisposable
     private readonly ISignatureValidator _signatureValidator;
     private readonly IUpdateApplier _updateApplier;
     private readonly IProcessManager _processManager;
+    private readonly string? _downloadDirectory;
 
     private readonly SemaphoreSlim _stateLock = new(1, 1);
     private readonly object _ctsLock = new();
@@ -28,6 +29,8 @@ public sealed class UpdateCoordinator : IDisposable
     private UpdateState _currentState = UpdateState.Idle;
     private UpdateManifest? _currentManifest;
     private string? _downloadedFilePath;
+    private bool _retryInstall;
+    public bool CanRetryInstall => _currentState == UpdateState.Failed && _retryInstall;
     private ReleaseChannel _userChannel = ReleaseChannel.Stable;
 
     public event EventHandler<UpdateStateChangedEventArgs>? StateChanged;
@@ -43,13 +46,15 @@ public sealed class UpdateCoordinator : IDisposable
         IDownloadManager downloadManager,
         ISignatureValidator signatureValidator,
         IUpdateApplier updateApplier,
-        IProcessManager processManager)
+        IProcessManager processManager,
+        string? downloadDirectory = null)
     {
         _updateService = updateService;
         _downloadManager = downloadManager;
         _signatureValidator = signatureValidator;
         _updateApplier = updateApplier;
         _processManager = processManager;
+        _downloadDirectory = downloadDirectory;
         UpdaterDiagnostic.Log("UpdateCoordinator.ctor", "Coordinator constructed");
     }
 
@@ -59,15 +64,12 @@ public sealed class UpdateCoordinator : IDisposable
         await _stateLock.WaitAsync();
         try
         {
-            if (_currentState != expectedCurrentState && expectedCurrentState != UpdateState.Idle) // Idle is a wild-card start for some
-            {
-                if (expectedCurrentState != UpdateState.Failed) // Failed allows retries
-                {
-                    Debug.WriteLine($"[UpdateCoordinator] Invalid transition: Expected {_currentState} to be {expectedCurrentState}. Aborting transition to {newState}.");
-                    return false;
-                }
-            }
+            // Only a verified installer whose handoff failed can retry from Failed.
+            var retry = expectedCurrentState == UpdateState.ReadyToInstall && CanRetryInstall;
+            if (_currentState != expectedCurrentState && !retry)
+                return false;
 
+            _retryInstall = false;
             oldState = _currentState;
             _currentState = newState;
         }
@@ -103,7 +105,6 @@ public sealed class UpdateCoordinator : IDisposable
     public async Task CheckForUpdatesAsync(ReleaseChannel channel)
     {
         UpdaterDiagnostic.Log("UpdateCoordinator.CheckForUpdatesAsync", $"Check requested for channel={channel}");
-        _userChannel = channel;
         var newCts = new CancellationTokenSource();
         UpdateState oldState;
         await _stateLock.WaitAsync();
@@ -119,6 +120,9 @@ public sealed class UpdateCoordinator : IDisposable
             }
             
             oldState = _currentState;
+            // Keep the last verified candidate until a same-channel recheck succeeds.
+            _retryInstall = CanRetryInstall && channel == _userChannel && File.Exists(_downloadedFilePath);
+            _userChannel = channel;
             _currentState = UpdateState.Checking;
             var oldCts = _activeCts;
             _activeCts = newCts;
@@ -139,8 +143,10 @@ public sealed class UpdateCoordinator : IDisposable
         try
         {
             var token = GetActiveToken();
-            var (isAvailable, manifest) = await _updateService.CheckForUpdatesAsync(channel, token);
+            var (isAvailable, manifest) = await _updateService.CheckForUpdatesAsync(channel, token)
+                .WaitAsync(TimeSpan.FromSeconds(30), token);
 
+            _retryInstall = false;
             if (isAvailable && manifest != null)
             {
                 _currentManifest = manifest;
@@ -154,15 +160,16 @@ public sealed class UpdateCoordinator : IDisposable
                 await ForceStateAsync(UpdateState.UpToDate);
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (newCts.IsCancellationRequested)
         {
             Debug.WriteLine("[UpdateCoordinator] CheckForUpdatesAsync was cancelled.");
-            await ForceStateAsync(UpdateState.Idle);
+            await ForceStateAsync(_retryInstall ? UpdateState.ReadyToInstall : UpdateState.Idle);
         }
         catch (Exception ex)
         {
             Debug.WriteLine($"[UpdateCoordinator] Error during check: {ex.Message}");
-            await HandleErrorAsync("Failed to check for updates.", ex);
+            newCts.Cancel();
+            await HandleErrorAsync("Could not check for updates. Please try again.", ex);
         }
     }
 
@@ -190,15 +197,11 @@ public sealed class UpdateCoordinator : IDisposable
         }
         var progress = new Progress<UpdateProgress>(p => ProgressChanged?.Invoke(this, p));
 
-        // Use a standard temp directory for the download
-        string tempDir = Path.Combine(Path.GetTempPath(), "WallpaperTurboUpdates");
-        Directory.CreateDirectory(tempDir);
-        string destinationPath = Path.Combine(tempDir, $"WallpaperTurbo_Update_{_currentManifest.Version}.exe");
-
-
-
         try
         {
+            var tempDir = _downloadDirectory ?? Path.Combine(Path.GetTempPath(), "WallpaperTurboUpdates");
+            Directory.CreateDirectory(tempDir);
+            var destinationPath = Path.Combine(tempDir, $"WallpaperTurbo_Update_{_currentManifest.Version}.exe");
             _downloadedFilePath = await _downloadManager.DownloadUpdateAsync(_currentManifest, destinationPath, progress, GetActiveToken());
 
             // Drop installer files from older versions so the shared temp dir
@@ -247,12 +250,11 @@ public sealed class UpdateCoordinator : IDisposable
                 return;
             }
 
-            using var sha256 = System.Security.Cryptography.SHA256.Create();
-            using var stream = File.OpenRead(_downloadedFilePath);
-            var hashBytes = sha256.ComputeHash(stream);
-            var hashString = BitConverter.ToString(hashBytes).Replace("-", "").ToLowerInvariant();
+            string hashString;
+            using (var stream = File.OpenRead(_downloadedFilePath))
+                hashString = await ComputeDigestAsync(stream);
 
-            if (hashString != _currentManifest.Sha256Hash.ToLowerInvariant())
+            if (!string.Equals(hashString, _currentManifest.Sha256Hash, StringComparison.OrdinalIgnoreCase))
             {
                 CleanupPartialDownload(_downloadedFilePath);
                 await HandleErrorAsync("Security Validation Failed. The downloaded file hash does not match the manifest.", null);
@@ -292,10 +294,13 @@ public sealed class UpdateCoordinator : IDisposable
         catch (Exception ex)
         {
             Debug.WriteLine($"[UpdateCoordinator] Error during verification: {ex.Message}");
-            CleanupPartialDownload(_downloadedFilePath);
+            // A transient read failure is not evidence of corruption. Reverify on the next attempt.
             await HandleErrorAsync("Security Validation Exception.", ex);
         }
     }
+
+    private static async Task<string> ComputeDigestAsync(Stream stream) =>
+        Convert.ToHexString(await System.Security.Cryptography.SHA256.HashDataAsync(stream));
 
     public async Task InstallUpdateAsync()
     {
@@ -310,14 +315,20 @@ public sealed class UpdateCoordinator : IDisposable
 
         try
         {
-            bool shutdownSuccess = await _processManager.ShutdownOtherProcessesGracefullyAsync(5000);
-
-
-            
-            if (!shutdownSuccess)
+            // Keep writers and deletion blocked from the final digest through ShellExecute.
+            using var file = File.OpenRead(_downloadedFilePath);
+            if (_currentManifest == null ||
+                !string.Equals(await ComputeDigestAsync(file), _currentManifest.Sha256Hash, StringComparison.OrdinalIgnoreCase))
             {
-                Debug.WriteLine("[UpdateCoordinator] Graceful shutdown failed. Terminating update to prevent lock errors.");
+                file.Dispose();
                 CleanupPartialDownload(_downloadedFilePath);
+                await HandleErrorAsync("Installer changed after verification. Download the update again.", null);
+                return;
+            }
+
+            if (!await _processManager.ShutdownOtherProcessesGracefullyAsync(5000))
+            {
+                _retryInstall = true;
                 await HandleErrorAsync("Failed to cleanly shut down the wallpaper engine.", null);
                 return;
             }
@@ -333,7 +344,8 @@ public sealed class UpdateCoordinator : IDisposable
         catch (Exception ex)
         {
             Debug.WriteLine($"[UpdateCoordinator] Error during installation handoff: {ex.Message}");
-            CleanupPartialDownload(_downloadedFilePath);
+            // A canceled elevation prompt or a busy engine does not invalidate the download.
+            _retryInstall = File.Exists(_downloadedFilePath);
             await HandleErrorAsync("Failed to launch the installer.", ex);
         }
     }

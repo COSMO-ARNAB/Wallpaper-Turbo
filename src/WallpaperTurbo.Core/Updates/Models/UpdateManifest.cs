@@ -11,5 +11,6 @@ public sealed record UpdateManifest(
     long FileSizeBytes,
     SemanticVersion MinSupportedVersion,
     bool IsRollbackEligible,
-    SignatureRequirement MinSignatureRequirement = SignatureRequirement.Sha256Only
+    SignatureRequirement MinSignatureRequirement = SignatureRequirement.Sha256Only,
+    string? PublisherSignature = null
 );

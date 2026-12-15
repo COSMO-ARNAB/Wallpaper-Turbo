@@ -4,6 +4,7 @@ public sealed class UpdaterSettings
 {
     public bool AutoUpdateEnabled { get; set; } = true;
     public bool CheckOnStartup { get; set; } = true;
+    public string? PendingInstallVersion { get; set; }
     public bool SkipStartupCheckOnce { get; set; }
     public ReleaseChannel ReleaseChannel { get; set; } = ReleaseChannel.Stable;
 
@@ -13,6 +14,7 @@ public sealed class UpdaterSettings
         {
             AutoUpdateEnabled = AutoUpdateEnabled,
             CheckOnStartup = CheckOnStartup,
+            PendingInstallVersion = PendingInstallVersion,
             SkipStartupCheckOnce = SkipStartupCheckOnce,
             ReleaseChannel = ReleaseChannel
         };

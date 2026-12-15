@@ -25,6 +25,9 @@ public sealed class RemoteUpdateManifest
     [JsonPropertyName("download_url")]
     public string DownloadUrl { get; set; } = string.Empty;
 
+    [JsonPropertyName("publisher_signature")]
+    public string? PublisherSignature { get; set; }
+
     [JsonPropertyName("sha256")]
     public string Sha256 { get; set; } = string.Empty;
 

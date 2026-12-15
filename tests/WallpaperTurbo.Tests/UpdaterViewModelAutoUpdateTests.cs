@@ -105,6 +105,48 @@ public sealed class UpdaterViewModelAutoUpdateTests
         Assert.False(fixture.ViewModel.GetSettingsSnapshot().SkipStartupCheckOnce);
     }
 
+    [Fact]
+    public async Task Startup_AfterInterruptedInstallation_OffersRetryEvenWithAutomaticChecksDisabled()
+    {
+        var fixture = new UpdaterFixture(new UpdaterSettings
+        {
+            AutoUpdateEnabled = false, PendingInstallVersion = "9999.0.0"
+        });
+        using var vm = fixture.ViewModel;
+        await vm.RunStartupCheckAsync();
+        Assert.Equal(UpdateState.Failed, vm.State);
+        Assert.True(vm.CanCheck);
+        Assert.Null(vm.GetSettingsSnapshot().PendingInstallVersion);
+        Assert.Equal(0, fixture.UpdateService.CallCount);
+    }
+
+    [Fact]
+    public void ActivityProgress_UsesPercentOnlyForDownloadsWithKnownSize()
+    {
+        var fixture = new UpdaterFixture(new UpdaterSettings { AutoUpdateEnabled = false });
+        using var coordinator = fixture.Coordinator;
+        using var viewModel = fixture.ViewModel;
+
+        viewModel.State = UpdateState.Downloading;
+        viewModel.ProgressPercent = 42;
+        Assert.True(viewModel.IsUpdateActivityVisible);
+        Assert.False(viewModel.ShowDownloadProgress);
+        Assert.Equal("Downloading…", viewModel.UpdateActivityText);
+
+        viewModel.HasKnownDownloadSize = true;
+        Assert.True(viewModel.ShowDownloadProgress);
+        Assert.Equal("42%", viewModel.UpdateActivityText);
+
+        viewModel.State = UpdateState.Downloaded;
+        Assert.Equal("Downloaded", viewModel.UpdateActivityText);
+        viewModel.State = UpdateState.Installing;
+        Assert.False(viewModel.ShowDownloadProgress);
+        Assert.Equal("Launching installer…", viewModel.UpdateActivityText);
+
+        viewModel.State = UpdateState.ReadyToInstall;
+        Assert.False(viewModel.IsUpdateActivityVisible);
+    }
+
     private sealed class FakeUpdaterSettingsStore : IUpdaterSettingsStore
     {
         private UpdaterSettings _settings;

@@ -1,9 +1,5 @@
 using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
-using System.Management;
-using System.Threading;
 using System.Threading.Tasks;
 using WallpaperTurbo.Core.Updates.Interfaces;
 
@@ -11,234 +7,63 @@ namespace WallpaperTurbo.Updater.Services;
 
 public sealed class WindowsProcessManager : IProcessManager
 {
+    private readonly Func<Task> _stopEngine;
+    private readonly Action _closeWindow;
 
+    public WindowsProcessManager(Func<Task> stopEngine, Action closeWindow)
+    {
+        _stopEngine = stopEngine;
+        _closeWindow = closeWindow;
+    }
 
     public async Task<bool> ShutdownOtherProcessesGracefullyAsync(int timeoutMilliseconds)
     {
-        var processes = new List<Process>();
-        processes.AddRange(Process.GetProcessesByName("WallpaperTurbo.AppRunner"));
-        processes.AddRange(Process.GetProcessesByName("WallpaperTurbo.UI"));
-
-        // Fallback for local debugging: find running dotnet processes hosting our assemblies
-        foreach (var proc in Process.GetProcessesByName("dotnet"))
-        {
-            try
-            {
-                string cmdLine = GetProcessCommandLine(proc.Id);
-                if (cmdLine.Contains("WallpaperTurbo.UI", StringComparison.OrdinalIgnoreCase) ||
-                    cmdLine.Contains("WallpaperTurbo.AppRunner", StringComparison.OrdinalIgnoreCase))
-                {
-                    processes.Add(proc);
-                }
-                else
-                {
-                    proc.Dispose();
-                }
-            }
-            catch
-            {
-                proc.Dispose();
-            }
-        }
-
-        using var currentProcess = Process.GetCurrentProcess();
-        var processesToShutdown = new List<Process>();
-
-        foreach (var proc in processes)
-        {
-            try
-            {
-                if (proc.Id != currentProcess.Id && !proc.HasExited)
-                {
-                    processesToShutdown.Add(proc);
-                }
-                else
-                {
-                    proc.Dispose();
-                }
-            }
-            catch
-            {
-                proc.Dispose();
-            }
-        }
-
-
-
-        if (processesToShutdown.Count == 0)
-        {
-            return true;
-        }
-
-        var timeout = TimeSpan.FromMilliseconds(timeoutMilliseconds);
-        var tasks = new List<Task>();
-        using var cts = new CancellationTokenSource(timeout);
-
-        foreach (var proc in processesToShutdown)
-        {
-            tasks.Add(WaitForProcessExitAsync(proc, cts.Token));
-        }
-
-        bool shutdownResult = false;
+        // The engine is headless. Use its existing --stop protocol first.
         try
         {
-            await Task.WhenAll(tasks);
-            shutdownResult = true;
+            await _stopEngine().WaitAsync(TimeSpan.FromMilliseconds(timeoutMilliseconds));
         }
         catch (Exception ex)
         {
-            Debug.WriteLine($"[WindowsProcessManager] Graceful shutdown completed with exceptions/timeout: {ex.Message}. Force killing remaining processes...");
-            bool allDead = true;
-            foreach (var proc in processesToShutdown)
+            Debug.WriteLine($"Engine stop failed: {ex.Message}");
+        }
+
+        return await Task.Run(() =>
+        {
+            using var current = Process.GetCurrentProcess();
+            var success = true;
+            foreach (var process in Process.GetProcessesByName("WallpaperTurbo.AppRunner"))
             {
-                bool hadExitedBeforeKill = false;
-                try
+                using (process)
                 {
-                    proc.Refresh();
-                    hadExitedBeforeKill = proc.HasExited;
-                    if (!proc.HasExited)
+                    try
                     {
-                        ForceKillProcess(proc);
-                        proc.Refresh();
+                        if (process.HasExited || process.SessionId != current.SessionId)
+                            continue;
+
+                        process.Kill();
+                        process.WaitForExit(2000);
+                        process.Refresh();
+                        success &= process.HasExited;
+                    }
+                    catch (InvalidOperationException) when (process.HasExited) { }
+                    catch (Exception ex)
+                    {
+                        Debug.WriteLine($"Engine shutdown failed: {ex.Message}");
+                        success = false;
                     }
                 }
-                catch (Exception killEx)
-                {
-                    Debug.WriteLine($"[WindowsProcessManager] Error checking or killing process {proc.Id}: {killEx.Message}");
-                }
-
-
-
-                if (!SafeHasExited(proc))
-                {
-                    allDead = false;
-                }
             }
-            shutdownResult = allDead;
-        }
-        finally
-        {
-
-
-            foreach (var proc in processesToShutdown)
-            {
-                try { proc.Dispose(); } catch { }
-            }
-        }
-
-        return shutdownResult;
-    }
-
-    private static bool SafeHasExited(Process proc)
-    {
-        try
-        {
-            proc.Refresh();
-            return proc.HasExited;
-        }
-        catch
-        {
-            return true;
-        }
-    }
-
-    private static async Task WaitForProcessExitAsync(Process process, CancellationToken token)
-    {
-        try
-        {
-            if (process.HasExited)
-                return;
-
-            try
-            {
-                process.CloseMainWindow();
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine($"[WindowsProcessManager] CloseMainWindow failed for PID {process.Id}: {ex.Message}");
-            }
-
-            await process.WaitForExitAsync(token);
-        }
-        catch (OperationCanceledException)
-        {
-            throw; // Propagate to Task.WhenAll
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[WindowsProcessManager] Error waiting for PID {process.Id} exit: {ex.Message}");
-
-
-            if (!SafeHasExited(process))
-            {
-                throw new InvalidOperationException($"Process {process.Id} did not exit and encountered error: {ex.Message}", ex);
-            }
-        }
-    }
-
-    private static void ForceKillProcess(Process process)
-    {
-        try
-        {
-            process.Refresh();
-            if (!process.HasExited)
-            {
-                process.Kill();
-                process.WaitForExit(2000); // Wait to ensure OS releases locks
-                process.Refresh();
-                Debug.WriteLine($"[WindowsProcessManager] Force killed process PID {process.Id}");
-            }
-        }
-        catch (Exception ex)
-        {
-            Debug.WriteLine($"[WindowsProcessManager] Failed to kill process PID {process.Id}: {ex.Message}");
-        }
+            return success;
+        });
     }
 
     public void ShutdownCurrentProcessGracefully()
     {
-        using var currentProcess = Process.GetCurrentProcess();
-        try
-        {
-            currentProcess.CloseMainWindow();
-            
-            // Fallback after 5 seconds if graceful shutdown fails
-            Task.Delay(5000).ContinueWith(_ =>
-            {
-                Environment.Exit(0);
-            });
-        }
-        catch
-        {
-            Environment.Exit(0);
-        }
+        // MainWindow.OnClosing flushes library changes asynchronously. Bound a hung exit.
+        _ = Task.Delay(8000).ContinueWith(_ => Environment.Exit(0), TaskScheduler.Default);
+        _closeWindow();
     }
 
-    private static string GetProcessCommandLine(int pid)
-    {
-        try
-        {
-            using var searcher = new ManagementObjectSearcher(
-                $"SELECT CommandLine FROM Win32_Process WHERE ProcessId = {pid}");
-
-            foreach (ManagementObject process in searcher.Get())
-            {
-                var commandLine = process["CommandLine"] as string;
-                if (!string.IsNullOrWhiteSpace(commandLine))
-                {
-                    return commandLine;
-                }
-            }
-
-            return string.Empty;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
-
-    public void Dispose()
-    {
-    }
+    public void Dispose() { }
 }
