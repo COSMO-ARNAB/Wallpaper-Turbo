@@ -1,14 +1,6 @@
-# build-update-manifest.ps1
-# UPD-015 Phase 1: Build a structured update.json manifest alongside the
-# Inno Setup installer. The manifest is uploaded as a GitHub release asset
-# by the human release publisher. Phase D.5 will automate this step.
-#
-# The sha256 below is the AUTHORITATIVE integrity value; UpdateCoordinator
-# will use this hash instead of any body-parsed hash. The channel-driven
-# default for min_signature_required is written here; the human can
-# override the value by editing the produced update.json BEFORE upload.
-
+# Generate the release manifest after signing the installer.
 param(
+    [switch] $UnsignedValidationOnly,
     [string] $Version = "",
     [ValidateSet("stable", "preview", "nightly")]
     [string] $Channel = "",
@@ -117,19 +109,20 @@ $size = (Get-Item -LiteralPath $InstallerPath).Length
 $downloadUrl = "https://github.com/$RepoOwner/$RepoName/releases/download/v$Version/Wallpaper_Turbo_Setup.exe"
 
 # ---------------------------------------------------------------------------
-# Step 5: channel -> default signature requirement
-# The human release publisher may edit this field in update.json before upload
-# to relax (e.g. nightly -> no signature) or tighten (e.g. preview ->
-# authenticode) the verifier requirement.
-# ---------------------------------------------------------------------------
-switch ($Channel.ToLowerInvariant()) {
-    "stable"  { $minSig = "sha256-only" }
-    "preview" { $minSig = "sha256-only" }
-    "nightly" { $minSig = "sha256-only" }
-    default   { $minSig = "sha256-only" }
+# The extra signature is compatible with older clients that only understand SHA-256.
+$publisherSignature = $null
+if (-not $UnsignedValidationOnly) {
+    $cert = Get-Item Cert:\CurrentUser\My\2C8B32077E239B40FA046C24694A28B6A561DA6D
+    $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPrivateKey($cert)
+    try {
+        $payload = "WallpaperTurbo/v1|$Version|$($Channel.ToLowerInvariant())|$size|$hash"
+        $publisherSignature = [Convert]::ToBase64String($key.SignData(
+            [Text.Encoding]::UTF8.GetBytes($payload),
+            [Security.Cryptography.HashAlgorithmName]::SHA256,
+            [Security.Cryptography.RSASignaturePadding]::Pkcs1))
+    } finally { if ($key) { $key.Dispose() } }
 }
 
-# ---------------------------------------------------------------------------
 # Step 6: compose JSON in the exact field order/casing of the schema example
 # ---------------------------------------------------------------------------
 $generatedAt = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
@@ -145,7 +138,8 @@ $obj = [ordered]@{
     sha256                 = $hash
     file_size_bytes        = $size
     min_supported_version  = "1.0.0"
-    min_signature_required = $minSig
+    min_signature_required = "sha256-only"
+    publisher_signature    = $publisherSignature
     rollback_eligible      = $false
 }
 

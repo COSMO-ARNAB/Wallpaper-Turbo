@@ -38,11 +38,22 @@ public sealed class ReleaseVersionConsistencyTests
     }
 
     [Fact]
+    public void Installer_UsesTheSameStartupEntryAsTheApp()
+    {
+        var installer = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src/WallpaperTurbo.Installer/installer.iss"));
+        Assert.Contains($"ValueName: \"{UI.Services.StartupConstants.RunValueName}\";", installer);
+    }
+
+    [Fact]
     public void ReleaseWorkflow_ValidatesArtifactsBeforeUpload()
     {
         var workflow = File.ReadAllText(Path.Combine(FindRepositoryRoot(), ".github/workflows/release.yml"));
 
         Assert.Contains("get-release-version.ps1", workflow);
+        Assert.Contains("--draft", workflow);
+        Assert.Contains("--prerelease", workflow);
+        Assert.DoesNotContain("action-gh-release", workflow);
+        Assert.DoesNotContain("gh release upload", workflow);
         Assert.Contains("validate-release.ps1", workflow);
         Assert.Contains("already exists; refusing to overwrite release assets", workflow);
     }

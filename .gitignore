@@ -96,6 +96,8 @@ gpu_preference_revised_design.md
 !/CLAUDE.md
 !/GEMINI.md
 !/PROGRESS.md
+!/PUBLISHING_GUIDE.md
+!/docs/update-handoff-lld.md
 .claude/settings.json
 .claude/settings.local.json
 .github/hooks/impeccable.json

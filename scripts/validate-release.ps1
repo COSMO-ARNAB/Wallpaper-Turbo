@@ -1,4 +1,5 @@
 param(
+    [switch] $UnsignedValidationOnly,
     [Parameter(Mandatory = $true)][string] $Version,
     [Parameter(Mandatory = $true)][string] $InstallerPath,
     [Parameter(Mandatory = $true)][string] $ManifestPath,
@@ -48,6 +49,20 @@ foreach ($check in $checks) {
 foreach ($path in @($uiPath, $runnerPath)) {
     $actual = Normalize-Version (Get-Item -LiteralPath $path).VersionInfo.ProductVersion
     if ($actual -ne $expected) { throw "Published executable version mismatch for ${path}: expected '$expected', got '$actual'." }
+}
+
+if (-not $UnsignedValidationOnly) {
+    $sig = Get-AuthenticodeSignature -LiteralPath $InstallerPath
+    if ($sig.SignerCertificate.Thumbprint -ne '2C8B32077E239B40FA046C24694A28B6A561DA6D' -or
+        $sig.Status -notin @('Valid','UnknownError','NotTrusted')) { throw 'Unexpected installer signer or damaged signature.' }
+    $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($sig.SignerCertificate)
+    try {
+        $payload = "WallpaperTurbo/v1|$expected|$($manifest.channel)|$($installer.Length)|$installerHash"
+        if (-not $key.VerifyData([Text.Encoding]::UTF8.GetBytes($payload),
+            [Convert]::FromBase64String($manifest.publisher_signature),
+            [Security.Cryptography.HashAlgorithmName]::SHA256,
+            [Security.Cryptography.RSASignaturePadding]::Pkcs1)) { throw 'Invalid publisher signature.' }
+    } finally { $key.Dispose() }
 }
 
 Write-Host "Release integrity validation passed for v$expected."

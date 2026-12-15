@@ -202,8 +202,15 @@ When resolving the file path of secondary/helper executables (such as `Wallpaper
 ### 5. Installer Builds and GitHub Releases
 
 - **Local installer build.** Run the full unit test suite (`dotnet test`) and proceed only after it passes. Run `build-installer.bat` to build and sign the installer and generate `setup/update.json`. If the request omits a target version, use the current version in `Directory.Build.props`.
-- **Release preparation.** When working toward a release version the user specifies, update the central version in `Directory.Build.props` and the UI's "What's New" content before testing and building.
+- **Release preparation.** For each new release, update the central version in `Directory.Build.props` and follow the popup approval process below before implementing the UI's "What's New" changes, testing and building.
 - **GitHub publishing.** Tagging and GitHub release actions require an explicit release request. A pushed `v*` tag triggers `.github/workflows/release.yml`, which requires the tag version to match `Directory.Build.props`. Review [PUBLISHING_GUIDE.md](PUBLISHING_GUIDE.md) before publishing. Upload the locally signed `setup/Wallpaper_Turbo_Setup.exe` and its matching `setup/update.json` together, replacing the CI-generated assets if present. The manifest must describe the signed installer that users download.
+
+#### What's New popup approval for every release
+
+1. Review [Blue Dawn](docs/whats-new/blue-dawn-dashboard.png), the preferred design, and [Sunset Dusk](docs/whats-new/sunset-dusk-popup.png), the warmer alternative. Keep the panoramic wallpaper header fading into a dark panel, matching accent icons, a close control, a full release notes link and a compact "Got it" button.
+2. Use the imagegen skill to generate a fresh PNG showing **only the popup**, with no dashboard or surrounding scene. Show the target version once and summarize actual changes in plain language. Aim for three short highlights with a heading and one sentence each.
+3. Show the PNG inline and ask the user to approve it or request changes. Wait for explicit approval for this version before implementing or shipping the popup. If changes are requested, regenerate and show the revised PNG for approval.
+4. Save the approved preview as `docs/whats-new/v<version>-popup.png`. Implement the approved design with separate wallpaper artwork and live WPF text and controls. Keep the preview as a design reference.
 
 ### 6. Architectural Changes and Low-Level Design (LLD) Framework
 

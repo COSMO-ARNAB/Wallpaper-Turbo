@@ -13,7 +13,7 @@ jobs:
 
     steps:
     - name: Checkout Code
-      uses: actions/checkout@v3
+      uses: actions/checkout@v4
 
     - name: Resolve and validate release tag
       shell: pwsh
@@ -31,7 +31,7 @@ jobs:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
     - name: Setup .NET
-      uses: actions/setup-dotnet@v3
+      uses: actions/setup-dotnet@v4
       with:
         dotnet-version: '8.0.x'
 
@@ -57,16 +57,14 @@ jobs:
     - name: Generate Update Manifest
       shell: pwsh
       run: |
-        .\scripts\build-update-manifest.ps1 -Version "${{ env.RELEASE_VERSION }}" -InstallerPath "setup\Wallpaper_Turbo_Setup.exe" -OutputPath "setup\update.json"
-        .\scripts\validate-release.ps1 -Version "${{ env.RELEASE_VERSION }}" -InstallerPath "setup\Wallpaper_Turbo_Setup.exe" -ManifestPath "setup\update.json" -PublishDir "publish"
+        .\scripts\build-update-manifest.ps1 -UnsignedValidationOnly -Version "${{ env.RELEASE_VERSION }}" -InstallerPath "setup\Wallpaper_Turbo_Setup.exe" -OutputPath "setup\update.json"
+        .\scripts\validate-release.ps1 -UnsignedValidationOnly -Version "${{ env.RELEASE_VERSION }}" -InstallerPath "setup\Wallpaper_Turbo_Setup.exe" -ManifestPath "setup\update.json" -PublishDir "publish"
 
-    - name: Create GitHub Release
-      uses: softprops/action-gh-release@v1
-      with:
-        tag_name: v${{ env.RELEASE_VERSION }}
-        fail_on_unmatched_files: true
-        files: |
-          setup/Wallpaper_Turbo_Setup.exe
-          setup/update.json
+    - name: Create empty draft for locally signed assets
+      shell: pwsh
       env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      run: |
+        $options = @('--draft', '--verify-tag', '--generate-notes')
+        if ($env:RELEASE_VERSION.Contains('-')) { $options += '--prerelease' }
+        gh release create $env:GITHUB_REF_NAME @options
