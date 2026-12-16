@@ -11,4 +11,4 @@ Added Free forever and Open source to the hero, download area and metadata. Veri
 The homepage checks GitHub latest once per load and falls back to a release link. Production build and graph update passed. Edge at 320 px passed simulated v2.0.0, v3.1.0, HTTP 403 and blank tag cases with both installer URLs intact. Pages run 49798640380 succeeded. Edge confirmed the production API returned 200 and the hero showed Latest release v2.0.0.
 
 ## 2026-12-16 · Installer download counter
-Added a per-visit total for both published installer filenames across release pages. Build, graph update and Edge checks passed for pagination, ignored manifests, 320/1440 px layouts and second-page failure. GitHub CLI reported 581 downloads across 22 installers. Public verification pending.
+Added a per-visit total for both published installer filenames across release pages. Build, graph update and Edge checks passed for pagination, ignored manifests, 320/1440 px layouts and second-page failure. GitHub CLI reported 581 downloads across 22 installers. Pages run 49801658868 passed. Edge showed 581 installer downloads alongside v2.0.0 on the public site.
