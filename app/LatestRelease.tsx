@@ -40,3 +40,58 @@ export function LatestRelease({ href }: { href: string }) {
     </a>
   );
 }
+
+const installers = new Set(["Wallpaper_Turbo_Setup.exe", "WallpaperTurbo-Installer.exe"]);
+
+async function countDownloads(signal: AbortSignal) {
+  const seen = new Set<number>();
+  let total = 0;
+  for (let page = 1; ; page++) {
+    const response = await fetch(
+      "https://api.github.com/repos/COSMO-ARNAB/Wallpaper-Turbo/releases?per_page=100&page=" + page,
+      { signal, credentials: "omit", cache: "no-store" }
+    );
+    if (!response.ok) return null;
+    const releases = await response.json();
+    if (!Array.isArray(releases)) return null;
+    for (const release of releases) {
+      if (release.draft) continue;
+      for (const asset of release.assets) {
+        if (!installers.has(asset.name) || seen.has(asset.id)) continue;
+        if (!Number.isSafeInteger(asset.download_count) || asset.download_count < 0) return null;
+        seen.add(asset.id);
+        total += asset.download_count;
+      }
+    }
+    if (releases.length < 100) return seen.size ? total : null;
+  }
+}
+
+export function DownloadCount({ href }: { href: string }) {
+  const [count, setCount] = useState<number | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 10000);
+    countDownloads(controller.signal)
+      .then(total => {
+        if (!controller.signal.aborted) setCount(total);
+      })
+      .catch(() => {
+        // Keep the releases link instead of displaying a partial or stale total.
+      })
+      .finally(() => clearTimeout(timeout));
+    return () => {
+      controller.abort();
+      clearTimeout(timeout);
+    };
+  }, []);
+
+  return (
+    <a href={href} className="text-machine-grey hover:underline">
+      {count === null ? "All releases" : (
+        <><span className="text-amber">{count.toLocaleString("en-US")}</span> installer {count === 1 ? "download" : "downloads"}</>
+      )}
+    </a>
+  );
+}

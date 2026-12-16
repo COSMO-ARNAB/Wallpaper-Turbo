@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { LatestRelease } from "./LatestRelease";
+import { DownloadCount, LatestRelease } from "./LatestRelease";
 
 
 const repo = "https://github.com/COSMO-ARNAB/Wallpaper-Turbo";
@@ -36,7 +36,8 @@ export default function Home() {
             <Installer />
             <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
               <LatestRelease href={release} />
-              <a href="#features">Explore features ↓</a>
+              <DownloadCount href={repo + "/releases"} />
+              <a className="basis-full" href="#features">Explore features ↓</a>
             </div>
           </div>
           <Image className="preview" src="/Wallpaper-Turbo/sunset.jpg" width={1240} height={780} priority alt="Illustrated sunset over a mountain lake framed by pine trees" />
