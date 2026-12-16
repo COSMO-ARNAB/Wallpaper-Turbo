@@ -15,3 +15,6 @@ Added a per-visit total for both published installer filenames across release pa
 
 ## 2026-12-16 · Animated dashboard preview
 Replaced the hero image with an eight-second muted demo using original artwork and simulated wallpaper switching. Added poster, native controls and reduced-motion handling. Build and graph update passed. Edge verified playback at 1440 and 390 px, looping at 1440 px, and reduced-motion manual playback at 320 px. Pages run 49806472132 passed. The same playback and layout checks passed on the public site.
+
+## 2026-12-16 · Responsive homepage refinements
+Aligned the release and download stats, improved tablet and phone layouts, tightened spacing, added feature icons, Windows setup instructions and branded support links. Build and graph refresh passed. Edge checked ten widths from 320 to 1440 px, the guide, anchors and both installer links. GitHub Issues returned 200. Public verification pending.

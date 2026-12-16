@@ -35,8 +35,10 @@ export function LatestRelease({ href }: { href: string }) {
   }, []);
 
   return (
-    <a href={href} className="text-machine-grey hover:underline break-all">
-      Latest release{tag && <span className="text-amber"> {tag}</span>}
+    <a href={href} className="stat">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h10l9 9-10 10-9-9z"/><circle cx="8" cy="8" r="1.5"/></svg>
+      <span>Latest release</span>
+      <strong>{tag || "GitHub ↗"}</strong>
     </a>
   );
 }
@@ -88,10 +90,10 @@ export function DownloadCount({ href }: { href: string }) {
   }, []);
 
   return (
-    <a href={href} className="text-machine-grey hover:underline">
-      {count === null ? "All releases" : (
-        <><span className="text-amber">{count.toLocaleString("en-US")}</span> installer {count === 1 ? "download" : "downloads"}</>
-      )}
+    <a href={href} className="stat">
+      <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
+      <span>{count === null ? "All releases" : "Installer downloads"}</span>
+      <strong>{count === null ? "GitHub ↗" : count.toLocaleString("en-US")}</strong>
     </a>
   );
 }
