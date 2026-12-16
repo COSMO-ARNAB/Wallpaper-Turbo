@@ -1,3 +1,4 @@
+import { Features } from "./Features";
 import Image from "next/image";
 import { DashboardPreview } from "./DashboardPreview";
 import { DownloadCount, LatestRelease } from "./LatestRelease";
@@ -42,32 +43,29 @@ export default function Home() {
           </div>
           <DashboardPreview />
         </section>
-        <section id="features" className="wrap grid gap-7 md:grid-cols-3">
-          {[
-            ["M3 5h18v14H3z M10 9l5 3-5 3z", "Choose your wallpaper", "Import MP4, MKV or WebM videos, load a web page or run a DirectX 11 shader."],
-            ["M2 8l10-5 10 5-10 5z M2 12l10 5 10-5 M2 16l10 5 10-5", "Keep your icons handy", "Open shortcuts and work with files as usual. Your wallpaper plays underneath them."],
-            ["M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10 M7 4h4v4H7z M13 10h4v4h-4z M7 16h4v4H7z", "Control GPU use", "Choose Power Saver, Balanced or High Performance. Check GPU use right on the dashboard."],
-          ].map(([path, title, body]) => <article key={title}>
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" className="text-amber" aria-hidden="true">
-              <path d={path} />
-            </svg>
-            <h2 className="mt-3 text-xl lg:text-2xl font-semibold">{title}</h2>
-            <p className="mt-2 text-machine-grey leading-relaxed">{body}</p>
-          </article>)}
-        </section>
-        <section id="download" className="wrap text-center">
-          <h2 className="text-4xl font-semibold mb-3">Get Wallpaper Turbo</h2>
-          <p className="license">Free forever <a className="text-amber underline underline-offset-4" href={repo + "/blob/main/LICENSE"}>Open source under GPL&nbsp;v3</a></p>
-          <Installer />
-          <p className="mt-5 text-machine-grey">Find release notes and the installer’s SHA-256 digest on <a className="underline" href={release}>GitHub Releases</a>.</p>
-          <details id="guide" className="target:text-amber mx-auto mt-6 max-w-lg text-left">
-            <summary className="cursor-pointer py-2 text-center font-semibold">Getting started on Windows</summary>
-            <ol className="list-decimal pl-6 mt-3 space-y-2 text-machine-grey">
-              <li>Download the installer, run it and open Wallpaper Turbo.</li>
-              <li>On the dashboard, select your display and choose <strong>Import wallpaper</strong>.</li>
-              <li>Pick a video you own, then use the playback controls to pause or resume it.</li>
+        <Features />
+        <section id="download" className="wrap">
+          <div>
+            <p className="label">Windows 10 &amp; 11 · x64</p>
+            <h2 id="guide" className="section-title">Getting started</h2>
+            <Installer />
+            <p className="mt-4 text-machine-grey">Free forever · <a className="underline underline-offset-4" href={repo + "/blob/main/LICENSE"}>GPL&nbsp;v3 license</a></p>
+          </div>
+          <div>
+            <ol aria-labelledby="guide" className="steps">
+              <li>Run the installer and open Wallpaper Turbo.</li>
+              <li>Select your display on the dashboard and choose <strong>Import wallpaper</strong>.</li>
+              <li>Pick a local video. Use the dashboard controls to pause or resume playback.</li>
             </ol>
-          </details>
+            <details>
+              <summary>How do I check my Windows version?</summary>
+              <p>Open Settings → System → About. Look for Windows 10 or 11 and an x64-based processor under System type.</p>
+            </details>
+            <details>
+              <summary>Where can I verify the installer?</summary>
+              <p>Compare the SHA-256 hash of your download with the digest for the same installer on <a className="underline" href={release}>GitHub Releases</a>.</p>
+            </details>
+          </div>
         </section>
       </main>
       <footer className="wrap site-footer">

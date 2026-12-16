@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Metadata } from "next";
 
 
@@ -18,32 +19,30 @@ export default function TermsPage() {
             href="/Wallpaper-Turbo/"
             className="flex items-center gap-2 font-semibold tracking-tight text-foreground transition-opacity hover:opacity-80"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-engraved bg-plate font-mono text-xs font-bold text-amber">
-              WT
-            </span>
+            <Image src="/Wallpaper-Turbo/icon.svg" width={32} height={32} alt="" />
             <span>Wallpaper Turbo</span>
           </a>
           <a
             href="/Wallpaper-Turbo/"
-            className="font-mono text-xs text-foreground-muted hover:text-foreground"
+            className="py-3 text-sm text-foreground-muted hover:text-foreground"
           >
-            ← Back to Home
+            ← Home
           </a>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl px-6 py-16">
-        <div className="plate-frame p-8 sm:p-10">
-          <h1 className="font-display text-3xl font-bold uppercase tracking-tight text-off-white sm:text-4xl">
+      <main className="mx-auto max-w-3xl px-5 py-10 sm:py-16">
+        <div className="break-words">
+          <h1 className="font-display text-4xl font-bold uppercase tracking-tight text-off-white sm:text-5xl">
             Terms of Service
           </h1>
-          <p className="mt-2 font-mono text-xs text-foreground-muted">
+          <p className="mt-3 text-sm text-foreground-muted">
             Last Updated: January 1, 2025 · Open Source License
           </p>
 
-          <div className="mt-8 space-y-6 text-sm leading-relaxed text-foreground-muted">
+          <div className="mt-8 space-y-8 text-base leading-relaxed text-foreground-muted">
             <section className="space-y-2">
-              <h2 className="text-base font-semibold text-foreground">
+              <h2 className="text-xl font-semibold text-foreground">
                 1. Software Grant & License
               </h2>
               <p>
@@ -52,7 +51,7 @@ export default function TermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-base font-semibold text-foreground">
+              <h2 className="text-xl font-semibold text-foreground">
                 2. Disclaimer of Warranties
               </h2>
               <p>
@@ -61,7 +60,7 @@ export default function TermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-base font-semibold text-foreground">
+              <h2 className="text-xl font-semibold text-foreground">
                 3. User Content & Media Responsibility
               </h2>
               <p>
@@ -70,7 +69,7 @@ export default function TermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="text-base font-semibold text-foreground">
+              <h2 className="text-xl font-semibold text-foreground">
                 4. Source Code & Issue Reporting
               </h2>
               <p>
