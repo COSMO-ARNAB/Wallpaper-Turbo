@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { DashboardPreview } from "./DashboardPreview";
 import { DownloadCount, LatestRelease } from "./LatestRelease";
 
 
@@ -40,7 +41,7 @@ export default function Home() {
               <a className="basis-full" href="#features">Explore features ↓</a>
             </div>
           </div>
-          <Image className="preview" src="/Wallpaper-Turbo/sunset.jpg" width={1240} height={780} priority alt="Illustrated sunset over a mountain lake framed by pine trees" />
+          <DashboardPreview />
         </section>
         <section id="features" className="wrap grid gap-10 md:grid-cols-3">
           {[

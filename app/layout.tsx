@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     "webview2",
   ],
   authors: [{ name: "Wallpaper Turbo Team" }],
-  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/sunset.jpg"],
+  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/dashboard-demo.jpg"],
     title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
     description:
       "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos, web pages and shaders.",
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     locale: "en_US",
     type: "website",
   },
-  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/sunset.jpg"],
+  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/dashboard-demo.jpg"],
     card: "summary_large_image",
     title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
     description:
