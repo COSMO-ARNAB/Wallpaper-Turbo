@@ -1,4 +1,5 @@
 import Image from "next/image";
+import { LatestRelease } from "./LatestRelease";
 
 
 const repo = "https://github.com/COSMO-ARNAB/Wallpaper-Turbo";
@@ -33,7 +34,10 @@ export default function Home() {
             <h1>Live <br/>wallpapers <br/>for <span className="text-amber">Windows</span></h1>
             <p className="copy">Play a video, web page or shader behind your desktop icons on Windows 10 and 11. Wallpaper Turbo pauses playback when you start a full-screen game.</p>
             <Installer />
-            <a className="block mt-5 text-sm w-fit" href="#features">Explore features ↓</a>
+            <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+              <LatestRelease href={release} />
+              <a href="#features">Explore features ↓</a>
+            </div>
           </div>
           <Image className="preview" src="/Wallpaper-Turbo/sunset.jpg" width={1240} height={780} priority alt="Illustrated sunset over a mountain lake framed by pine trees" />
         </section>

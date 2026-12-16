@@ -6,3 +6,6 @@ npm ci, production export, graphify update and Edge checks passed at 360, 390, 7
 
 ## 2026-12-16
 Added Free forever and Open source to the hero, download area and metadata. Verified the GPL v3 link returned 200. Production build, graph update and Edge checks passed for both messages and viewport fit at 320, 390, 768, 1024 and 1440 px. Pages run 49797214919 passed. Edge verified both open source links and sunset artwork on the public homepage.
+
+## 2026-12-16 · Automatic release label
+The homepage checks GitHub latest once per load and falls back to a release link. Production build and graph update passed. Edge at 320 px passed simulated v2.0.0, v3.1.0, HTTP 403 and blank tag cases with both installer URLs intact. Live verification pending.
