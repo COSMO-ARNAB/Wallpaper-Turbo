@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+
 
 export const metadata: Metadata = {
+  alternates: { canonical: 'https://cosmo-arnab.github.io/Wallpaper-Turbo/terms' },
+  openGraph: { title: 'Terms of Service | Wallpaper Turbo', url: 'https://cosmo-arnab.github.io/Wallpaper-Turbo/terms' },
+  twitter: { card: 'summary', title: 'Terms of Service | Wallpaper Turbo' },
   title: "Terms of Service",
   description: "Terms of Service and License for Wallpaper Turbo.",
 };
@@ -11,21 +14,21 @@ export default function TermsPage() {
     <div className="min-h-screen bg-background text-foreground">
       <header className="border-b border-border">
         <div className="mx-auto flex h-16 max-w-4xl items-center justify-between px-6">
-          <Link
-            href="/"
+          <a
+            href="/Wallpaper-Turbo/"
             className="flex items-center gap-2 font-semibold tracking-tight text-foreground transition-opacity hover:opacity-80"
           >
             <span className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-engraved bg-plate font-mono text-xs font-bold text-amber">
               WT
             </span>
             <span>Wallpaper Turbo</span>
-          </Link>
-          <Link
-            href="/"
+          </a>
+          <a
+            href="/Wallpaper-Turbo/"
             className="font-mono text-xs text-foreground-muted hover:text-foreground"
           >
             ← Back to Home
-          </Link>
+          </a>
         </div>
       </header>
 

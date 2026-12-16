@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/Wallpaper-Turbo/",
     scope: "/Wallpaper-Turbo/",
     display: "standalone",
-    background_color: "#0c0c0e",
-    theme_color: "#0c0c0e",
+    background_color: "#101214",
+    theme_color: "#101214",
     icons: [
       {
         src: "/Wallpaper-Turbo/icon.svg",
