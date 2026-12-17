@@ -39,3 +39,6 @@ Implemented the search title and description, app JSON-LD with installer and fre
 
 ## 2026-12-17 · Live SEO verification
 Deployed b10a51f to GitHub Pages in run 50091569633. The production build and export checks passed. Lighthouse 12.8.2 scored the public homepage 100/100 for SEO on mobile and desktop. Edge homepage and phone checks passed. Verified the new title, SoftwareApplication markup, three guide images, social image, sitemap and project robots file. The host-root robots.txt returned 404. Search Console indexing and rankings remain unverified. Track five npm audit advisories (one critical, three high, one moderate) and the Actions Node 20 warning separately.
+
+## 2026-12-17 · Search Console and maintenance
+Added Google's project verification file, updated Next.js and its dependencies, shared patched PostCSS with Next.js, and upgraded Pages actions. Clean npm ci, npm audit (zero vulnerabilities), production build, SEO export, graph refresh and whitespace checks passed. The original Lighthouse console audit identified an extension content script blocked by its own CSP. No browser changes. Deployment and Search Console confirmation pending.
