@@ -2,6 +2,20 @@
 
 import { useEffect, useState } from "react";
 
+// Both statistics mount together. Reserve one request for the latest release
+// and use the remaining anonymous quota for the paginated installer count.
+let quotaCheck: Promise<number> | undefined;
+function releaseBudget() {
+  quotaCheck ??= fetch("https://api.github.com/rate_limit", {
+    credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(5000),
+  }).then(async response => {
+    if (!response.ok) return 0;
+    const remaining = (await response.json()).resources?.core?.remaining;
+    return Number.isSafeInteger(remaining) && remaining >= 2 ? remaining : 0;
+  }).catch(() => 0).finally(() => { quotaCheck = undefined; });
+  return quotaCheck;
+}
+
 export function LatestRelease({ href }: { href: string }) {
   const [tag, setTag] = useState<string | null>(null);
 
@@ -11,6 +25,10 @@ export function LatestRelease({ href }: { href: string }) {
 
     async function checkRelease() {
       try {
+        if (!(await releaseBudget())) {
+          if (!controller.signal.aborted) setTag("");
+          return;
+        }
         const response = await fetch(
           "https://api.github.com/repos/COSMO-ARNAB/Wallpaper-Turbo/releases/latest",
           { signal: controller.signal, cache: "no-store", credentials: "omit" }
@@ -49,9 +67,10 @@ export function LatestRelease({ href }: { href: string }) {
 const installers = new Set(["Wallpaper_Turbo_Setup.exe", "WallpaperTurbo-Installer.exe"]);
 
 async function countDownloads(signal: AbortSignal) {
+  const budget = await releaseBudget();
   const seen = new Set<number>();
   let total = 0;
-  for (let page = 1; ; page++) {
+  for (let page = 1; page < budget; page++) {
     const response = await fetch(
       "https://api.github.com/repos/COSMO-ARNAB/Wallpaper-Turbo/releases?per_page=100&page=" + page,
       { signal, credentials: "omit", cache: "no-store" }
@@ -70,6 +89,7 @@ async function countDownloads(signal: AbortSignal) {
     }
     if (releases.length < 100) return seen.size ? total : null;
   }
+  return null;
 }
 
 export function DownloadCount({ href }: { href: string }) {

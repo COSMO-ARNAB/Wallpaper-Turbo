@@ -23,6 +23,7 @@ class Page(HTMLParser):
 
 urls = {e.text for e in ET.parse(root / "sitemap.xml").iterfind(".//{*}loc")}
 assert urls == {base, base + "privacy", base + "terms"}
+assert set((root / "sitemap.txt").read_text().splitlines()) == urls
 assert "Sitemap: " + base + "sitemap.xml" in (root / "robots.txt").read_text()
 for path in ("privacy", "terms", ""):
     page = Page((path or "index") + ".html")

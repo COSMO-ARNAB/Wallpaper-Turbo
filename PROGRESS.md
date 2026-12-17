@@ -42,3 +42,8 @@ Deployed b10a51f to GitHub Pages in run 50091569633. The production build and ex
 
 ## 2026-12-17 · Search Console and maintenance
 Added Google's project verification file, updated Next.js and its dependencies, shared patched PostCSS with Next.js, and upgraded Pages actions. Clean npm ci, npm audit (zero vulnerabilities), production build, SEO export, graph refresh and whitespace checks passed. The original Lighthouse console audit identified an extension content script blocked by its own CSP. No browser changes. Deployment and Search Console confirmation pending.
+
+## 2026-12-17 · Release quota fix
+Plan: retain per-visit release and download lookups. Share one quota check in the existing client module. If either lookup cannot run within the remaining budget, use the existing GitHub links. Test an exhausted quota against the static export and verify live Lighthouse. Keep the XML sitemap and supply a plain-text fallback from its URLs if Google cannot fetch it.
+
+Pages 50095118217 passed without the Node 20 warning. Google verified the property and queued the homepage for priority crawling. XML submission succeeded but the first report could not read it. Added an equivalent text sitemap. The new exhausted quota test failed on the old site, then passed at 0, 1 and 10 remaining requests after the shared check. Production build, SEO export, Edge desktop and phone, graph refresh and diff checks passed. Live retest pending.
