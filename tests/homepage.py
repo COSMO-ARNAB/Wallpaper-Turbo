@@ -6,13 +6,28 @@ import sys
 from playwright.sync_api import sync_playwright, expect
 
 
+def check_brand(page):
+    expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).to_have_attribute(
+        "href", "/Wallpaper-Turbo/wallpaper-turbo.svg")
+    expect(page.locator('link[rel="icon"][type="image/x-icon"]')).to_have_attribute(
+        "href", "/Wallpaper-Turbo/favicon.ico?v=folded-w")
+    expect(page.locator("header img")).to_be_visible()
+    for logo in page.locator("header img, footer img").all():
+        expect(logo).to_have_attribute("src", "/Wallpaper-Turbo/wallpaper-turbo.svg")
+        expect(logo).to_have_js_property("complete", True)
+        assert logo.evaluate("img => img.naturalWidth > 0")
+
+
 def check_homepage(browser, url):
     page = browser.new_page(viewport={"width": 1366, "height": 768})
     page.set_default_timeout(8000)
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.goto(url)
+    check_brand(page)
     video = page.locator(".preview")
+    expect(video).to_have_attribute("src", "/Wallpaper-Turbo/wallpaper-turbo-demo.mp4")
+    expect(video).to_have_attribute("poster", "/Wallpaper-Turbo/wallpaper-turbo-demo.jpg")
     page.wait_for_function("document.querySelector('.preview').currentTime > 0.1")
     assert video.evaluate("v => v.duration") == 15.5
     page.locator("footer").scroll_into_view_if_needed()
@@ -77,7 +92,7 @@ def check_homepage(browser, url):
     expect(page.locator(".steps")).to_be_in_viewport()
     for route in ("privacy", "terms"):
         page.goto(url + route)
-        expect(page.locator("header img")).to_be_visible()
+        check_brand(page)
         assert page.evaluate("document.documentElement.scrollWidth === window.innerWidth")
     assert not errors, errors
     page.close()

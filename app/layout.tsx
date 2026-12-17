@@ -42,7 +42,7 @@ export const metadata: Metadata = {
     "animated GIF",
   ],
   authors: [{ name: "Wallpaper Turbo Team" }],
-  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/import-demo.jpg"],
+  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/wallpaper-turbo-demo.jpg"],
     title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
     description:
       "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos and GIFs.",
@@ -51,7 +51,7 @@ export const metadata: Metadata = {
     locale: "en_US",
     type: "website",
   },
-  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/import-demo.jpg"],
+  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/wallpaper-turbo-demo.jpg"],
     card: "summary_large_image",
     title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
     description:
@@ -69,8 +69,11 @@ export const metadata: Metadata = {
     },
   },
   icons: {
-    icon: "/Wallpaper-Turbo/icon.svg",
-    apple: "/Wallpaper-Turbo/icon.svg",
+    icon: [
+      { url: "/Wallpaper-Turbo/favicon.ico?v=folded-w", type: "image/x-icon" },
+      { url: "/Wallpaper-Turbo/wallpaper-turbo.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: { url: "/Wallpaper-Turbo/wallpaper-turbo-180.png", sizes: "180x180" },
   },
 };
 

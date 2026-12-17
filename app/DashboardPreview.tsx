@@ -12,8 +12,8 @@ const demo = {
   controls: true,
   preload: "none" as const,
   "aria-label": "Wallpaper Turbo demo showing how to import Polar Night, apply it and see the aurora move behind desktop icons",
-  poster: "/Wallpaper-Turbo/import-demo.jpg",
-  src: "/Wallpaper-Turbo/import-demo.mp4",
+  poster: "/Wallpaper-Turbo/wallpaper-turbo-demo.jpg",
+  src: "/Wallpaper-Turbo/wallpaper-turbo-demo.mp4",
 };
 
 type SafariVideo = HTMLVideoElement & { webkitEnterFullscreen?: () => void };

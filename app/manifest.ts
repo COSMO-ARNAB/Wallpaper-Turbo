@@ -14,8 +14,10 @@ export default function manifest(): MetadataRoute.Manifest {
     background_color: "#101214",
     theme_color: "#101214",
     icons: [
+      { src: "/Wallpaper-Turbo/wallpaper-turbo-192.png", sizes: "192x192", type: "image/png" },
+      { src: "/Wallpaper-Turbo/wallpaper-turbo-512.png", sizes: "512x512", type: "image/png" },
       {
-        src: "/Wallpaper-Turbo/icon.svg",
+        src: "/Wallpaper-Turbo/wallpaper-turbo.svg",
         sizes: "any",
         type: "image/svg+xml",
       },

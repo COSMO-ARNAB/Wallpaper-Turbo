@@ -25,7 +25,7 @@ export default function Home() {
       <header>
         <nav className="wrap flex items-center gap-6 py-4" aria-label="Main">
           <a className="mr-auto flex items-center gap-2 font-semibold" href="#top">
-            <Image src="/Wallpaper-Turbo/icon.svg" width={32} height={32} alt="" />Wallpaper Turbo
+            <Image loading="eager" src="/Wallpaper-Turbo/wallpaper-turbo.svg" width={32} height={32} alt="" />Wallpaper Turbo
           </a>
           <a className="hidden sm:block" href="#features">Features</a>
           <a className="hidden sm:block" href={repo}>GitHub ↗</a>
@@ -75,7 +75,7 @@ export default function Home() {
       </main>
       <footer className="wrap site-footer">
         <a className="flex items-center gap-2 font-semibold" href="#top">
-          <Image src="/Wallpaper-Turbo/icon.svg" width={28} height={28} alt="" />Wallpaper Turbo
+          <Image loading="eager" src="/Wallpaper-Turbo/wallpaper-turbo.svg" width={28} height={28} alt="" />Wallpaper Turbo
         </a>
         <a href="#guide">Getting started</a>
         <a href={release}>Release notes</a>

@@ -19,7 +19,7 @@ export default function TermsPage() {
             href="/Wallpaper-Turbo/"
             className="flex items-center gap-2 font-semibold tracking-tight text-foreground transition-opacity hover:opacity-80"
           >
-            <Image src="/Wallpaper-Turbo/icon.svg" width={32} height={32} alt="" />
+            <Image loading="eager" src="/Wallpaper-Turbo/wallpaper-turbo.svg" width={32} height={32} alt="" />
             <span>Wallpaper Turbo</span>
           </a>
           <a
