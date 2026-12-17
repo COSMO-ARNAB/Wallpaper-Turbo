@@ -37,7 +37,7 @@ export default function TermsPage() {
             Terms of Service
           </h1>
           <p className="mt-3 text-sm text-foreground-muted">
-            Last Updated: January 1, 2025 · Open Source License
+            Updated December 17, 2026 · Open Source License
           </p>
 
           <div className="mt-8 space-y-8 text-base leading-relaxed text-foreground-muted">
@@ -64,7 +64,7 @@ export default function TermsPage() {
                 3. User Content & Media Responsibility
               </h2>
               <p>
-                You are solely responsible for any video files, web assets, shaders, or media loaded into Wallpaper Turbo. Ensure you have appropriate rights and licenses for any copyrighted content displayed on your system.
+                You are solely responsible for any videos, GIFs, images or other media loaded into Wallpaper Turbo. Ensure you have appropriate rights and licenses for any copyrighted content displayed on your system.
               </p>
             </section>
 

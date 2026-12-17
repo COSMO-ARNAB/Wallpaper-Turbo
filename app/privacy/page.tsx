@@ -37,7 +37,7 @@ export default function PrivacyPage() {
             Privacy Policy
           </h1>
           <p className="mt-3 text-sm text-foreground-muted">
-            Effective Date: January 1, 2025 · Offline-First Architecture
+            Effective January 1, 2025 · Updated December 17, 2026
           </p>
 
           <div className="mt-8 space-y-8 text-base leading-relaxed text-foreground-muted">
@@ -55,16 +55,16 @@ export default function PrivacyPage() {
                 2. Local File & Wallpaper Processing
               </h2>
               <p>
-                All video decoding (via LibVLC) and HTML5/WebGL rendering (via WebView2) execute entirely on your local machine using your hardware. Your wallpaper media, playlist configurations, and settings never leave your computer.
+                Wallpaper Turbo decodes your videos and displays your wallpapers locally on your PC. You can play imported files offline.
               </p>
             </section>
 
             <section className="space-y-2">
               <h2 className="text-xl font-semibold text-foreground">
-                3. Network Activity (Updates Only)
+                3. Network activity
               </h2>
               <p>
-                The optional Auto-Updater connects strictly to GitHub Releases API (<code className="rounded-[2px] bg-graphite px-1.5 py-0.5 font-mono text-xs text-off-white">api.github.com</code>) to check for the latest version tag and verify cryptographic SHA-256 signatures. No user identifiers or machine IDs are transmitted.
+                The optional app updater checks for new versions through the GitHub Releases API (<code className="rounded-[2px] bg-graphite px-1.5 py-0.5 font-mono text-xs text-off-white">api.github.com</code>) and verifies the installer’s SHA-256 checksum. The website also requests the current version and public download totals from GitHub when you visit the home page.
               </p>
             </section>
 

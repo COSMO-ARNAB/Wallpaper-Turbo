@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     template: "%s | Wallpaper Turbo",
   },
   description:
-    "Wallpaper Turbo is free forever and open source. Use videos, web pages and shaders as live wallpapers on Windows 10 and 11.",
+    "Wallpaper Turbo is free forever and open source. Use videos and GIFs as live wallpapers on Windows 10 and 11.",
   alternates: {
     canonical: 'https://cosmo-arnab.github.io/Wallpaper-Turbo/',
   },
@@ -39,23 +39,23 @@ export const metadata: Metadata = {
     "hardware accelerated",
     "open source",
     "libvlc",
-    "webview2",
+    "animated GIF",
   ],
   authors: [{ name: "Wallpaper Turbo Team" }],
-  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/dashboard-demo.jpg"],
+  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/import-demo.jpg"],
     title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
     description:
-      "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos, web pages and shaders.",
+      "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos and GIFs.",
     url: 'https://cosmo-arnab.github.io/Wallpaper-Turbo/',
     siteName: "Wallpaper Turbo",
     locale: "en_US",
     type: "website",
   },
-  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/dashboard-demo.jpg"],
+  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/import-demo.jpg"],
     card: "summary_large_image",
     title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
     description:
-      "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos, web pages and shaders.",
+      "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos and GIFs.",
   },
   robots: {
     index: true,

@@ -21,3 +21,8 @@ Aligned the release and download stats, improved tablet and phone layouts, tight
 
 ## 2026-12-16 · Demo and setup refinements
 Added an expandable keyboard-accessible demo, ambient hero lighting and four interactive feature illustrations. Replaced the closed setup disclosure with visible instructions and FAQs. Unified mobile headlines, legal headers and footer spacing. Production build, graph update and Edge checks passed across 17 widths and all four feature states, including modal playback, Escape/focus return, reduced motion, footer navigation, FAQs and legal pages. Pages run 49810886433 passed. The same Edge checks passed on the public site with no page errors or failed HTTP responses.
+
+## 2026-12-17 · Cinematic import and interactive wallpaper previews
+Replaced the 8-second dashboard loop with a 15.5-second staged import demo using the WPF dashboard, updated confirmation dialog and original scenery. Added phone fullscreen and copy-link fallbacks, visibility-aware playback, a keyboard-accessible comparison slider and game, GPU and offline simulations. Corrected format claims against the v2.0.0 importer and clarified site requests to GitHub.
+
+Production build, graph refresh, diff checks and Playwright Edge tests passed. Verified 15 viewport widths, desktop and emulated mobile playback, simulated backgrounding, reduced motion, blocked clipboard/fullscreen, manual pause and video/GIF switching. Fixed the source-change playback regression found during testing. Live verification pending. Physical iOS and Android devices remain untested.

@@ -1,3 +1,4 @@
+import { CopyDownload } from "./CopyDownload";
 import { Features } from "./Features";
 import Image from "next/image";
 import { DashboardPreview } from "./DashboardPreview";
@@ -7,8 +8,10 @@ import { DownloadCount, LatestRelease } from "./LatestRelease";
 const repo = "https://github.com/COSMO-ARNAB/Wallpaper-Turbo";
 const release = repo + "/releases/latest";
 
+const installer = release + "/download/Wallpaper_Turbo_Setup.exe";
+
 function Installer() {
-  return <a className="install" href={release + "/download/Wallpaper_Turbo_Setup.exe"}>
+  return <a className="install" href={installer}>
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
       <path d="M0 0h8v8H0zm10 0h8v8h-8zM0 10h8v8H0zm10 0h8v8h-8z"/>
     </svg>Download for Windows
@@ -34,8 +37,9 @@ export default function Home() {
           <div>
             <p className="label">Free forever · <a href={repo} className="underline underline-offset-4">Open source</a></p>
             <h1>Live <br/>wallpapers <br/>for <span className="text-amber">Windows</span></h1>
-            <p className="copy">Play a video, web page or shader behind your desktop icons on Windows 10 and 11. Wallpaper Turbo pauses playback when you start a full-screen game.</p>
+            <p className="copy">Turn your own videos and GIFs into live wallpapers for Windows 10 and 11. Playback pauses during full-screen games. No account needed.</p>
             <Installer />
+            <CopyDownload url={installer} />
             <div className="stats">
               <LatestRelease href={release} />
               <DownloadCount href={repo + "/releases"} />
@@ -49,13 +53,14 @@ export default function Home() {
             <p className="label">Windows 10 &amp; 11 · x64</p>
             <h2 id="guide" className="section-title">Getting started</h2>
             <Installer />
+            <CopyDownload url={installer} />
             <p className="mt-4 text-machine-grey">Free forever · <a className="underline underline-offset-4" href={repo + "/blob/main/LICENSE"}>GPL&nbsp;v3 license</a></p>
           </div>
           <div>
             <ol aria-labelledby="guide" className="steps">
               <li>Run the installer and open Wallpaper Turbo.</li>
               <li>Select your display on the dashboard and choose <strong>Import wallpaper</strong>.</li>
-              <li>Pick a local video. Use the dashboard controls to pause or resume playback.</li>
+              <li>Pick a local video and choose <strong>Apply</strong> when the import finishes.</li>
             </ol>
             <details>
               <summary>How do I check my Windows version?</summary>
