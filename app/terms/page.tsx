@@ -31,7 +31,7 @@ export default function TermsPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-10 sm:py-16">
+      <main className="mx-auto max-w-[65ch] px-5 py-10 sm:py-16">
         <div className="break-words">
           <h1 className="font-display text-4xl font-bold uppercase tracking-tight text-off-white sm:text-5xl">
             Terms of Service

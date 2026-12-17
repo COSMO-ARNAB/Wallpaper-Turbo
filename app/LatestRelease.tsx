@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 
 export function LatestRelease({ href }: { href: string }) {
-  const [tag, setTag] = useState("");
+  const [tag, setTag] = useState<string | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -15,13 +15,16 @@ export function LatestRelease({ href }: { href: string }) {
           "https://api.github.com/repos/COSMO-ARNAB/Wallpaper-Turbo/releases/latest",
           { signal: controller.signal, cache: "no-store", credentials: "omit" }
         );
-        if (!response.ok) return;
+        if (!response.ok) {
+          if (!controller.signal.aborted) setTag("");
+          return;
+        }
         const release = await response.json();
-        if (typeof release?.tag_name === "string" && !controller.signal.aborted) {
-          setTag(release.tag_name.trim());
+        if (!controller.signal.aborted) {
+          setTag(typeof release?.tag_name === "string" ? release.tag_name.trim() : "");
         }
       } catch {
-        // The rolling release link remains usable when GitHub's API is unavailable.
+        if (!controller.signal.aborted) setTag("");
       } finally {
         clearTimeout(timeout);
       }
@@ -35,10 +38,10 @@ export function LatestRelease({ href }: { href: string }) {
   }, []);
 
   return (
-    <a href={href} className="stat">
+    <a href={href} className="stat" target="_blank" rel="noopener noreferrer">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h10l9 9-10 10-9-9z"/><circle cx="8" cy="8" r="1.5"/></svg>
       <span>Latest release</span>
-      <strong>{tag || "GitHub ↗"}</strong>
+      <strong>{tag === null ? "Checking…" : tag || "GitHub ↗"}</strong>
     </a>
   );
 }
@@ -70,7 +73,7 @@ async function countDownloads(signal: AbortSignal) {
 }
 
 export function DownloadCount({ href }: { href: string }) {
-  const [count, setCount] = useState<number | null>(null);
+  const [count, setCount] = useState<number | null | undefined>(undefined);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -80,7 +83,7 @@ export function DownloadCount({ href }: { href: string }) {
         if (!controller.signal.aborted) setCount(total);
       })
       .catch(() => {
-        // Keep the releases link instead of displaying a partial or stale total.
+        if (!controller.signal.aborted) setCount(null);
       })
       .finally(() => clearTimeout(timeout));
     return () => {
@@ -90,10 +93,10 @@ export function DownloadCount({ href }: { href: string }) {
   }, []);
 
   return (
-    <a href={href} className="stat">
+    <a href={href} className="stat" target="_blank" rel="noopener noreferrer">
       <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></svg>
       <span>{count === null ? "All releases" : "Installer downloads"}</span>
-      <strong>{count === null ? "GitHub ↗" : count.toLocaleString("en-US")}</strong>
+      <strong>{count === undefined ? "Checking…" : count === null ? "GitHub ↗" : count.toLocaleString("en-US")}</strong>
     </a>
   );
 }

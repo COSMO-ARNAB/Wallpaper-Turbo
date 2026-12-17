@@ -56,7 +56,7 @@ function Example({ index }: { index: number }) {
   const compare = index === 0;
   const still = compare && format === 2;
   const sunset = compare && format === 1;
-  const moving = !still && index !== 2;
+  const moving = !still && !(index === 2 && profile === 0);
   const source = sunset ? "/Wallpaper-Turbo/lake-loop.mp4" : "/Wallpaper-Turbo/polar-night.mp4";
   useVisibleVideo(video, moving && !gaming && split < 100, source);
 
@@ -81,10 +81,10 @@ function Example({ index }: { index: number }) {
 
   return (
     <div id="example">
-      <div className="scene" data-scene={index}>
+      <div className="scene" data-scene={index} data-paused={index === 1 && gaming ? "true" : undefined}>
         <Image src={sunset ? "/Wallpaper-Turbo/aurora.webp" : "/Wallpaper-Turbo/lake.webp"} alt="" fill loading="eager" />
         <div className="sample" style={{ clipPath: compare ? "inset(0 0 0 " + split + "%)" : undefined }}>
-          <Image src="/Wallpaper-Turbo/aurora.webp" alt="" fill loading="eager" />
+          <Image src={sunset ? "/Wallpaper-Turbo/lake.webp" : "/Wallpaper-Turbo/aurora.webp"} alt="" fill loading="eager" />
           <video key={source} ref={video} muted playsInline loop preload="none" aria-hidden="true"
             hidden={!moving} onPlaying={() => setPlaying(true)} onPause={() => setPlaying(false)}
             poster={sunset ? "/Wallpaper-Turbo/lake.webp" : "/Wallpaper-Turbo/aurora.webp"}

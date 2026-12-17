@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Big_Shoulders, Archivo } from "next/font/google";
+import { description, site, title } from "./site";
 import "./globals.css";
 
 const displayFont = Big_Shoulders({
@@ -17,46 +18,11 @@ const sansFont = Archivo({
   weight: ["400", "500", "600"],
 });
 
-
-
 export const metadata: Metadata = {
-  metadataBase: new URL("https://cosmo-arnab.github.io/Wallpaper-Turbo"),
-  title: {
-    default: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
-    template: "%s | Wallpaper Turbo",
-  },
-  description:
-    "Wallpaper Turbo is free forever and open source. Use videos and GIFs as live wallpapers on Windows 10 and 11.",
-  alternates: {
-    canonical: 'https://cosmo-arnab.github.io/Wallpaper-Turbo/',
-  },
-  keywords: [
-    "live wallpaper",
-    "windows 10",
-    "windows 11",
-    "desktop wallpaper",
-    "gpu accelerated",
-    "hardware accelerated",
-    "open source",
-    "libvlc",
-    "animated GIF",
-  ],
+  metadataBase: new URL(site),
+  title: { default: title, template: "%s | Wallpaper Turbo" },
+  description,
   authors: [{ name: "Wallpaper Turbo Team" }],
-  openGraph: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/wallpaper-turbo-demo.jpg"],
-    title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
-    description:
-      "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos and GIFs.",
-    url: 'https://cosmo-arnab.github.io/Wallpaper-Turbo/',
-    siteName: "Wallpaper Turbo",
-    locale: "en_US",
-    type: "website",
-  },
-  twitter: { images: ["https://cosmo-arnab.github.io/Wallpaper-Turbo/wallpaper-turbo-demo.jpg"],
-    card: "summary_large_image",
-    title: "Wallpaper Turbo · Lightweight Live Wallpapers for Windows",
-    description:
-      "Free forever and open source. Bring your Windows 10 or 11 desktop to life with videos and GIFs.",
-  },
   robots: {
     index: true,
     follow: true,

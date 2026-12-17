@@ -9,8 +9,13 @@ export function useVisibleVideo(
   sourceKey?: string,
 ) {
   const manualPause = useRef(false);
+  const prevSource = useRef(sourceKey);
 
   useEffect(() => {
+    if (prevSource.current !== sourceKey) {
+      prevSource.current = sourceKey;
+      manualPause.current = false;
+    }
     const player = ref.current!;
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false;

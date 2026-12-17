@@ -31,7 +31,7 @@ export default function PrivacyPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-5 py-10 sm:py-16">
+      <main className="mx-auto max-w-[65ch] px-5 py-10 sm:py-16">
         <div className="break-words">
           <h1 className="font-display text-4xl font-bold uppercase tracking-tight text-off-white sm:text-5xl">
             Privacy Policy
@@ -61,7 +61,7 @@ export default function PrivacyPage() {
 
             <section className="space-y-2">
               <h2 className="text-xl font-semibold text-foreground">
-                3. Network activity
+                3. Network Activity
               </h2>
               <p>
                 The optional app updater checks for new versions through the GitHub Releases API (<code className="rounded-[2px] bg-graphite px-1.5 py-0.5 font-mono text-xs text-off-white">api.github.com</code>) and verifies the installer’s SHA-256 checksum. The website also requests the current version and public download totals from GitHub when you visit the home page.

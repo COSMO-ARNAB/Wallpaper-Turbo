@@ -40,8 +40,8 @@ jobs:
       - name: Build static export
         run: npm run build
 
-      - name: Add 404 fallback
-        run: cp out/index.html out/404.html
+      - name: Verify search metadata and screenshots
+        run: python3 tests/seo.py
 
       - uses: actions/configure-pages@v5
 

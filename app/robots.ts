@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next";
+import { site } from "./site";
 
 export const dynamic = "force-static";
 
@@ -8,6 +9,6 @@ export default function robots(): MetadataRoute.Robots {
       userAgent: "*",
       allow: "/",
     },
-    sitemap: "https://cosmo-arnab.github.io/Wallpaper-Turbo/sitemap.xml",
+    sitemap: site + "sitemap.xml",
   };
 }
