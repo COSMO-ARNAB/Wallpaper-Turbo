@@ -76,6 +76,41 @@ public class WallpaperServiceEngineStateTests
     }
 
     [Fact]
+    public async Task LateReadinessRequiresCurrentLaunchAndWallpaperEvenWhenPlaying()
+    {
+        var service = CreateService(engineAlive: true);
+        var path = Path.GetTempFileName();
+        try
+        {
+            service.StateFilePathProvider = () => path;
+            service.IsRunnerPid = pid => pid == 42;
+            await service.GetInitialWallpapersAsync();
+            service.SetExplicitPipeName("current");
+            service.AwaitFirstFrame(2);
+            void Poll(string pipe, int index, bool ready, int pid = 42)
+            {
+                File.WriteAllText(path, System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    ProcessId = pid, UpdatedAtUtc = DateTime.UtcNow, IpcPipeName = pipe,
+                    ActiveWallpaperIndex = index, IsPlaying = true, IsReady = ready
+                }));
+                Assert.True(service.IsEngineRunning());
+            }
+            Poll("previous", 2, true);
+            Assert.False(service.IsFrameReady);
+            Poll("current", 1, true);
+            Assert.False(service.IsFrameReady);
+            Poll("current", 2, true, 43);
+            Assert.False(service.IsFrameReady);
+            Poll("current", 2, false);
+            Assert.False(service.IsFrameReady);
+            Poll("current", 2, true);
+            Assert.True(service.IsFrameReady);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public async Task PollingDefersUntilStartupAndRetriesAnUnreadableStateFile()
     {
         var service = CreateService(engineAlive: true);

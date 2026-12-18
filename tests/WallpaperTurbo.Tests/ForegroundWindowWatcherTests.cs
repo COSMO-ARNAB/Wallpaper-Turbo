@@ -81,6 +81,19 @@ public class ForegroundWindowWatcherTests
     }
 
     [Fact]
+    public void WindowPauseWaitsForFirstFrameAfterGraceAndDuringSwap()
+    {
+        bool ready = false;
+        using var watcher = new ForegroundWindowWatcher(PauseMode.Maximized, () => ready);
+        watcher.ArmGracePeriod(TimeSpan.Zero);
+        Assert.False(watcher.CanPauseForWindow);
+        ready = true;
+        Assert.True(watcher.CanPauseForWindow);
+        ready = false;
+        Assert.False(watcher.CanPauseForWindow);
+    }
+
+    [Fact]
     public void ArmGracePeriod_SetsGracePeriodActive()
     {
         using var watcher = new ForegroundWindowWatcher(PauseMode.Maximized);

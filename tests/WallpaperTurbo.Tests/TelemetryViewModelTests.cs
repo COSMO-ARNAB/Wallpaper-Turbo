@@ -6,6 +6,32 @@ namespace WallpaperTurbo.Tests;
 public class TelemetryViewModelTests
 {
     [Fact]
+    public void GpuWarmupDoesNotShowAnErrorOrHideARealZero()
+    {
+        using var vm = new TelemetryViewModel();
+        var metrics = new TelemetryMetrics { IsGpuSampling = true };
+        vm.Update(metrics, true);
+        Assert.Equal("…", vm.GpuText);
+        metrics.IsGpuAvailable = true;
+        vm.Update(metrics, true);
+        Assert.Equal("0.0%", vm.GpuText);
+        vm.Update(metrics, false);
+        Assert.Equal("N/A", vm.GpuText);
+    }
+
+    [Fact]
+    public void MissingMemoryCategoryDoesNotDisableGpuCounters()
+    {
+        using var provider = new PerformanceCounterTelemetryProvider
+        {
+            GetInstances = category => category == "GPU Engine"
+                ? new[] { $"pid_{Environment.ProcessId}_luid_0_1_phys_0_eng_0_engtype_3D" }
+                : throw new InvalidOperationException("Memory category unavailable")
+        };
+        Assert.True(provider.Initialize(Environment.ProcessId));
+    }
+
+    [Fact]
     public void MissingVideoDoesNotDisplayGuessedFrameRate()
     {
         var entry = new WallpaperEntry { Fps = "60 FPS", Resolution = "3840 x 2160" };

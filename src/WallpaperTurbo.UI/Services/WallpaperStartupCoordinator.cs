@@ -478,7 +478,7 @@ public class WallpaperStartupCoordinator
         // Timeout — engine is still starting
         Log($"Readiness timeout after {ReadinessTimeout.TotalSeconds:0}s");
         StartupDiagnostics.LogWithMemory($"LaunchWithReadinessCheck TIMEOUT after {ReadinessTimeout.TotalSeconds:0}s");
-        _wallpaperService.SetExplicitPipeName(null);
+        // Keep the launch pipe pinned so a late first frame must come from this launch.
         return new StartupResult
         {
             IsEngineRunning = false,

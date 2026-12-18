@@ -158,7 +158,7 @@ public class WallpaperEntry : ObservableObject
             {
                 var bmp = new BitmapImage();
                 bmp.BeginInit();
-                bmp.UriSource = new Uri("pack://application:,,,/Assets/Branding/wallpaper-turbo.ico", UriKind.Absolute);
+                bmp.UriSource = new Uri("pack://application:,,,/Assets/Branding/wallpaper-turbo.png", UriKind.Absolute);
                 bmp.DecodePixelWidth = 320;
                 bmp.CacheOption = BitmapCacheOption.OnLoad;
                 bmp.EndInit();
@@ -383,6 +383,8 @@ public class WallpaperService
         private List<WallpaperEntry> _wallpapers = new();
         private readonly object _wallpaperLock = new();
         private int _activeWallpaperIndex = -1;
+        private int _pendingFrameIndex;
+        internal bool IsFrameReady { get; private set; }
         private int _lastActiveWallpaperIndex = -1;
         private string? _activeWallpaperId; // Track by ID for stability across reloads
         private bool _mockEngineRunning = false; // Mock engine status for SafeDebugMode
@@ -728,6 +730,7 @@ public class WallpaperService
         }
 
         bool isRunning = IsAppRunnerProcessAlive();
+        if (!isRunning) IsFrameReady = false;
 
         if (isRunning)
         {
@@ -781,8 +784,10 @@ public class WallpaperService
                     var root = doc.RootElement;
 
                     // Validate state is not stale: must have ProcessId matching a running AppRunner, and recent UpdatedAtUtc
-                    if (!ValidateStateFile(root))
+                    if (!ValidateStateFile(root) ||
+                        !MatchesLaunchPipe(root.TryGetProperty("IpcPipeName", out var pipe) ? pipe.GetString() ?? "" : ""))
                     {
+                        IsFrameReady = false;
                         // Stale state — clear cached pipe name so we don't retry a dead IPC
                         ClearCachedIpcPipeName();
                         return;
@@ -791,6 +796,11 @@ public class WallpaperService
                     if (root.TryGetProperty("ActiveWallpaperIndex", out var idxProp))
                     {
                         int index = idxProp.GetInt32();
+                        if (_pendingFrameIndex > 0 && index != _pendingFrameIndex)
+                            return;
+                        IsFrameReady = index > 0 && root.TryGetProperty("IsReady", out var ready) &&
+                            ready.ValueKind == JsonValueKind.True;
+                        if (IsFrameReady) _pendingFrameIndex = 0;
                         activeIndex = index;
                         if (index != _activeWallpaperIndex)
                         {
@@ -900,7 +910,7 @@ public class WallpaperService
 
         internal void SetStartupReconciliationPending(bool pending) => _startupReconciliationPending = pending;
 
-        private void InvalidateProcessProbeCache()
+        internal void InvalidateProcessProbeCache()
         {
             lock (_engineProbeLock)
             {
@@ -914,6 +924,8 @@ public class WallpaperService
             lock (_wallpaperLock)
             {
                 _activeWallpaperIndex = index;
+                _pendingFrameIndex = 0;
+                IsFrameReady = true;
                 _activeWallpaperId = wallpaper.Id;
                 UpdateActiveStates(index);
                 _lastStateFileWriteTime = stateFileWriteTime;
@@ -947,6 +959,13 @@ public class WallpaperService
             SessionStateChanged?.Invoke(this, session);
         }
 
+        internal Func<int, bool> IsRunnerPid { get; set; } = static pid =>
+        {
+            var processes = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
+            try { return processes.Any(p => p.Id == pid); }
+            finally { foreach (var process in processes) process.Dispose(); }
+        };
+
         private bool ValidateStateFile(JsonElement root)
         {
             try
@@ -958,10 +977,7 @@ public class WallpaperService
                     return false;
                 }
                 int statePid = pidProp.GetInt32();
-                var runnerProcesses = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
-                bool pidMatches = runnerProcesses.Any(p => p.Id == statePid);
-                foreach (var p in runnerProcesses) p.Dispose();
-                if (!pidMatches)
+                if (!IsRunnerPid(statePid))
                 {
                     Debug.WriteLine($"[WallpaperService] State PID {statePid} not running — stale");
                     return false;
@@ -970,13 +986,11 @@ public class WallpaperService
                 // Must have recent UpdatedAtUtc (within 10 minutes - heartbeat is 60s, window extended to avoid stale clears during brief hiccups)
                 if (root.TryGetProperty("UpdatedAtUtc", out var updatedProp))
                 {
-                    if (DateTime.TryParse(updatedProp.GetString(), out var updated))
+                    if (!updatedProp.TryGetDateTimeOffset(out var updated) ||
+                        DateTimeOffset.UtcNow - updated > TimeSpan.FromMinutes(10))
                     {
-                        if (DateTime.UtcNow - updated > TimeSpan.FromMinutes(10))
-                        {
-                            Debug.WriteLine($"[WallpaperService] State file older than 10 minutes ({updated}) — stale");
-                            return false;
-                        }
+                        Debug.WriteLine($"[WallpaperService] Invalid or stale timestamp ({updated})");
+                        return false;
                     }
                 }
                 else
@@ -1042,6 +1056,7 @@ public class WallpaperService
                     _activeWallpaperIndex = index;
                     UpdateActiveStates(index);
                     _mockEngineRunning = true;
+                    IsFrameReady = true;
 
                     if (index > 0 && index <= _wallpapers.Count)
                     {
@@ -1086,6 +1101,7 @@ public class WallpaperService
                 // Try to swap in real-time over IPC Named Pipe first (skip if fresh launch is forced)
                 if (!forceFreshLaunch && (await SendIpcCommandAsync($"swap {index}")) == "success")
                 {
+                    AwaitFirstFrame(index);
                     string targetPauseMode = pauseMode ?? ActivePauseProfile;
                     _ = UpdatePauseProfileAsync(targetPauseMode);
 
@@ -1151,6 +1167,7 @@ public class WallpaperService
                         // pings (via the explicit name) dial it — no race with the state file.
                         string launchPipe = CreateLaunchPipeName();
                         SetExplicitPipeName(launchPipe);
+                        AwaitFirstFrame(index);
                         string args = BuildAppRunnerArguments(index, mode, softDecode, isMuted, currentPid, launchPipe);
 
                         DiagnosticsService.SetAction($"Wallpaper Service Starting process: {args}");
@@ -1183,6 +1200,14 @@ public class WallpaperService
             }
         }
 
+        internal void AwaitFirstFrame(int index)
+        {
+            InvalidateProcessProbeCache();
+            _pendingFrameIndex = index;
+            IsFrameReady = false;
+            _lastStateFileWriteTime = DateTime.MinValue;
+        }
+
         internal async Task PersistLastActiveWallpaperIdAsync(string wallpaperId)
         {
             try
@@ -1210,6 +1235,8 @@ public class WallpaperService
     public async Task<bool> StopPlaybackAsync()
     {
         DiagnosticsService.SetAction("Wallpaper Service Stopping Playback");
+        _pendingFrameIndex = 0;
+        IsFrameReady = false;
         SetExplicitPipeName(null);
 
         if (DebugFlags.SafeDebugMode)

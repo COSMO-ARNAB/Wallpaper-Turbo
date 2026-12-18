@@ -32,6 +32,8 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
     }
 
     public bool IsSupported => _isSupported;
+    internal Func<string, string[]> GetInstances { get; init; } =
+        static category => new PerformanceCounterCategory(category).GetInstanceNames();
 
     public bool Initialize(int pid)
     {
@@ -65,10 +67,8 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
 
     private void RefreshCounters(int pid)
     {
-            // GPU Engine exposes one instance per process/physical engine pair.
-            // Reading all instances and grouping out the PID yields system-wide usage.
-            var engineCategory = new PerformanceCounterCategory("GPU Engine");
-            string[] engineInstances = engineCategory.GetInstanceNames();
+            // Keep the measurement scoped to the wallpaper engine.
+            string[] engineInstances = GetInstances("GPU Engine");
             var processEngineInstances = engineInstances
                 .Where(i => i.StartsWith($"pid_{pid}_", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
@@ -120,9 +120,22 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
                 }
             }
 
-            // Initialize new VRAM counters for this process
-            var memCategory = new PerformanceCounterCategory("GPU Process Memory");
-            string[] memInstances = memCategory.GetInstanceNames();
+            // Some drivers expose utilization without a dedicated memory counter.
+            try
+            {
+                RefreshMemoryCounters(pid);
+            }
+            catch (Exception ex)
+            {
+                Debug.WriteLine($"VRAM counters unavailable: {ex.Message}");
+                foreach (var info in _vramCounters) info.Counter.Dispose();
+                _vramCounters.Clear();
+            }
+    }
+
+    private void RefreshMemoryCounters(int pid)
+    {
+            string[] memInstances = GetInstances("GPU Process Memory");
             var memProcessInstances = memInstances
                 .Where(i => i.StartsWith($"pid_{pid}_", StringComparison.OrdinalIgnoreCase))
                 .ToArray();
@@ -188,6 +201,7 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
             }
 
             var engineValues = new Dictionary<string, (string EngineType, double Usage)>();
+            bool priming = false;
             foreach (var info in _gpuCounters)
             {
                 try
@@ -197,6 +211,7 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
                     if (!info.HasBaseline)
                     {
                         info.HasBaseline = true;
+                        priming = true;
                         continue;
                     }
                     if (!float.IsFinite(val) || val < 0) continue;
@@ -246,6 +261,9 @@ public class PerformanceCounterTelemetryProvider : ITelemetryProvider
             }
             else
             {
+                // A counter can disappear during a GPU switch. Reopen it on the next poll
+                // instead of keeping a broken handle for the 30-second discovery interval.
+                if (!priming) _isSupported = false;
                 metrics.GpuUsage = 0.0;
                 metrics.IsGpuAvailable = false;
                 metrics.VideoDecodeUsage = 0.0;

@@ -111,7 +111,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                         else
                         {
                             // Trigger background frame extraction, assigning temporary fallback placeholder
-                            wp.Thumbnail = "pack://application:,,,/Assets/Branding/wallpaper-turbo.ico";
+                            wp.Thumbnail = "pack://application:,,,/Assets/Branding/wallpaper-turbo.png";
                             wp.IsFallbackThumbnail = true;
                             
                             var wpCopy = wp;
@@ -252,7 +252,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
                             bool hasExisting = File.Exists(wp.Thumbnail) && !wp.Thumbnail.StartsWith("pack://");
                             if (!hasExisting)
                             {
-                                wp.Thumbnail = "pack://application:,,,/Assets/Branding/wallpaper-turbo.ico"; // Temporary default placeholder
+                                wp.Thumbnail = "pack://application:,,,/Assets/Branding/wallpaper-turbo.png"; // Temporary default placeholder
                                 wp.IsFallbackThumbnail = true;
                             }
                             else
@@ -400,7 +400,7 @@ public class WallpaperLibraryService : IWallpaperLibraryService
             }
 
             // Create transient manifest entry using App default icon as a placeholder
-            string placeholderThumb = "pack://application:,,,/Assets/Branding/wallpaper-turbo.ico";
+            string placeholderThumb = "pack://application:,,,/Assets/Branding/wallpaper-turbo.png";
             var newWp = new WallpaperEntry
             {
                 Id = guid,

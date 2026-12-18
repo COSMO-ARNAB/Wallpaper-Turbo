@@ -24,6 +24,8 @@ Branch `proto-v2.0.0`. The working tree contains changes for first-frame readine
 
 ## Work Log
 
+- **2026-12-16** — Gated fullscreen auto-pause on first-frame readiness, surfaced GPU warmup sampling (`…`) vs `N/A`, hardened counter retry and engine state recovery, and updated core/engine unit tests.
+
 - **2026-12-16** — Switched dashboard and settings branding to shared vector geometry (`BrandMark.xaml`), exported multi-size W icons (`export-brand-icon.ps1`), updated installer welcome art and `blue-dawn-dashboard.png`, and removed window icon extraction override (`MainWindow`).
 
 - **2026-12-16** — Prebuilt the VLC plugin cache during installer builds and excluded `libvlc\` from single-file bundles before bundle selection (`build-installer.bat`, `release.yml`, `build-vlc-cache.ps1`, `validate-release.ps1`).

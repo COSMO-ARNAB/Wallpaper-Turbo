@@ -34,7 +34,8 @@ public partial class TelemetryViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _renderer = "None";
 
     public string CpuText => IsCpuAvailable ? $"{CpuUsage:0.0}%" : "N/A";
-    public string GpuText => IsGpuAvailable ? $"{GpuUsage:0.0}%" : "N/A";
+    private bool _isGpuSampling;
+    public string GpuText => IsGpuAvailable ? $"{GpuUsage:0.0}%" : _isGpuSampling ? "…" : "N/A";
     public string VideoDecodeText => IsVideoDecodeAvailable ? $"{VideoDecodeUsage:0.0}%" : "N/A";
     public string Gpu3DAssistText => IsGpu3DAssistAvailable ? $"{Gpu3DAssistUsage:0.0}%" : "N/A";
     public string RamText => IsRamAvailable ? $"{RamUsageGb:0.00} GB" : "N/A";
@@ -46,6 +47,7 @@ public partial class TelemetryViewModel : ObservableObject, IDisposable
         IsEngineRunning = isEngineRunning;
         IsCpuAvailable = isEngineRunning && metrics.IsCpuAvailable;
         IsGpuAvailable = isEngineRunning && metrics.IsGpuAvailable;
+        _isGpuSampling = isEngineRunning && metrics.IsGpuSampling;
         IsVideoDecodeAvailable = isEngineRunning && metrics.IsVideoDecodeAvailable;
         IsGpu3DAssistAvailable = isEngineRunning && metrics.IsGpu3DAssistAvailable;
         IsRamAvailable = isEngineRunning && metrics.IsRamAvailable;

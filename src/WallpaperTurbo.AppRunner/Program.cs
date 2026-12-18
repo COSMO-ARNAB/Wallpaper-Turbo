@@ -1251,7 +1251,8 @@ internal static class Program
                 });
             };
 
-            _foregroundWatcher = new ForegroundWindowWatcher(pauseMode);
+            _foregroundWatcher = new ForegroundWindowWatcher(pauseMode,
+                static () => _activePipeline?.IsFirstFrameRendered == true);
             _foregroundWatcher.ArmGracePeriod(TimeSpan.FromSeconds(3));
             _foregroundWatcher.ExcludedPid = _uiPid;
             Console.WriteLine($"[Performance] Active Performance Pause Mode: {pauseMode}");

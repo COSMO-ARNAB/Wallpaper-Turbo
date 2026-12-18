@@ -111,7 +111,9 @@ public sealed class HardwareDecodePipeline
             //
             // Use installed VLC runtime.
             //
+            var startup = Stopwatch.StartNew();
             LibVLCSharp.Shared.Core.Initialize(vlcPath);
+            var nativeMs = startup.ElapsedMilliseconds;
 
             //
             // IMPORTANT:
@@ -202,9 +204,12 @@ public sealed class HardwareDecodePipeline
 
             string[] args = argsList.ToArray();
 
+            startup.Restart();
             _libVLC =
                 new LibVLC(args);
+            var instanceMs = startup.ElapsedMilliseconds;
 
+            startup.Restart();
             _mediaPlayer =
                 new MediaPlayer(_libVLC)
                 {
@@ -226,6 +231,8 @@ public sealed class HardwareDecodePipeline
             //
             _mediaPlayer.Fullscreen =
                 false;
+            Console.WriteLine($"[Startup] VLC native load {nativeMs} ms, instance {instanceMs} ms, player {startup.ElapsedMilliseconds} ms, " +
+                $"plugin cache present={File.Exists(Path.Combine(vlcPath, "plugins", "plugins.dat"))}");
 
         }
     }

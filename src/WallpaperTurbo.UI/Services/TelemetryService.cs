@@ -12,6 +12,7 @@ public class TelemetryMetrics
     public bool IsCpuAvailable { get; set; }
     public double GpuUsage { get; set; }
     public bool IsGpuAvailable { get; set; }
+    public bool IsGpuSampling { get; set; }
     public double VideoDecodeUsage { get; set; }
     public bool IsVideoDecodeAvailable { get; set; }
     public double Gpu3DAssistUsage { get; set; }
@@ -20,6 +21,7 @@ public class TelemetryMetrics
     {
         CpuUsage = GpuUsage = VideoDecodeUsage = Gpu3DAssistUsage = RamUsageGb = VramUsageGb = 0;
         IsCpuAvailable = IsGpuAvailable = IsVideoDecodeAvailable = false;
+        IsGpuSampling = false;
         IsGpu3DAssistAvailable = IsRamAvailable = IsVramAvailable = false;
     }
     public double RamUsageGb { get; set; }
@@ -48,6 +50,8 @@ public class TelemetryService
     private int _lastAppRunnerPid = -1;
     private ITelemetryProvider _provider = null!;
     private int _fallbackPolls;
+    private int _samplingPid = -1;
+    private int _missingGpuSamples;
 
     // Win32 Helpers for WorkerW & DWM
     [DllImport("user32.dll", SetLastError = true)]
@@ -101,6 +105,7 @@ public class TelemetryService
     {
         _timer.Stop();
         _provider?.Reset();
+        _lastAppRunnerPid = -1;
     }
 
     private volatile bool _isPaused;
@@ -127,6 +132,7 @@ public class TelemetryService
             IsCpuAvailable = source.IsCpuAvailable,
             GpuUsage = source.GpuUsage,
             IsGpuAvailable = source.IsGpuAvailable,
+            IsGpuSampling = source.IsGpuSampling,
             VideoDecodeUsage = source.VideoDecodeUsage,
             IsVideoDecodeAvailable = source.IsVideoDecodeAvailable,
             Gpu3DAssistUsage = source.Gpu3DAssistUsage,
@@ -222,6 +228,11 @@ public class TelemetryService
                 if (isRunning && runner != null)
                 {
                     int pid = runner.Id;
+                    if (_samplingPid != pid)
+                    {
+                        _samplingPid = pid;
+                        _missingGpuSamples = 0;
+                    }
                     
                     // Initialize or update Performance Counters if PID has changed
                     if (pid != _lastAppRunnerPid)
@@ -254,7 +265,8 @@ public class TelemetryService
                         }
                     }
 
-                    if (_provider is FallbackTelemetryProvider && ++_fallbackPolls >= 5)
+                    if (_provider is FallbackTelemetryProvider &&
+                        ++_fallbackPolls >= (_missingGpuSamples < 5 ? 2 : 5))
                     {
                         var primary = new PerformanceCounterTelemetryProvider();
                         if (primary.Initialize(pid))
@@ -292,6 +304,8 @@ public class TelemetryService
                     // Never present metadata or assumed values as live measurements.
                     lock (_metricsLock)
                     {
+                        _missingGpuSamples = _metrics.IsGpuAvailable ? 0 : Math.Min(6, _missingGpuSamples + 1);
+                        _metrics.IsGpuSampling = _missingGpuSamples is > 0 and <= 5;
                         _metrics.Fps = 0;
                         _metrics.IsFpsAvailable = false;
                         _metrics.Renderer = "Unavailable";
@@ -301,6 +315,7 @@ public class TelemetryService
                 else
                 {
                     // Clean up and clear counter cache in idle state
+                    _samplingPid = -1;
                     if (_lastAppRunnerPid != -1)
                     {
                         _provider?.Reset();

@@ -56,9 +56,14 @@ public sealed class ForegroundWindowWatcher : IDisposable
 
     public bool IsInGracePeriod => DateTime.UtcNow.Ticks < Interlocked.Read(ref _gracePeriodUntilTicks);
 
-    public ForegroundWindowWatcher(PauseMode mode = PauseMode.Maximized)
+    private readonly Func<bool>? _hasDisplayedFrame;
+    // Freezing before the first frame prevents the engine from ever announcing readiness.
+    public bool CanPauseForWindow => _hasDisplayedFrame?.Invoke() ?? true;
+
+    public ForegroundWindowWatcher(PauseMode mode = PauseMode.Maximized, Func<bool>? hasDisplayedFrame = null)
     {
         _pauseMode = mode;
+        _hasDisplayedFrame = hasDisplayedFrame;
         ArmGracePeriod(TimeSpan.FromSeconds(3));
         _watcherTask = Task.Run(() => WatchLoopAsync(_cts.Token));
     }
@@ -79,7 +84,7 @@ public sealed class ForegroundWindowWatcher : IDisposable
                     {
                         isObscured = true;
                     }
-                    else
+                    else if (CanPauseForWindow)
                     {
                         IntPtr fgHwnd = GetForegroundWindow();
                         if (fgHwnd != IntPtr.Zero)
