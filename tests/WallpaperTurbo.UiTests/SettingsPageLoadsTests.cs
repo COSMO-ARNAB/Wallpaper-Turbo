@@ -94,6 +94,7 @@ public class SettingsPageLoadsTests
                 resources.MergedDictionaries.Add(new ControlsDictionary());
                 resources.MergedDictionaries.Add(LoadDictionary("Theme/NeonTechStyle.xaml"));
                 resources.MergedDictionaries.Add(LoadDictionary("Theme/TechieStyles.xaml"));
+                resources["BoolToVisConverter"] = new BooleanToVisibilityConverter();
                 app.Resources = resources;
                 _app = app;
             });
@@ -107,6 +108,68 @@ public class SettingsPageLoadsTests
         public string SelectedCategory { get; set; } = "All";
         public WallpaperEntry[] FilteredWallpapers { get; init; } = [];
         public required ICommand PlayWallpaperCommand { get; init; }
+    }
+
+    [Fact]
+    public void Notifications_UseNeutralColorsInBothLayouts()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            foreach (UserControl layout in new UserControl[] { new TechieLayoutView(), new MinimalLayoutView() })
+            {
+                var banner = Assert.IsType<Border>(layout.FindName("UpdateBanner"));
+                Assert.Null(banner.Effect);
+                var icon = Assert.IsType<Wpf.Ui.Controls.SymbolIcon>(layout.FindName("UpdateIcon"));
+                Assert.Equal("#FFEFF6FF", icon.Foreground.ToString());
+                var dialog = Assert.IsType<WallpaperTurbo.UI.Controls.AppDialog>(layout.FindName("ActionDialog"));
+                var progress = Assert.IsType<ProgressBar>(dialog.FindName("ImportProgress"));
+                Assert.Equal("#FFEFF6FF", progress.Foreground.ToString());
+                layout.DataContext = new { IsDialogVisible = true, IsImporting = true, ImportProgressPercent = 50d };
+                dialog.Measure(new Size(436, 400));
+                dialog.Arrange(new Rect(0, 0, 436, 400));
+                dialog.UpdateLayout();
+                UiDispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                Assert.Equal(Visibility.Visible, progress.Visibility);
+                Assert.Equal(50, progress.Value);
+                var indicator = Assert.IsType<Border>(progress.Template.FindName("PART_Indicator", progress));
+                Assert.True(progress.ActualWidth > 0);
+                Assert.Equal(progress.ActualWidth / 2, indicator.ActualWidth, 1);
+                if (layout is TechieLayoutView)
+                {
+                    var download = Assert.IsType<ProgressBar>(layout.FindName("DownloadProgress"));
+                    Assert.Equal(progress.Foreground.ToString(), download.Foreground.ToString());
+                }
+            }
+        });
+    }
+
+    [Fact]
+    public void FirstRunAndDialogs_ExposeOnlyRelevantActions()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var first = new WallpaperTurbo.UI.Controls.FirstWallpaper();
+            var choose = Assert.IsType<Button>(first.FindName("ChooseFiles"));
+            Assert.Equal("DataContext.ImportWallpaperCommand", choose.GetBindingExpression(Button.CommandProperty)!.ParentBinding.Path.Path);
+            var dialog = new WallpaperTurbo.UI.Controls.AppDialog();
+            var confirm = Assert.IsType<Button>(dialog.FindName("ConfirmAction"));
+            // Let nested style triggers finish after the initial DataBind queue drains.
+            dialog.DataContext = new { IsImporting = true };
+            UiDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Equal(Visibility.Collapsed, confirm.Visibility);
+            dialog.DataContext = new { IsImporting = false, IsDialogCancelVisible = false, IsDialogApplyVisible = true, DialogTitle = "Added to your library", DialogMessage = "Use “Moonlight” as your desktop wallpaper?" };
+            UiDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Equal(Visibility.Collapsed, confirm.Visibility);
+            dialog.DataContext = new { IsDeleteDialog = true, DialogActionText = "Delete" };
+            UiDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Equal(Visibility.Visible, confirm.Visibility);
+            Assert.Equal("Delete", confirm.Content);
+            dialog.DataContext = new { DialogActionText = "Install update" };
+            UiDispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Assert.Equal("Install update", confirm.Content);
+        });
     }
 
     [Fact]
@@ -130,6 +193,8 @@ public class SettingsPageLoadsTests
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             popup.Measure(new Size(700, 520));
             popup.Arrange(new Rect(0, 0, 700, 520));
+            Assert.DoesNotContain(VisualDescendants(popup).OfType<TextBlock>(),
+                text => text.Foreground?.ToString() == "#FFA6F8FC");
             popup.UpdateLayout();
             Assert.Equal(Visibility.Visible, list.Visibility);
             Assert.Equal(notes.Length, list.Items.Count);
@@ -332,6 +397,20 @@ public class SettingsPageLoadsTests
                 Assert.Equal(new Thickness(0), openSurface.BorderThickness);
                 var previews = Assert.IsType<ListBox>(settingsView.FindName("LayoutChoices"));
                 Assert.True(previews.ActualHeight > 175);
+                foreach (var option in previews.Items.Cast<ListBoxItem>())
+                {
+                    previews.SelectedItem = option;
+                    window.UpdateLayout();
+                    var previewSample = Assert.Single(VisualDescendants(option).OfType<Viewbox>());
+                    Assert.Equal(Stretch.Uniform, previewSample.Stretch);
+                    Assert.True(previewSample.ActualWidth > 0 && previewSample.ActualHeight > 0);
+                    Assert.DoesNotContain(
+                        VisualDescendants(option).OfType<Image>(),
+                        img => img.Source?.ToString().Contains("/LayoutPreviews/", StringComparison.OrdinalIgnoreCase) == true);
+                    var check = Assert.IsType<Border>(option.Template.FindName("Check", option));
+                    Assert.True(check.IsVisible);
+                    Assert.Equal(option.Tag, previews.SelectedValue);
+                }
 
                 Assert.IsType<RadioButton>(settingsView.FindName("PlaybackTab")).IsChecked = true;
                 window.UpdateLayout();
@@ -623,6 +702,12 @@ public class SettingsPageLoadsTests
         public bool MuteWallpaperAudio { get; set; }
     }
 
+    private sealed class PreviewBackdropState
+    {
+        public string SelectedGlassBackdrop { get; set; } = "None";
+        public string SelectedLayout { get; set; } = "Minimal";
+    }
+
     [Fact]
     public void MinimalSettings_CheckAnimatesAndUpdateActionsKeepTheirCommands()
     {
@@ -905,6 +990,194 @@ public class SettingsPageLoadsTests
             comboBox.ApplyTemplate();
             comboBox.Measure(new Size(200, 40));
             comboBox.UpdateLayout();
+        });
+    }
+
+    [Fact]
+    public void SolidBackdrop_KeepsWindowAndCardsOpaqueAndDisablesOpacityRow()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var presentation = new PreviewPresentation
+            {
+                IsWallpaperVisible = true,
+                BackdropMode = WindowBackdropMode.None
+            };
+            var layout = new MinimalLayoutView();
+            var card = new Border { Style = (Style)layout.Resources["Card"] };
+            var settingsTemplate = Assert.IsType<DataTemplate>(layout.Resources[new DataTemplateKey(typeof(SettingsViewModel))]);
+            var settings = Assert.IsType<SettingsView>(settingsTemplate.LoadContent());
+            settings.DataContext = new PreviewBackdropState();
+            var root = new Grid();
+            root.Children.Add(layout);
+            root.Children.Add(card);
+            root.Children.Add(settings);
+            var window = new Window
+            {
+                DataContext = new { Presentation = presentation },
+                Content = root,
+                Width = 1100,
+                Height = 840,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            window.Resources.MergedDictionaries.Add(layout.Resources);
+            window.Show();
+            try
+            {
+                window.UpdateLayout();
+                var cover = Assert.IsType<Border>(layout.FindName("MicaBackgroundCover"));
+                Assert.Equal(Visibility.Visible, cover.Visibility);
+                var cardBrush = Assert.IsType<SolidColorBrush>(card.Background);
+                Assert.Equal(byte.MaxValue, cardBrush.Color.A);
+
+                var opacityRow = Assert.IsType<HeaderedContentControl>(settings.FindName("OpacityRow"));
+                Assert.False(opacityRow.IsEnabled);
+
+                var backdropChoices = Assert.IsType<ListBox>(settings.FindName("BackdropChoices"));
+                var solidItem = backdropChoices.Items.Cast<ListBoxItem>().Single(item => Equals(item.Tag, "None"));
+                solidItem.ApplyTemplate();
+                var finish = VisualDescendants(solidItem).OfType<Border>().Single(b => b.Name == "Finish");
+                var solidPreviewBrush = Assert.IsType<SolidColorBrush>(finish.Background);
+                Assert.Equal(byte.MaxValue, solidPreviewBrush.Color.A);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void MinimalAppearance_UsesUnifiedBadgesAndLiveLayoutSamples()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var layout = new MinimalLayoutView();
+            var settingsTemplate = Assert.IsType<DataTemplate>(layout.Resources[new DataTemplateKey(typeof(SettingsViewModel))]);
+            var settings = Assert.IsType<SettingsView>(settingsTemplate.LoadContent());
+            var entry = new WallpaperEntry { Title = "into-blue.3840x2160", Resolution = "3840 x 2160" };
+            var window = new Window
+            {
+                DataContext = new
+                {
+                    Presentation = new PreviewPresentation { BackdropMode = WindowBackdropMode.Transient },
+                    Dashboard = new { CurrentWallpaper = entry, RecentPreview = new[] { entry } }
+                },
+                Content = settings,
+                Width = 1100,
+                Height = 840,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            window.Resources.MergedDictionaries.Add(layout.Resources);
+            window.Show();
+            try
+            {
+                var layoutChoices = Assert.IsType<ListBox>(settings.FindName("LayoutChoices"));
+                var minimalItem = layoutChoices.Items.Cast<ListBoxItem>().Single(item => Equals(item.Tag, "Minimal"));
+                var techieItem = layoutChoices.Items.Cast<ListBoxItem>().Single(item => Equals(item.Tag, "Techie"));
+                Assert.NotNull(minimalItem.Template.FindName("Check", minimalItem));
+                Assert.IsType<Border>(minimalItem.Template.FindName("Check", minimalItem));
+                Assert.Empty(VisualDescendants(layoutChoices).OfType<Image>().Where(img =>
+                    img.Source?.ToString().Contains("LayoutPreviews", StringComparison.OrdinalIgnoreCase) == true));
+                Assert.Contains(VisualDescendants(minimalItem).OfType<TextBlock>(), t => t.Text == "Into Blue");
+                var techieHeaderNav = VisualDescendants(techieItem).OfType<FrameworkElement>().Single(e => e.Name == "MinimalHeaderNav");
+                Assert.Equal(Visibility.Collapsed, techieHeaderNav.Visibility);
+
+                Assert.IsType<RadioButton>(settings.FindName("PerformanceTab")).IsChecked = true;
+                window.UpdateLayout();
+                var adapterPanel = Assert.IsType<Border>(settings.FindName("AdapterPanel"));
+                Assert.Equal(0, adapterPanel.Padding.Left);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void MinimalDashboard_ExpandedPreviewUsesFullOpaqueOverlayAndImportHasName()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var view = new DashboardView
+            {
+                DataContext = new { HasWallpapers = true, IsLoading = false }
+            };
+            view.Measure(new Size(1100, 760));
+            view.Arrange(new Rect(0, 0, 1100, 760));
+            view.UpdateLayout();
+
+            var preview = Assert.IsType<Button>(view.FindName("ExpandedPreview"));
+            preview.Visibility = Visibility.Visible;
+            preview.ApplyTemplate();
+            preview.Measure(new Size(1100, 760));
+            preview.Arrange(new Rect(0, 0, 1100, 760));
+            preview.UpdateLayout();
+            var surface = Assert.IsType<Border>(preview.Template.FindName("PreviewOverlaySurface", preview));
+            Assert.True(Assert.IsType<SolidColorBrush>(surface.Background).Color.A >= 240);
+
+            var importButton = VisualDescendants(view).OfType<Button>()
+                .Single(b => VisualDescendants(b).OfType<TextBlock>().Any(t => t.Text == "Import wallpaper"));
+            Assert.Equal("Import wallpaper", AutomationProperties.GetName(importButton));
+        });
+    }
+
+    [Fact]
+    public void TechieViews_FixNavigationControlsAndTelemetryBindings()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var layout = new TechieLayoutView();
+            layout.Measure(new Size(1240, 780));
+            layout.Arrange(new Rect(0, 0, 1240, 780));
+            layout.UpdateLayout();
+            var navPanel = VisualDescendants(layout).OfType<StackPanel>()
+                .First(panel => VisualDescendants(panel).OfType<Button>().Any(b => Equals(b.Content, "Dashboard")));
+            Assert.Empty(VisualDescendants(navPanel).OfType<RadioButton>());
+            Assert.Contains(VisualDescendants(navPanel).OfType<Button>(), b => Equals(b.Content, "Dashboard"));
+            Assert.DoesNotContain(VisualDescendants(layout).OfType<TextBlock>(), t => t.Text == "01:24" || t.Text == "03:47");
+            var footerRes = VisualDescendants(layout).OfType<TextBlock>()
+                .FirstOrDefault(t => t.Text == "3840 x 2160");
+            Assert.Null(footerRes);
+
+            var dash = new TechieDashboardView();
+            var window = new Window
+            {
+                DataContext = new { HasWallpapers = true, IsLoading = false, UptimeText = "01:02:03", ActiveRendererText = "None" },
+                Content = dash,
+                Width = 1100,
+                Height = 760,
+                Left = -10000,
+                Top = -10000,
+                ShowActivated = false,
+                ShowInTaskbar = false
+            };
+            window.Show();
+            window.UpdateLayout();
+            try
+            {
+                var settingsButton = VisualDescendants(dash).OfType<Button>()
+                    .Single(b => VisualDescendants(b).OfType<TextBlock>().Any(t => t.Text == "Settings"));
+                Assert.Single(VisualDescendants(settingsButton).OfType<Wpf.Ui.Controls.SymbolIcon>());
+                Assert.All(VisualDescendants(dash).OfType<Wpf.Ui.Controls.ProgressRing>(),
+                    ring => Assert.Equal(Visibility.Visible, ring.CoverRingVisibility));
+                Assert.Contains(VisualDescendants(dash).OfType<TextBlock>(), t => t.Text == "01:02:03");
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 }
