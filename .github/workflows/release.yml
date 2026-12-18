@@ -47,6 +47,9 @@ jobs:
       run: |
         dotnet publish src/WallpaperTurbo.UI/WallpaperTurbo.UI.csproj -c Release -r win-x64 -p:Platform=x64 -p:Version=${{ env.RELEASE_VERSION }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:PublishReadyToRun=true -o ${{ github.workspace }}/publish/
 
+    - name: Generate VLC plugin cache
+      run: pwsh -NoProfile -File scripts/build-vlc-cache.ps1 -PublishDir publish
+
     - name: Install Inno Setup
       run: choco install innosetup
 

@@ -16,11 +16,16 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
-  <Target Name="ExcludeLibVlcFromSingleFile" BeforeTargets="GenerateSingleFileBundle">
+  <!-- .NET 8 snapshots the bundle inputs before GenerateSingleFileBundle runs. -->
+  <Target Name="ExcludeLibVlcFromSingleFile" BeforeTargets="_ComputeFilesToBundle">
     <ItemGroup>
-      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.FullPath)').Contains('libvlc'))">
+      <ResolvedFileToPublish Update="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').StartsWith('libvlc\'))">
         <ExcludeFromSingleFile>true</ExcludeFromSingleFile>
       </ResolvedFileToPublish>
     </ItemGroup>
+  </Target>
+  <Target Name="CheckLibVlcBundle" BeforeTargets="GenerateSingleFileBundle" Condition="'$(PublishSingleFile)' == 'true'">
+    <Error Condition="$([System.String]::Copy('%(FilesToBundle.RelativePath)').StartsWith('libvlc\'))"
+           Text="VLC must remain external to the single-file executable." />
   </Target>
 </Project>

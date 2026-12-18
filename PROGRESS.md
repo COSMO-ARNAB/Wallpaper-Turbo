@@ -2,6 +2,8 @@
 
 ## v2.0.0
 
+- [x] Gate dashboard playback status on first-frame readiness and prebuild the VLC plugin cache for installers.
+
 - [x] Implement the approved Midnight Ocean popup with scrollable offline release notes.
 
 Branch `proto-v2.0.0`. The working tree contains changes for first-frame readiness, wallpaper transitions, and the version bump.
@@ -20,6 +22,7 @@ Branch `proto-v2.0.0`. The working tree contains changes for first-frame readine
 
 ## Work Log
 
+- **2026-12-16** — Prebuilt the VLC plugin cache during installer builds and excluded `libvlc\` from single-file bundles before bundle selection (`build-installer.bat`, `release.yml`, `build-vlc-cache.ps1`, `validate-release.ps1`).
 - **2026-12-15** — Updated signed release workflow, PowerShell 5.1/7-compatible `publish-signed-release.ps1`, manifest validation, and `v2.0.0` What's New design docs/previews (with `"Got it"` removed from `docs/whats-new/v2.0.0-popup.png`).
 - **2026-12-15** — Hardened updater (signature enforcement, resume/cache retention, process shutdown/mutex handoff, UTF-8 BOM safety) and redesigned the Inno Setup 6.7.3 installer with native Midnight Ocean dark styling (`installer.iss`, `WizardWelcomeOcean.png`, `MidnightOceanSetupBack.png`).
 - **2026-12-15** — Fixed engine cold-start adoption, windowless AppRunner launches (`CreateAppRunnerStartInfo`), fullscreen watchdog pause filtering, power/battery-saver gating, telemetry identification, GPU preference resolution, and host-isolated unit tests.

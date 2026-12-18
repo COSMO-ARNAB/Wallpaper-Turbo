@@ -23,6 +23,10 @@ foreach ($path in @($InstallerPath, $ManifestPath)) {
 
 $uiPath = Join-Path $PublishDir "WallpaperTurbo.UI.exe"
 $runnerPath = Join-Path $PublishDir "WallpaperTurbo.AppRunner.exe"
+$cachePath = Join-Path $PublishDir 'libvlc\win-x64\plugins\plugins.dat'
+if (!(Test-Path -LiteralPath $cachePath -PathType Leaf) -or (Get-Item -LiteralPath $cachePath).Length -eq 0) {
+    throw "Missing or empty VLC plugin cache: $cachePath"
+}
 foreach ($path in @($uiPath, $runnerPath)) {
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing published executable: $path" }
 }

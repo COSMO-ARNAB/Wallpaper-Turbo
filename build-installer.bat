@@ -27,6 +27,10 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b %ERRORLEVEL%
 )
 
+echo Generating VLC plugin cache...
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0scripts\build-vlc-cache.ps1" -PublishDir "%~dp0publish"
+if errorlevel 1 exit /b 1
+
 echo [4/6] Compiling Inno Setup Script...
 set "ISCC_CMD=iscc"
 where iscc >nul 2>nul
