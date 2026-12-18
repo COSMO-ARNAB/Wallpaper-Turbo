@@ -28,6 +28,8 @@ Branch `proto-v2.0.0`. The working tree contains changes for first-frame readine
 
 ## Work Log
 
+- **2026-12-18** — Converted Techie sidebar navigation items to `Button` with `IsNavActive`, fixed Pause/Play style trigger precedence, replaced static playback timer/renderer strings with live bindings, aligned `SYSTEM HUB`, enabled `ProgressRing` tracks, and bound Techie `Uptime`.
+
 - **2026-12-18** — Replaced Appearance static layout JPEGs with live clipped backdrop-aware previews, unified selection checkmarks, enforced opaque Solid mode surfaces and disabled opacity row, fixed `DashboardViewModel.RecentPreview` in-place sync, full opaque `ExpandedPreview`, Minimal library spacing, and adapter heading alignment.
 
 - **2026-12-16** — Unified shared `AppDialog`, `FirstWallpaper`, `WallpaperActions`, import progress/cancellation, and delete confirmation flow across Minimal and Techie layouts (`MainViewModelImportDialogTests`).

@@ -1,7 +1,8 @@
 <ResourceDictionary 
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml">
+    xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+    xmlns:views="clr-namespace:WallpaperTurbo.UI.Views">
 
     <!-- ========================================== -->
     <!-- TECHIE DESIGN SYSTEM TOKENS                -->
@@ -135,18 +136,19 @@
         </Setter>
     </Style>
 
-    <Style x:Key="SidebarButtonStyle" TargetType="RadioButton">
+    <Style x:Key="SidebarButtonStyle" TargetType="Button">
         <Setter Property="Height" Value="38" />
         <Setter Property="Margin" Value="12,2,12,2" />
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Cursor" Value="Hand" />
         <Setter Property="FontFamily" Value="Segoe UI Variable Display, Inter, Segoe UI" />
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
         <Setter Property="Template">
             <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
+                <ControlTemplate TargetType="Button">
                     <Border x:Name="Border" 
                             Background="{TemplateBinding Background}" 
                             CornerRadius="10" 
@@ -180,7 +182,7 @@
                         </Grid>
                     </Border>
                     <ControlTemplate.Triggers>
-                        <Trigger Property="IsChecked" Value="True">
+                        <Trigger Property="views:TechieLayoutView.IsNavActive" Value="True">
                             <Setter TargetName="Border" Property="Background" Value="{StaticResource SidebarSelectionGradient}" />
                             <Setter TargetName="Indicator" Property="Background" Value="{StaticResource ActivePurpleBrush}" />
                             <Setter TargetName="Icon" Property="Filled" Value="True" />
@@ -194,7 +196,7 @@
                         <MultiTrigger>
                             <MultiTrigger.Conditions>
                                 <Condition Property="IsMouseOver" Value="True" />
-                                <Condition Property="IsChecked" Value="False" />
+                                <Condition Property="views:TechieLayoutView.IsNavActive" Value="False" />
                             </MultiTrigger.Conditions>
                             <Setter TargetName="Icon" Property="Foreground" Value="{StaticResource ActiveCyanBrush}" />
                         </MultiTrigger>

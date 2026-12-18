@@ -8,10 +8,12 @@
              xmlns:vm="clr-namespace:WallpaperTurbo.UI.ViewModels"
              xmlns:views="clr-namespace:WallpaperTurbo.UI.Views"
              xmlns:models="clr-namespace:WallpaperTurbo.UI.Models"
+             xmlns:conv="clr-namespace:WallpaperTurbo.UI.Converters"
              mc:Ignorable="d"
              d:DesignHeight="780" d:DesignWidth="1240">
 
     <UserControl.Resources>
+        <conv:DashboardTitleConverter x:Key="TechieTitleConverter" />
         <DataTemplate DataType="{x:Type vm:DashboardViewModel}">
             <views:TechieDashboardView />
         </DataTemplate>
@@ -54,19 +56,8 @@
 
                 <!-- BRAND LOGO HEADER -->
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="20,12,20,16">
-                    <!-- Official brand logo image replacing mockup vector path with crisp HighQuality scaling and snapping -->
-                    <Image Source="../../Assets/Branding/wallpaper-turbo.png"
-                           Width="42" 
-                           Height="42" 
-                           Margin="0,0,12,0" 
-                           UseLayoutRounding="True"
-                           SnapsToDevicePixels="True"
-                           RenderOptions.BitmapScalingMode="HighQuality">
-                        <Image.Effect>
-                            <DropShadowEffect Color="{StaticResource ActiveCyanColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.4" />
-                        </Image.Effect>
-                    </Image>
-                    
+                    <Image Source="{StaticResource WallpaperTurboMark}" Width="42" Height="42" Margin="0,0,12,0"
+                           UseLayoutRounding="True" SnapsToDevicePixels="True"/>
                     <StackPanel VerticalAlignment="Center">
                         <!-- Main Title -->
                         <TextBlock Text="WALLPAPER" FontSize="15" FontWeight="ExtraBold" Foreground="#FFFFFF" />
@@ -79,14 +70,14 @@
                 <!-- NAVIGATION BUTTON LIST -->
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled" Focusable="False">
                     <StackPanel Margin="0,0,0,10">
-                        <RadioButton Content="Dashboard" Tag="Home24" IsChecked="{Binding IsDashboardActive, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Dashboard" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="Library" Tag="Library24" IsChecked="{Binding IsLibraryActive, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Library" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="Playlists" Tag="Play24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Playlists" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="Monitor Setup" Tag="Desktop24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Monitor Setup" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="Engine" Tag="Power24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Engine" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="Performance" Tag="Flash24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Performance" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="Settings" Tag="Settings24" IsChecked="{Binding IsSettingsActive, Mode=OneWay}" Command="{Binding NavigateCommand}" CommandParameter="Settings" Style="{StaticResource SidebarButtonStyle}" />
-                        <RadioButton Content="About" Tag="Info24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="About" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Dashboard" Tag="Home24" views:TechieLayoutView.IsNavActive="{Binding IsDashboardActive}" Command="{Binding NavigateCommand}" CommandParameter="Dashboard" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Library" Tag="Library24" views:TechieLayoutView.IsNavActive="{Binding IsLibraryActive}" Command="{Binding NavigateCommand}" CommandParameter="Library" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Playlists" Tag="Play24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Playlists" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Monitor Setup" Tag="Desktop24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Monitor Setup" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Engine" Tag="Power24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Engine" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Performance" Tag="Flash24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="Performance" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="Settings" Tag="Settings24" views:TechieLayoutView.IsNavActive="{Binding IsSettingsActive}" Command="{Binding NavigateCommand}" CommandParameter="Settings" Style="{StaticResource SidebarButtonStyle}" />
+                        <Button Content="About" Tag="Info24" Command="{Binding ShowFeatureComingSoonCommand}" CommandParameter="About" Style="{StaticResource SidebarButtonStyle}" />
                     </StackPanel>
                 </ScrollViewer>
 
@@ -117,28 +108,64 @@
 
                         <!-- Media Title & Specs -->
                         <StackPanel Grid.Row="1" Margin="0,0,0,8">
-                            <TextBlock Text="{Binding ActiveWallpaperTitle, FallbackValue='Now Playing'}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
-                            <TextBlock Text="{Binding ActiveWallpaperSpecs, FallbackValue='3840 x 2160'}" FontSize="9" Foreground="{StaticResource MutedTextBrush}" />
+                            <TextBlock Text="{Binding ActiveWallpaperTitle, Converter={StaticResource TechieTitleConverter}, FallbackValue='Now Playing'}" FontSize="12" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding ActiveWallpaperSpecs, FallbackValue='—', TargetNullValue='—'}" FontSize="9" Foreground="{StaticResource MutedTextBrush}" />
                         </StackPanel>
 
-                        <!-- Media Progress Scrubber -->
-                        <Grid Grid.Row="2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Grid.Column="0" Text="01:24" FontSize="9" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" />
-                            
-                            <!-- Glowing Scrubber bar -->
-                            <ProgressBar Grid.Column="1" Value="35" Height="3" Margin="8,0" Background="#15FFFFFF" Foreground="{StaticResource ActiveCyanBrush}">
-                                <ProgressBar.Effect>
-                                    <DropShadowEffect Color="{StaticResource ActiveCyanColor}" BlurRadius="4" ShadowDepth="0" Opacity="0.2" />
-                                </ProgressBar.Effect>
-                            </ProgressBar>
-                            
-                            <TextBlock Grid.Column="2" Text="03:47" FontSize="9" Foreground="{StaticResource MutedTextBrush}" VerticalAlignment="Center" />
-                        </Grid>
+                        <!-- Live Playback Status -->
+                        <Border Grid.Row="2" Background="#0DFFFFFF" CornerRadius="6" Padding="8,5">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" Margin="0,0,6,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{StaticResource MutedTextBrush}" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsEngineReady}" Value="True" />
+                                                        <Condition Binding="{Binding IsPlaying}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Fill" Value="{StaticResource ActiveGreenBrush}" />
+                                                </MultiDataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsEngineReady}" Value="True" />
+                                                        <Condition Binding="{Binding IsPlaying}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Fill" Value="{StaticResource ActiveCyanBrush}" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock FontSize="10" FontWeight="SemiBold" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="Engine Offline" />
+                                            <Setter Property="Foreground" Value="{StaticResource MutedTextBrush}" />
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsEngineReady}" Value="True" />
+                                                        <Condition Binding="{Binding IsPlaying}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Text" Value="Playing Wallpaper" />
+                                                    <Setter Property="Foreground" Value="{StaticResource ActiveGreenBrush}" />
+                                                </MultiDataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsEngineReady}" Value="True" />
+                                                        <Condition Binding="{Binding IsPlaying}" Value="False" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Text" Value="Paused" />
+                                                    <Setter Property="Foreground" Value="{StaticResource ActiveCyanBrush}" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
 
                         <!-- Real-time Playback Media Controls -->
                         <Grid Grid.Row="3" Margin="0,12,0,0">
@@ -160,10 +187,10 @@
                                        BorderBrush="#3066FCF1"
                                        BorderThickness="1"
                                        HorizontalAlignment="Center" 
-                                       VerticalAlignment="Center"
-                                       Command="{Binding PlayCommand}">
+                                       VerticalAlignment="Center">
                                 <ui:Button.Style>
                                     <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
+                                        <Setter Property="Command" Value="{Binding PlayCommand}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsPlaying}" Value="True">
                                                 <Setter Property="Command" Value="{Binding PauseCommand}" />
@@ -311,16 +338,11 @@
                                         <Setter Property="ToolTip" Value="Check for Updates" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Updater.IsNotificationVisible}" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource WarningRedBrush}" />
-                                                <Setter Property="ToolTip" Value="Update Available! Click to download." />
-                                                <Setter Property="Effect">
-                                                    <Setter.Value>
-                                                        <DropShadowEffect Color="{StaticResource WarningRedColor}" BlurRadius="8" ShadowDepth="0" Opacity="0.6" />
-                                                    </Setter.Value>
-                                                </Setter>
+                                                <Setter Property="Foreground" Value="#EFF6FF" />
+                                                <Setter Property="ToolTip" Value="Update available" />
                                             </DataTrigger>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter Property="Foreground" Value="{StaticResource ActiveCyanBrush}" />
+                                                <Setter Property="Foreground" Value="White" />
                                             </Trigger>
                                         </Style.Triggers>
                                     </Style>
@@ -363,17 +385,17 @@
             </Grid>
 
             <!-- NON-INTRUSIVE UPDATE NOTIFICATION BANNER -->
-            <Border Grid.Row="1"
+            <Border x:Name="UpdateBanner" Grid.Row="1"
                     Margin="24,8,24,0"
                     Padding="16,12"
                     CornerRadius="10"
                     BorderThickness="1"
-                    BorderBrush="#4066FCF1"
-                    Background="#0D1626"
+                    BorderBrush="#34FFFFFF"
+                    Background="#151B26"
                     Visibility="{Binding Updater.IsNotificationVisible, Converter={StaticResource BoolToVisConverter}}">
-                <Border.Effect>
-                    <DropShadowEffect Color="#FF66FCF1" BlurRadius="14" ShadowDepth="0" Opacity="0.18" />
-                </Border.Effect>
+                <Border.Resources>
+                    <ResourceDictionary Source="../../Theme/WallpaperActions.xaml"/>
+                </Border.Resources>
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -383,9 +405,9 @@
 
                     <!-- Left: state icon + headline -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                        <ui:SymbolIcon Symbol="ArrowSync24"
+                        <ui:SymbolIcon x:Name="UpdateIcon" Symbol="ArrowSync24"
                                        FontSize="22"
-                                       Foreground="{StaticResource ActiveCyanBrush}"
+                                       Foreground="{StaticResource NotificationInk}"
                                        Margin="0,0,12,0"
                                        VerticalAlignment="Center" />
                         <StackPanel VerticalAlignment="Center">
@@ -395,7 +417,7 @@
                                        Foreground="#FFFFFF" />
                             <TextBlock Text="{Binding Updater.StatusText}"
                                        FontSize="10"
-                                       Foreground="{StaticResource MutedTextBrush}"
+                                       Foreground="#C5CFDC"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </StackPanel>
@@ -412,46 +434,40 @@
                                 </Style.Triggers>
                             </Style>
                         </StackPanel.Style>
-                        <ProgressBar Value="{Binding Updater.ProgressPercent, Mode=OneWay}"
+                        <ProgressBar x:Name="DownloadProgress" Value="{Binding Updater.ProgressPercent, Mode=OneWay}"
                                      Minimum="0" Maximum="100" Height="4"
-                                     Background="#15FFFFFF"
-                                     Foreground="{StaticResource ActiveCyanBrush}" />
+                                     Style="{StaticResource NotificationProgress}" AutomationProperties.Name="Update progress" />
                         <Grid Margin="0,4,0,0">
-                            <TextBlock Text="{Binding Updater.ProgressText}" FontSize="9" Foreground="{StaticResource MutedTextBrush}" />
-                            <TextBlock Text="{Binding Updater.DownloadSpeedText}" FontSize="9" Foreground="{StaticResource MutedTextBrush}" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding Updater.ProgressText}" FontSize="9" Foreground="#C5CFDC" />
+                            <TextBlock Text="{Binding Updater.DownloadSpeedText}" FontSize="9" Foreground="#C5CFDC" HorizontalAlignment="Right" />
                         </Grid>
                     </StackPanel>
 
                     <!-- Right: action buttons -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ui:Button Content="Download"
+                        <Button Style="{StaticResource WallpaperAction}" Content="Download"
                                    Command="{Binding Updater.DownloadCommand}"
                                    Visibility="{Binding Updater.IsDownloadButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                                   Icon="ArrowDownload24"
-                                   Appearance="Primary"
                                    Height="32"
                                    Margin="0,0,8,0" />
-                        <ui:Button Content="Install Update"
+                        <Button Style="{StaticResource WallpaperAction}" Content="Install Update"
                                    Command="{Binding RequestInstallUpdateCommand}"
                                    Visibility="{Binding Updater.IsInstallButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                                   Icon="Checkmark24"
-                                   Appearance="Primary"
                                    Height="32"
                                    Margin="0,0,8,0" />
-                        <ui:Button Content="Cancel"
+                        <Button Style="{StaticResource WallpaperAction}" Content="Cancel"
                                    Command="{Binding Updater.CancelCommand}"
                                    Visibility="{Binding Updater.IsCancelButtonVisible, Converter={StaticResource BoolToVisConverter}}"
-                                   Icon="Dismiss24"
-                                   Appearance="Secondary"
+                                   Background="#29313E" Foreground="#EEF3FA"
                                    Height="32"
                                    Margin="0,0,8,0" />
                         <ui:Button Command="{Binding Updater.DismissNotificationCommand}"
                                    Icon="Dismiss24"
                                    Appearance="Transparent"
-                                   Foreground="{StaticResource MutedTextBrush}"
+                                   Foreground="#C5CFDC"
                                    Height="32"
                                    Width="32"
-                                   ToolTip="Dismiss" />
+                                   AutomationProperties.Name="Dismiss update notification" ToolTip="Dismiss" />
                     </StackPanel>
                 </Grid>
             </Border>
@@ -531,7 +547,7 @@
                                 <ui:SymbolIcon Symbol="Desktop24" Foreground="{StaticResource ActiveCyanBrush}" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                 <StackPanel>
                                     <TextBlock Text="RESOLUTION" Style="{StaticResource TelemetryLabelStyle}" />
-                                    <TextBlock Text="3840 x 2160" Style="{StaticResource TelemetryMetricStyle}" Margin="0,2,0,0" />
+                                    <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Resolution, FallbackValue='—', TargetNullValue='—'}" Style="{StaticResource TelemetryMetricStyle}" Margin="0,2,0,0" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -567,76 +583,7 @@
             </Border>
         </Grid>
 
-        <!-- PREMIUM GLOWING IN-APP MODAL OVERLAY -->
-        <Grid Grid.Column="0" Grid.ColumnSpan="2" Panel.ZIndex="1000" WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}">
-            <Border Background="#60080A10" />
-            <Border Width="400" HorizontalAlignment="Center" VerticalAlignment="Center" CornerRadius="16" Background="#0F121D" BorderBrush="{StaticResource WarningRedBrush}" BorderThickness="1.5">
-                <Border.Effect>
-                    <DropShadowEffect Color="{StaticResource WarningRedColor}" BlurRadius="30" ShadowDepth="0" Opacity="0.4" />
-                </Border.Effect>
-                <Grid Margin="24">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-                    
-                    <!-- Title with cyber icon -->
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
-                        <ui:SymbolIcon Symbol="AlertUrgent24" Foreground="{StaticResource WarningRedBrush}" Margin="0,0,10,0" VerticalAlignment="Center" Filled="True"/>
-                        <TextBlock Text="{Binding DialogTitle}" FontSize="16" FontWeight="ExtraBold" Foreground="{StaticResource WhiteTextBrush}" VerticalAlignment="Center" FontFamily="Segoe UI Variable Display, Inter"/>
-                    </StackPanel>
-                    
-                    <!-- Dialog Message -->
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="320">
-                        <TextBlock Text="{Binding DialogMessage}" FontSize="12" Foreground="#C8D2E6" TextWrapping="Wrap" Margin="0,0,0,24" LineHeight="18" FontFamily="Segoe UI Variable Text, Inter"/>
-                    </ScrollViewer>
-                    
-                    <!-- Dynamic Cancel/Confirm/Apply Action buttons styled with scifi transitions -->
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <ui:Button Content="Cancel" 
-                                   Command="{Binding DialogCancelCommand}" 
-                                   Width="90" 
-                                   Height="34" 
-                                   Margin="0,0,12,0" 
-                                   Appearance="Secondary" 
-                                   Background="#15FFFFFF" 
-                                   Foreground="{StaticResource WhiteTextBrush}" 
-                                   BorderThickness="0" 
-                                   CornerRadius="8"
-                                   Visibility="{Binding IsDialogCancelVisible, Converter={StaticResource BoolToVisConverter}}" />
-                        <ui:Button Content="Confirm" 
-                                   Command="{Binding DialogConfirmCommand}" 
-                                   Width="100" 
-                                   Height="34" 
-                                   Margin="0,0,12,0" 
-                                   Appearance="Secondary" 
-                                   Background="#15FFFFFF" 
-                                   Foreground="{StaticResource WhiteTextBrush}" 
-                                   BorderThickness="0" 
-                                   CornerRadius="8"
-                                   Visibility="{Binding IsDialogApplyVisible, Converter={StaticResource BoolToVisConverter}}" />
-                        <ui:Button Content="Confirm" 
-                                   Command="{Binding DialogConfirmCommand}" 
-                                   Width="100" 
-                                   Height="34" 
-                                   Background="{StaticResource WarningRedBrush}" 
-                                   Foreground="{StaticResource WhiteTextBrush}" 
-                                   BorderThickness="0"
-                                   CornerRadius="8"
-                                   Visibility="{Binding IsDialogApplyNotVisible, Converter={StaticResource BoolToVisConverter}}" />
-                        <ui:Button Content="Apply" 
-                                   Command="{Binding DialogApplyCommand}" 
-                                   Width="100" 
-                                   Height="34" 
-                                   Background="{StaticResource WarningRedBrush}" 
-                                   Foreground="{StaticResource WhiteTextBrush}" 
-                                   BorderThickness="0"
-                                   CornerRadius="8"
-                                   Visibility="{Binding IsDialogApplyVisible, Converter={StaticResource BoolToVisConverter}}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
+        <dialogs:AppDialog x:Name="ActionDialog" xmlns:dialogs="clr-namespace:WallpaperTurbo.UI.Controls" Grid.ColumnSpan="2" Panel.ZIndex="1000"
+                           WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}"/>
     </Grid>
 </UserControl>

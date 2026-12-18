@@ -11,6 +11,7 @@
     
     <UserControl.Resources>
         <conv:ThumbnailImageConverter x:Key="ThumbnailConverter" />
+        <conv:DashboardTitleConverter x:Key="DashboardTitleConverter" />
     </UserControl.Resources>
     
     <Grid>
@@ -426,10 +427,10 @@
                                   HorizontalAlignment="Stretch" />
 
                             <StackPanel VerticalAlignment="Bottom" Margin="24">
-                                <TextBlock Text="{Binding CurrentWallpaper.Title, FallbackValue='EVENING-DRIVE'}"
+                                <TextBlock Text="{Binding CurrentWallpaper.Title, Converter={StaticResource DashboardTitleConverter}, FallbackValue='No Wallpaper Selected', TargetNullValue='No Wallpaper Selected'}"
                                            FontSize="28" FontWeight="ExtraBold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
                                 <TextBlock FontSize="11" Foreground="{StaticResource MutedTextBrush}" Margin="0,6,0,0">
-                                    <Run Text="{Binding CurrentWallpaper.Resolution, FallbackValue='3440 x 1440'}" /><Run Text=" • " /><Run Text="{Binding CurrentWallpaper.Fps, FallbackValue='60 FPS'}" /><Run Text=" • PRE-RENDERED" />
+                                    <Run Text="{Binding CurrentWallpaper.Resolution, FallbackValue='—', TargetNullValue='—'}" /><Run Text=" • " /><Run Text="{Binding CurrentWallpaper.Fps, FallbackValue='—', TargetNullValue='—'}" />
                                 </TextBlock>
                             </StackPanel>
                         </Grid>
@@ -471,7 +472,6 @@
                                 Command="{Binding DataContext.NavigateCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                 CommandParameter="Settings">
                             <StackPanel>
-                                <ui:SymbolIcon Symbol="Settings24" Foreground="{StaticResource ActiveCyanBrush}" FontSize="20" HorizontalAlignment="Center" />
                                 <ui:SymbolIcon Symbol="Settings24" Foreground="{StaticResource ActiveCyanBrush}" FontSize="20" HorizontalAlignment="Center" />
                                 <TextBlock Text="Settings" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" HorizontalAlignment="Center" Margin="0,4,0,0" />
                             </StackPanel>
@@ -532,7 +532,7 @@
                                                 </Border>
 
                                                 <StackPanel VerticalAlignment="Bottom" Margin="8">
-                                                    <TextBlock Text="{Binding Title}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Title, Converter={StaticResource DashboardTitleConverter}}" FontSize="10" FontWeight="Bold" Foreground="#FFFFFF" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock FontSize="8" Foreground="{StaticResource MutedTextBrush}">
                                                         <Run Text="{Binding Resolution}" /><Run Text=" • " /><Run Text="{Binding Fps}" />
                                                     </TextBlock>
@@ -686,9 +686,9 @@
             </ScrollViewer>
 
             <!-- PREMIUM EMPTY STATE PANEL -->
-            <Border Grid.Row="1" Margin="0,0,8,24" Height="480" VerticalAlignment="Top" Padding="24">
-                <Border.Style>
-                    <Style TargetType="Border" BasedOn="{StaticResource NeonCardStyle}">
+            <ctrl:FirstWallpaper Grid.Row="1" Margin="0,0,8,24">
+                <ctrl:FirstWallpaper.Style>
+                    <Style TargetType="ctrl:FirstWallpaper">
                         <Setter Property="Visibility" Value="Collapsed" />
                         <Style.Triggers>
                             <MultiDataTrigger>
@@ -700,48 +700,8 @@
                             </MultiDataTrigger>
                         </Style.Triggers>
                     </Style>
-                </Border.Style>
-                
-                <Grid VerticalAlignment="Center" HorizontalAlignment="Center">
-                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Border Width="96" Height="96" CornerRadius="48" BorderBrush="#3066FCF1" BorderThickness="1.5" Background="#1066FCF1" HorizontalAlignment="Center" Margin="0,0,0,24">
-                            <Border.Effect>
-                                <DropShadowEffect Color="{StaticResource ActiveCyanColor}" BlurRadius="16" ShadowDepth="0" Opacity="0.35" />
-                            </Border.Effect>
-                            <ui:SymbolIcon Symbol="Add24" FontSize="44" Foreground="{StaticResource ActiveCyanBrush}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-
-                        <TextBlock Text="IMPORT YOUR CINEMATIC WALLPAPERS" 
-                                   FontSize="16" 
-                                   FontWeight="ExtraBold" 
-                                   Foreground="#FFFFFF" 
-                                   HorizontalAlignment="Center" 
-                                   Margin="0,0,0,8" />
-                        
-                        <TextBlock Text="Your library is currently empty. Bring your desktop to life by importing high-fidelity videos (.mp4, .webm, .mkv) or live animations." 
-                                   FontSize="11" 
-                                   Foreground="{StaticResource MutedTextBrush}" 
-                                   HorizontalAlignment="Center" 
-                                   TextAlignment="Center" 
-                                   TextWrapping="Wrap" 
-                                   MaxWidth="380" 
-                                   Margin="0,0,0,28" 
-                                   LineHeight="16"/>
-
-                        <ui:Button Content="+ Import Wallpapers" 
-                                   Command="{Binding DataContext.ImportWallpaperCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                   Style="{StaticResource NeonImportButtonStyle}" 
-                                   Padding="28,12" 
-                                   FontSize="13" 
-                                   FontWeight="Bold" 
-                                   HorizontalAlignment="Center">
-                            <ui:Button.Effect>
-                                <DropShadowEffect Color="{StaticResource ActiveCyanColor}" BlurRadius="12" ShadowDepth="0" Opacity="0.25" />
-                            </ui:Button.Effect>
-                        </ui:Button>
-                    </StackPanel>
-                </Grid>
-            </Border>
+                </ctrl:FirstWallpaper.Style>
+            </ctrl:FirstWallpaper>
         </Grid>
 
         <!-- COLUMN 1: RIGHT SIDEBAR PANEL -->
@@ -754,13 +714,17 @@
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Style.Triggers>
-                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                         <Setter Property="Background" Value="#1000FF66" />
                                         <Setter Property="BorderBrush" Value="#4000FF66" />
                                     </DataTrigger>
-                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                    <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
                                         <Setter Property="Background" Value="#10FF3366" />
                                         <Setter Property="BorderBrush" Value="#40FF3366" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                        <Setter Property="Background" Value="#1000CFFF"/>
+                                        <Setter Property="BorderBrush" Value="#4000CFFF"/>
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -785,7 +749,7 @@
                                              </Setter>
                                              <Setter Property="Opacity" Value="1" />
                                              <Style.Triggers>
-                                                 <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                 <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                      <Setter Property="Fill" Value="{StaticResource ActiveGreenBrush}" />
                                                      <Setter Property="Effect">
                                                          <Setter.Value>
@@ -793,7 +757,7 @@
                                                          </Setter.Value>
                                                      </Setter>
                                                  </DataTrigger>
-                                                 <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                 <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                      <Setter Property="Opacity" Value="0" />
                                                  </DataTrigger>
                                              </Style.Triggers>
@@ -816,7 +780,7 @@
                                          <Style TargetType="Path">
                                              <Setter Property="Opacity" Value="0" />
                                              <Style.Triggers>
-                                                 <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                 <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                      <Setter Property="Opacity" Value="1" />
                                                      <DataTrigger.EnterActions>
                                                          <BeginStoryboard>
@@ -847,10 +811,10 @@
                                          <Style TargetType="TextBlock">
                                              <Setter Property="Text" Value="ENGINE OFFLINE" />
                                              <Style.Triggers>
-                                                 <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                 <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                      <Setter Property="Text" Value="ENGINE RUNNING" />
                                                  </DataTrigger>
-                                                 <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                 <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                      <Setter Property="Text" Value="ENGINE STARTING" />
                                                  </DataTrigger>
                                              </Style.Triggers>
@@ -860,9 +824,9 @@
                                  <TextBlock FontSize="8" Foreground="{StaticResource MutedTextBrush}" Margin="0,1,0,0">
                                      <TextBlock.Style>
                                          <Style TargetType="TextBlock">
-                                             <Setter Property="Text" Value="VLC (D3D11VA)" />
+                                             <Setter Property="Text" Value="{Binding DataContext.ActiveRendererText, RelativeSource={RelativeSource AncestorType=Window}, FallbackValue='Engine Ready'}" />
                                              <Style.Triggers>
-                                                 <DataTrigger Binding="{Binding DataContext.IsApplyingWallpaper, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                 <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                      <Setter Property="Text" Value="Applying wallpaper..." />
                                                  </DataTrigger>
                                              </Style.Triggers>
@@ -883,11 +847,14 @@
                                         <Ellipse.Style>
                                             <Style TargetType="Ellipse">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                         <Setter Property="Fill" Value="{StaticResource ActiveGreenBrush}" />
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                                    <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
                                                         <Setter Property="Fill" Value="{StaticResource WarningRedBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                        <Setter Property="Fill" Value="{StaticResource ActiveCyanBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -897,13 +864,17 @@
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock">
                                                 <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                    <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                         <Setter Property="Text" Value="ACTIVE" />
                                                         <Setter Property="Foreground" Value="{StaticResource ActiveGreenBrush}" />
                                                     </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DataContext.IsEngineRunning, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                                    <DataTrigger Binding="{Binding DataContext.IsEngineReady, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
                                                         <Setter Property="Text" Value="OFFLINE" />
                                                         <Setter Property="Foreground" Value="{StaticResource WarningRedBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DataContext.IsEngineStarting, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                                        <Setter Property="Text" Value="STARTING"/>
+                                                        <Setter Property="Foreground" Value="{StaticResource ActiveCyanBrush}"/>
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -912,43 +883,50 @@
                                 </StackPanel>
                             </Grid>
 
-                            <UniformGrid Columns="2" Margin="0,0,0,12">
-                                <ToggleButton IsChecked="{Binding PauseOnMaximized}" Margin="0,0,4,4" Height="48" Background="#10FFFFFF" BorderThickness="0">
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="8" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <ToggleButton Grid.Column="0" IsChecked="{Binding PauseOnMaximized}" HorizontalAlignment="Stretch" Height="48" Background="#10FFFFFF" BorderThickness="0">
                                     <StackPanel Orientation="Horizontal" Margin="8,0">
-                                        <ui:SymbolIcon Symbol="Pause24" Foreground="{StaticResource ActivePurpleBrush}" FontSize="16" Margin="0,8,0,0" VerticalAlignment="Center"/>
+                                        <ui:SymbolIcon Symbol="Pause24" Foreground="{StaticResource ActivePurpleBrush}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                         <TextBlock Text="Pause Play" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </ToggleButton>
-                                
-                                <ToggleButton IsChecked="{Binding MuteAudio}" Margin="4,0,0,4" Height="48" Background="#10FFFFFF" BorderThickness="0">
+
+                                <ToggleButton Grid.Column="2" IsChecked="{Binding MuteAudio}" HorizontalAlignment="Stretch" Height="48" Background="#10FFFFFF" BorderThickness="0">
                                     <StackPanel Orientation="Horizontal" Margin="8,0">
                                         <ui:SymbolIcon Symbol="Speaker224" Foreground="{StaticResource ActiveCyanBrush}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
                                         <TextBlock Text="Mute Sound" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </ToggleButton>
+                            </Grid>
 
-                                <ToggleButton IsChecked="{Binding StartWithWindows}" Margin="0,4,4,0" Height="48" Background="#10FFFFFF" BorderThickness="0">
-                                    <StackPanel Orientation="Horizontal" Margin="8,0">
-                                        <ui:SymbolIcon Symbol="Power24" Foreground="{StaticResource WarningRedBrush}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Boot Start" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </ToggleButton>
+                            <ToggleButton IsChecked="{Binding StartWithWindows}" HorizontalAlignment="Stretch" Margin="0,0,0,8" Height="44" Background="#10FFFFFF" BorderThickness="0">
+                                <StackPanel Orientation="Horizontal" Margin="8,0">
+                                    <ui:SymbolIcon Symbol="Power24" Foreground="{StaticResource WarningRedBrush}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Boot Start" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ToggleButton>
 
-                                <ui:Button Command="{Binding DataContext.RetryEngineStartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                            Visibility="{Binding DataContext.IsEngineStartupTimedOut, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisConverter}}"
-                                            Margin="4,4,0,0" Height="48" CornerRadius="4" BorderThickness="0" Background="#10FFFFFF">
-                                    <StackPanel Orientation="Horizontal" Margin="8,0">
-                                        <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{StaticResource ActivePurpleBrush}" FontSize="16" Margin="0,8,0,0" VerticalAlignment="Center"/>
-                                        <TextBlock Text="Retry Engine" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
-                                    </StackPanel>
-                                </ui:Button>
-                            </UniformGrid>
+                            <ui:Button Command="{Binding DataContext.RetryEngineStartCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                        Visibility="{Binding DataContext.IsEngineStartupTimedOut, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisConverter}}"
+                                        HorizontalAlignment="Stretch"
+                                        Margin="0,0,0,8" Height="40" CornerRadius="4" BorderThickness="0" Background="#10FFFFFF">
+                                <StackPanel Orientation="Horizontal" Margin="8,0">
+                                    <ui:SymbolIcon Symbol="ArrowSync24" Foreground="{StaticResource ActivePurpleBrush}" FontSize="16" Margin="0,0,8,0" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Retry Engine" FontSize="10" FontWeight="SemiBold" Foreground="#FFFFFF" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </ui:Button>
 
                             <ui:Button Command="{Binding DataContext.ToggleEngineCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                       Height="36" 
-                                       CornerRadius="6" 
+                                       HorizontalAlignment="Stretch"
+                                       Height="36"
+                                       CornerRadius="6"
                                        BorderThickness="0"
-                                       FontWeight="Bold" 
+                                       FontWeight="Bold"
                                        FontSize="11">
                                 <ui:Button.Style>
                                     <Style TargetType="ui:Button" BasedOn="{StaticResource {x:Type ui:Button}}">
@@ -1005,20 +983,20 @@
                             <UniformGrid Columns="3">
                                 <!-- GPU Ring -->
                                 <Grid HorizontalAlignment="Center">
-                                    <ui:ProgressRing Progress="{Binding GpuValue}" Width="66" Height="66" Foreground="{StaticResource ActivePurpleBrush}" Background="#10FFFFFF">
+                                    <ui:ProgressRing Progress="{Binding GpuValue}" Width="66" Height="66" Foreground="{StaticResource ActivePurpleBrush}" CoverRingStroke="#22FFFFFF" CoverRingVisibility="Visible">
                                         <ui:ProgressRing.Effect>
                                             <DropShadowEffect Color="{StaticResource ActivePurpleColor}" BlurRadius="6" ShadowDepth="0" Opacity="0.2" />
                                         </ui:ProgressRing.Effect>
                                     </ui:ProgressRing>
                                     <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Margin="0,4,0,0">
-                                        <TextBlock Text="{Binding GpuValue, StringFormat={}{0:0}%}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding DataContext.Telemetry.GpuText, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Center" />
                                         <TextBlock Text="GPU" FontSize="7" FontWeight="Bold" Foreground="{StaticResource MutedTextBrush}" HorizontalAlignment="Center" Margin="0,-2,0,0" />
                                     </StackPanel>
                                 </Grid>
 
                                 <!-- VRAM Ring -->
                                 <Grid HorizontalAlignment="Center">
-                                    <ui:ProgressRing Progress="{Binding VramPercentage}" Width="66" Height="66" Foreground="{StaticResource ActiveCyanBrush}" Background="#10FFFFFF">
+                                    <ui:ProgressRing Progress="{Binding VramPercentage}" Width="66" Height="66" Foreground="{StaticResource ActiveCyanBrush}" CoverRingStroke="#22FFFFFF" CoverRingVisibility="Visible">
                                         <ui:ProgressRing.Effect>
                                             <DropShadowEffect Color="{StaticResource ActiveCyanColor}" BlurRadius="6" ShadowDepth="0" Opacity="0.2" />
                                         </ui:ProgressRing.Effect>
@@ -1031,7 +1009,7 @@
 
                                 <!-- RAM Ring -->
                                 <Grid HorizontalAlignment="Center">
-                                    <ui:ProgressRing Progress="{Binding RamPercentage}" Width="66" Height="66" Foreground="{StaticResource ActiveGreenBrush}" Background="#10FFFFFF">
+                                    <ui:ProgressRing Progress="{Binding RamPercentage}" Width="66" Height="66" Foreground="{StaticResource ActiveGreenBrush}" CoverRingStroke="#22FFFFFF" CoverRingVisibility="Visible">
                                         <ui:ProgressRing.Effect>
                                             <DropShadowEffect Color="{StaticResource ActiveGreenColor}" BlurRadius="6" ShadowDepth="0" Opacity="0.2" />
                                         </ui:ProgressRing.Effect>
@@ -1065,7 +1043,7 @@
                                 </Grid>
                                 <Grid>
                                     <TextBlock Text="Uptime" FontSize="11" Foreground="{StaticResource MutedTextBrush}" />
-                                    <TextBlock Text="{Binding UptimeText}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Right" />
+                                    <TextBlock Text="{Binding DataContext.UptimeText, RelativeSource={RelativeSource AncestorType=Window}}" FontSize="11" FontWeight="Bold" Foreground="#FFFFFF" HorizontalAlignment="Right" />
                                 </Grid>
                             </StackPanel>
 
