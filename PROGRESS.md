@@ -2,6 +2,8 @@
 
 ## v2.0.0
 
+- [x] Render the existing W at native sizes and recover GPU telemetry when Windows counters change.
+
 - [x] Gate dashboard playback status on first-frame readiness and prebuild the VLC plugin cache for installers.
 
 - [x] Implement the approved Midnight Ocean popup with scrollable offline release notes.
@@ -21,6 +23,8 @@ Branch `proto-v2.0.0`. The working tree contains changes for first-frame readine
 - [x] Exercise an elevated v1.5.2 upgrade on a disposable Windows installation and verify wallpaper and settings persistence.
 
 ## Work Log
+
+- **2026-12-16** — Switched dashboard and settings branding to shared vector geometry (`BrandMark.xaml`), exported multi-size W icons (`export-brand-icon.ps1`), updated installer welcome art and `blue-dawn-dashboard.png`, and removed window icon extraction override (`MainWindow`).
 
 - **2026-12-16** — Prebuilt the VLC plugin cache during installer builds and excluded `libvlc\` from single-file bundles before bundle selection (`build-installer.bat`, `release.yml`, `build-vlc-cache.ps1`, `validate-release.ps1`).
 - **2026-12-15** — Updated signed release workflow, PowerShell 5.1/7-compatible `publish-signed-release.ps1`, manifest validation, and `v2.0.0` What's New design docs/previews (with `"Got it"` removed from `docs/whats-new/v2.0.0-popup.png`).

@@ -1,0 +1,21 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Keep the folded W on its original square canvas for the shell and WPF. -->
+    <DrawingImage x:Key="WallpaperTurboMark">
+        <DrawingImage.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="Transparent" Geometry="M0,0 H1254 V1254 H0 Z"/>
+                <GeometryDrawing Brush="#1A0ECD" Geometry="M250,535 H266 L376,735 327,842 Z M551,759 L674,535 776,735 661,979 Z"/>
+                <GeometryDrawing Geometry="M30,535 H266 L327,831 480,535 H674 L557,766 429,979 H231 Z M660,979 L844,594 Q861,539 894,511 L1231,272 858,979 Z">
+                    <GeometryDrawing.Brush>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#00C1FC" Offset="0"/>
+                            <GradientStop Color="#00BAFC" Offset="1"/>
+                        </LinearGradientBrush>
+                    </GeometryDrawing.Brush>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#56F8AB" Geometry="M844,594 Q861,539 894,511 L1231,272 C1110,462 1087,548 950,554 C903,556 877,558 844,594 Z"/>
+            </DrawingGroup>
+        </DrawingImage.Drawing>
+    </DrawingImage>
+</ResourceDictionary>

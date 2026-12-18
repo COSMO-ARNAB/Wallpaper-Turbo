@@ -8,7 +8,7 @@
         xmlns:vm="clr-namespace:WallpaperTurbo.UI.ViewModels"
         mc:Ignorable="d"
         Title="Wallpaper Turbo"
-        Icon="Assets/Branding/wallpaper-turbo.png"
+        Icon="Assets/Branding/wallpaper-turbo.ico"
         Height="780" Width="1240"
         Background="Transparent"
         WindowStartupLocation="CenterScreen"
