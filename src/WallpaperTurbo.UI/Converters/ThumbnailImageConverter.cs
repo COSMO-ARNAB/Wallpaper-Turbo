@@ -99,7 +99,7 @@ public class ThumbnailImageConverter : IValueConverter
         {
             var fallback = new BitmapImage();
             fallback.BeginInit();
-            fallback.UriSource = new Uri("pack://application:,,,/Assets/Branding/wallpaper-turbo.ico", UriKind.Absolute);
+            fallback.UriSource = new Uri("pack://application:,,,/Assets/Branding/wallpaper-turbo.png", UriKind.Absolute);
             fallback.DecodePixelWidth = decodeWidth;
             fallback.CacheOption = BitmapCacheOption.OnLoad;
             fallback.EndInit();

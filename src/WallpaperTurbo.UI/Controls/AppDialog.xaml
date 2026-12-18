@@ -1,0 +1,59 @@
+<UserControl x:Class="WallpaperTurbo.UI.Controls.AppDialog"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             KeyboardNavigation.TabNavigation="Cycle" Background="#88040810">
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="../Theme/WallpaperActions.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+            <BooleanToVisibilityConverter x:Key="VisibleWhen"/>
+            <Style x:Key="Secondary" TargetType="Button" BasedOn="{StaticResource WallpaperAction}">
+                <Setter Property="Background" Value="#29313E"/>
+                <Setter Property="Foreground" Value="#EEF3FA"/>
+            </Style>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <Border MaxWidth="436" Margin="16" Background="#151B26" CornerRadius="16" VerticalAlignment="Center"
+            BorderThickness="1" BorderBrush="#34FFFFFF" Padding="26,23">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+            <TextBlock Text="{Binding DialogTitle}" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#FAFCFF"/>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="300" Margin="0,10,0,0">
+                <TextBlock Text="{Binding DialogMessage}" TextWrapping="Wrap" FontSize="15" LineHeight="22" Foreground="#C5CFDC"/>
+            </ScrollViewer>
+            <ProgressBar x:Name="ImportProgress" Style="{StaticResource NotificationProgress}" AutomationProperties.Name="Import progress" Grid.Row="2" Height="4" Margin="0,18,0,0" Maximum="100" Value="{Binding ImportProgressPercent, Mode=OneWay}"
+                         Visibility="{Binding IsImporting, Converter={StaticResource VisibleWhen}}"/>
+            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,24,0,0">
+                <Button Content="Cancel" Style="{StaticResource Secondary}" Command="{Binding DialogCancelCommand}"
+                        Visibility="{Binding IsDialogCancelVisible, Converter={StaticResource VisibleWhen}}"/>
+                <Button Content="Not now" Style="{StaticResource Secondary}" Command="{Binding DialogConfirmCommand}"
+                        Visibility="{Binding IsDialogApplyVisible, Converter={StaticResource VisibleWhen}}"/>
+                <Button Content="Apply wallpaper" Margin="10,0,0,0" Style="{StaticResource WallpaperAction}" Command="{Binding DialogApplyCommand}"
+                        Visibility="{Binding IsDialogApplyVisible, Converter={StaticResource VisibleWhen}}"/>
+                <Button x:Name="ConfirmAction" Content="{Binding DialogActionText}" Margin="10,0,0,0" Command="{Binding DialogConfirmCommand}">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource WallpaperAction}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsDialogApplyVisible}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsImporting}" Value="True">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding IsDeleteDialog}" Value="True">
+                                    <Setter Property="Background" Value="#FFB3AC"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                </Button>
+            </StackPanel>
+        </Grid>
+    </Border>
+</UserControl>

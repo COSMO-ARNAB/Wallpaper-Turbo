@@ -190,6 +190,8 @@ public partial class LibraryViewModel : ObservableObject, IDisposable
 
         var mainVm = App.GetService<MainViewModel>();
         mainVm.DialogTitle = "Confirm Delete";
+        mainVm.DialogActionText = "Delete";
+        mainVm.IsDeleteDialog = true;
         mainVm.DialogMessage = $"Are you sure you want to permanently delete the wallpaper '{wp.Title}'?\nThis will remove it from your library and delete its local copy on disk.";
         mainVm.IsDialogCancelVisible = true;
         

@@ -23,6 +23,19 @@ namespace WallpaperTurbo.Tests;
 
 public class MainViewModelImportDialogTests
 {
+    [Fact]
+    public void ClosingImport_ClearsApplyBeforeNextDialog()
+    {
+        using var fixture = new MainViewModelFixture();
+        var vm = fixture.MainViewModel;
+        vm.IsDialogVisible = true;
+        vm.IsDialogApplyVisible = true;
+        vm.DialogApplyCommand = new CommunityToolkit.Mvvm.Input.RelayCommand(() => { });
+        vm.IsDialogVisible = false;
+        Assert.False(vm.IsDialogApplyVisible);
+        Assert.Null(vm.DialogApplyCommand);
+    }
+
     // ── Fakes ──────────────────────────────────────────────────────────────
 
     private sealed class FakeSettingsStore : ISettingsStore
@@ -563,6 +576,29 @@ public class MainViewModelImportDialogTests
 
         Assert.DoesNotContain(true, fixture.WallpaperVisibility.ExpectedStates);
         Assert.Contains(false, fixture.WallpaperVisibility.ExpectedStates);
+    }
+
+    [Fact]
+    public void Dashboard_WaitsForFirstFrame_AndRecognizesReadyPausedEngine()
+    {
+        using var fixture = new MainViewModelFixture();
+        var vm = fixture.MainViewModel;
+        fixture.WallpaperService.SetStartupReconciliationPending(true);
+        fixture.WallpaperService.AwaitFirstFrame(1);
+        vm.IsEngineRunning = true;
+        vm.OnMetricsUpdated(new TelemetryMetrics());
+        Assert.Equal("ENGINE STARTING", vm.EngineStatusText);
+        Assert.False(vm.IsEngineReady);
+
+        fixture.WallpaperService.PublishStartupSession(1, new WallpaperEntry { Id = "wp-1", Title = "Test" },
+            isPlaying: false, DateTime.UtcNow);
+        vm.OnMetricsUpdated(new TelemetryMetrics());
+        Assert.Equal("ENGINE RUNNING", vm.EngineStatusText);
+        Assert.True(vm.IsEngineReady);
+        vm.IsEngineRunning = false;
+        fixture.WallpaperService.InvalidateProcessProbeCache();
+        vm.UpdateEngineStatus();
+        Assert.Equal("ENGINE STOPPED", vm.EngineStatusText);
     }
 
     [Fact]

@@ -2,6 +2,10 @@
 
 ## v2.0.0
 
+- [x] Remove bright cyan and glow effects from update notifications and use neutral progress indicators in shared dialogs.
+
+- [x] Replace the empty dashboard plus and unify action dialogs across both layouts.
+
 - [x] Render the existing W at native sizes and recover GPU telemetry when Windows counters change.
 
 - [x] Gate dashboard playback status on first-frame readiness and prebuild the VLC plugin cache for installers.
@@ -23,6 +27,8 @@ Branch `proto-v2.0.0`. The working tree contains changes for first-frame readine
 - [x] Exercise an elevated v1.5.2 upgrade on a disposable Windows installation and verify wallpaper and settings persistence.
 
 ## Work Log
+
+- **2026-12-16** — Unified shared `AppDialog`, `FirstWallpaper`, `WallpaperActions`, import progress/cancellation, and delete confirmation flow across Minimal and Techie layouts (`MainViewModelImportDialogTests`).
 
 - **2026-12-16** — Gated fullscreen auto-pause on first-frame readiness, surfaced GPU warmup sampling (`…`) vs `N/A`, hardened counter retry and engine state recovery, and updated core/engine unit tests.
 

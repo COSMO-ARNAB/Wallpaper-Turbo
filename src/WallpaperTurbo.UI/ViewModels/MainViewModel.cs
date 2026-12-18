@@ -50,6 +50,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEngineReady), nameof(IsEngineStarting), nameof(EngineStatusText))]
     private bool _isEngineRunning;
 
     [ObservableProperty]
@@ -62,6 +63,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _isPlaying = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEngineReady), nameof(IsEngineStarting), nameof(EngineStatusText))]
     private bool _isApplyingWallpaper;
 
     private const int MaxRecoveryAttempts = 3;
@@ -162,7 +164,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [ObservableProperty]
-    private string _engineStatusText = "ENGINE STOPPED";
+    [NotifyPropertyChangedFor(nameof(IsEngineReady), nameof(IsEngineStarting), nameof(EngineStatusText))]
+    private bool _hasDisplayedFrame;
+
+    public bool IsEngineReady => IsEngineRunning && HasDisplayedFrame && !IsApplyingWallpaper;
+    public bool IsEngineStarting => IsApplyingWallpaper || (IsEngineRunning && !HasDisplayedFrame);
+    public string EngineStatusText => IsEngineStarting ? "ENGINE STARTING" :
+        IsEngineReady ? "ENGINE RUNNING" : "ENGINE STOPPED";
 
     [ObservableProperty]
     private string _uptimeText = "00:00:00";
@@ -192,6 +200,21 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private bool _isDialogVisible;
 
     [ObservableProperty]
+    private string _dialogActionText = "OK";
+
+    [ObservableProperty]
+    private bool _isDeleteDialog;
+
+    partial void OnIsDialogVisibleChanged(bool value)
+    {
+        if (value) return;
+        IsDialogApplyVisible = false;
+        DialogApplyCommand = null;
+        DialogActionText = "OK";
+        IsDeleteDialog = false;
+    }
+
+    [ObservableProperty]
     private string _dialogTitle = string.Empty;
 
     [ObservableProperty]
@@ -207,10 +230,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private ICommand? _dialogCancelCommand;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsDialogApplyNotVisible))]
     private bool _isDialogApplyVisible;
-
-    public bool IsDialogApplyNotVisible => !IsDialogApplyVisible;
 
     [ObservableProperty]
     private ICommand? _dialogApplyCommand;
@@ -346,18 +366,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // Update global performance status footer strings using high-efficiency property checks
         bool running = _wallpaperService.IsEngineRunning();
         Telemetry.Update(m, running);
-        if (IsEngineRunning != running) IsEngineRunning = running;
+        RefreshEngineState(running);
 
-        if (!_isRecovering && running && IsEngineStartupTimedOut &&
-            _wallpaperService.ActiveSession is { IsActive: true, IsPlaying: true })
+        if (!_isRecovering && IsEngineReady && IsEngineStartupTimedOut)
         {
             IsEngineStartupTimedOut = false;
             EngineStartupMessage = string.Empty;
             _wallpaperVisibility.SetEngineExpected(true);
         }
         
-        string statusText = running ? "ENGINE RUNNING" : "ENGINE STOPPED";
-        if (EngineStatusText != statusText) EngineStatusText = statusText;
 
         string uptime = running 
             ? string.Format("{0:00}:{1:00}:{2:00}", (int)m.Uptime.TotalHours, m.Uptime.Minutes, m.Uptime.Seconds)
@@ -367,7 +384,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         string fpsVal = running && m.IsFpsAvailable ? $"{m.Fps}" : "N/A";
         if (FpsText != fpsVal) FpsText = fpsVal;
 
-        string gpuVal = running && m.IsGpuAvailable ? $"{m.GpuUsage:0.0}%" : "N/A";
+        string gpuVal = Telemetry.GpuText;
         if (GpuText != gpuVal) GpuText = gpuVal;
 
         string vramVal = running && m.IsVramAvailable ? $"{m.VramUsageGb:0.00} GB" : "N/A";
@@ -709,10 +726,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void RefreshEngineState(bool running)
+    {
+        IsEngineRunning = running;
+        HasDisplayedFrame = running && _wallpaperService.IsFrameReady;
+    }
+
     public void UpdateEngineStatus()
     {
-        IsEngineRunning = _wallpaperService.IsEngineRunning();
-        EngineStatusText = IsEngineRunning ? "ENGINE RUNNING" : "ENGINE STOPPED";
+        RefreshEngineState(_wallpaperService.IsEngineRunning());
         if (!IsEngineRunning)
         {
             IsPlaying = true;
@@ -754,27 +776,33 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
         IsImporting = true;
         ImportProgressPercent = 0;
-        ImportProgressText = $"Preparing to import {files.Length} wallpaper(s)...";
-        DialogTitle = "Importing Wallpapers";
+        ImportProgressText = "Preparing files…";
+        DialogTitle = "Adding to your library";
         DialogMessage = ImportProgressText;
         IsDialogCancelVisible = true;
         DialogCancelCommand = CancelImportCommand;
-            DialogConfirmCommand = new RelayCommand(() => { }); // no-op during import; Confirm is wired after completion
+        DialogConfirmCommand = null;
         IsDialogVisible = true;
 
         try
         {
             for (int i = 0; i < files.Length; i++)
             {
-                cts.Token.ThrowIfCancellationRequested();
+                if (cts.IsCancellationRequested)
+                {
+                    wasCanceled = true;
+                    break;
+                }
                 string file = files[i];
                 ImportProgressText = $"Importing {i + 1} of {files.Length}: {System.IO.Path.GetFileName(file)}";
                 DialogMessage = ImportProgressText;
 
+                int fileIndex = i;
                 var progress = new Progress<ImportProgress>(p =>
                 {
+                    if (!IsImporting || cts != _importCts || i != fileIndex || cts.IsCancellationRequested) return;
                     ImportProgressPercent = p.Percent;
-                    ImportProgressText = $"Importing {i + 1} of {files.Length}: {p.Message}";
+                    ImportProgressText = $"Importing {fileIndex + 1} of {files.Length}: {p.Message}";
                     DialogMessage = ImportProgressText;
                 });
 
@@ -812,7 +840,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
             await _libraryViewModel.LoadLibraryAsync();
 
             // Always show a completion dialog that stays until the user dismisses it
-            DialogTitle = "Import Complete";
+            DialogTitle = wasCanceled ? "Import canceled"
+                : successCount == 0 ? "Couldn’t import files"
+                : successCount < files.Length ? "Some files were skipped"
+                : "Added to your library";
+            DialogActionText = "Done";
             IsDialogCancelVisible = false;
 
             if (files.Length == 1 && successCount == 1 && importedWallpaper != null)
@@ -834,8 +866,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             if (wasCanceled)
             {
                 DialogMessage = successCount > 0
-                    ? $"Import was cancelled after successfully importing {successCount} of {files.Length} wallpaper(s)."
-                    : "Import was cancelled. No wallpapers were imported.";
+                    ? $"Added {successCount} of {files.Length} files before cancellation."
+                    : "No wallpapers were added.";
             }
             else if (successCount < files.Length)
             {
@@ -846,8 +878,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
             else
             {
                 DialogMessage = files.Length == 1
-                    ? "Wallpaper imported successfully!"
-                    : $"All {successCount} wallpapers imported successfully!";
+                    ? $"Use “{importedWallpaper?.Title}” as your desktop wallpaper?"
+                    : $"You can now find all {successCount} wallpapers in your library.";
             }
         }
         finally
@@ -947,7 +979,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     private void ShowFeatureComingSoon(string featureName)
     {
         DialogTitle = $"{featureName} Mode";
-        DialogMessage = $"The {featureName} configuration module is currently under active development for the next update.\n\nStay tuned to the Stable release channel for the update rollout!";
+        DialogMessage = $"{featureName} settings are unavailable in this version.";
         IsDialogCancelVisible = false;
         DialogConfirmCommand = new RelayCommand(() => IsDialogVisible = false);
         IsDialogVisible = true;
@@ -982,7 +1014,8 @@ public partial class MainViewModel : ObservableObject, IDisposable
         var version = _updater.AvailableVersionText;
         var channel = _updater.ChannelDisplay;
 
-        DialogTitle = "Install Update";
+        DialogTitle = "Install update?";
+        DialogActionText = "Install update";
         DialogMessage = $"Wallpaper Turbo {version} ({channel}) is ready to install.\n\n" +
                         "Wallpaper Turbo will close, show installation progress, and reopen after the update. " +
                         "Any active wallpaper playback will be stopped.\n\n" +
