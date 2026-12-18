@@ -29,7 +29,7 @@ public partial class SettingsView : UserControl
 
         ClassicHeader.Visibility = ClassicBrand.Visibility = ClassicAdaptersLabel.Visibility = Visibility.Collapsed;
         AdapterPanel.Margin = new Thickness(16, 0, 16, 0);
-        AdapterPanel.Padding = new Thickness(22, 10, 4, 12);
+        AdapterPanel.Padding = new Thickness(0, 10, 0, 12);
         AdapterPanel.CornerRadius = new CornerRadius(0);
         DockPanel.SetDock(AutomaticUpdatesRow, Dock.Bottom);
         UpdateSummary.SetResourceReference(StyleProperty, "MinimalSettingsCard");

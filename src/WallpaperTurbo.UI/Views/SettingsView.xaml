@@ -329,7 +329,7 @@
             <RadioButton x:Name="AboutTab" DockPanel.Dock="Top" Style="{StaticResource RailItem}" Content="About" Tag="Info24" Checked="OnSectionChecked"/>
         </DockPanel>
         </Border>
-        <ScrollViewer Grid.Column="1" x:Name="SectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Column="1" x:Name="SectionScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,0,16">
         <StackPanel MaxWidth="1120">
             <StackPanel.Style>
                 <Style TargetType="StackPanel">
@@ -369,7 +369,7 @@
                 <StackPanel>
                     <GroupBox x:Name="AppearanceSection" Header="Appearance" Tag="Color24" Style="{StaticResource OpenSettingsSection}">
                         <StackPanel>
-                            <UniformGrid x:Name="ThemeOptions" Rows="1" Margin="10,6,10,8" Style="{StaticResource MinimalOnly}">
+                            <UniformGrid x:Name="ThemeOptions" Rows="1" Margin="10,2,10,4" Style="{StaticResource MinimalOnly}">
                                 <DockPanel Margin="6,0">
                                     <TextBlock Text="Theme" FontSize="16" Style="{StaticResource SettingsLabel}" VerticalAlignment="Center" Width="100"/>
                                     <ComboBox SelectedValue="{Binding SelectedTheme}" SelectedValuePath="Content"
@@ -385,7 +385,7 @@
                                                VerticalAlignment="Center"/>
                                 </DockPanel>
                             </UniformGrid>
-                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,15,16,0">
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,8,16,0">
                                 <TextBlock Text="Layout" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
                                 <ListBox x:Name="LayoutChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Layout"
                                          SelectedValue="{Binding SelectedLayout, Mode=TwoWay}">
@@ -393,7 +393,7 @@
                                     <ListBoxItem Tag="Techie" Content="Techie" AutomationProperties.Name="Techie" ContentTemplate="{DynamicResource LayoutSample}"/>
                                 </ListBox>
                             </StackPanel>
-                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,18,16,0">
+                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,12,16,0">
                                 <TextBlock Text="Window backdrop" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
                                 <ListBox x:Name="BackdropChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Window backdrop"
                                          SelectedValue="{Binding SelectedGlassBackdrop, Mode=TwoWay}">
@@ -431,8 +431,17 @@
                                     <ComboBoxItem Content="None" />
                                 </ComboBox>
                             </HeaderedContentControl>
-                            <HeaderedContentControl Header="Backdrop opacity" x:Name="OpacityRow" Tag="Adjusts the Minimal layout tint during playback."
-                                                    Style="{StaticResource SettingsRow}">
+                            <HeaderedContentControl Header="Backdrop opacity" x:Name="OpacityRow" Tag="Adjusts the Minimal Glass or Mica tint during playback.">
+                                <HeaderedContentControl.Style>
+                                    <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource SettingsRow}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedGlassBackdrop}" Value="None">
+                                                <Setter Property="IsEnabled" Value="False" />
+                                                <Setter Property="Opacity" Value="0.45" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </HeaderedContentControl.Style>
                                 <Grid x:Name="OpacityControl" Width="156">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
@@ -761,8 +770,8 @@
                                             </LinearGradientBrush>
                                         </Border.Background>
                                         <DockPanel VerticalAlignment="Bottom" Margin="26,20">
-                                            <Image Source="/WallpaperTurbo.UI;component/Assets/Branding/wallpaper-turbo.png"
-                                                   Width="48" Height="48" Margin="0,0,16,0" RenderOptions.BitmapScalingMode="HighQuality"/>
+                                            <Image Source="{StaticResource WallpaperTurboMark}" UseLayoutRounding="True" SnapsToDevicePixels="True"
+                                                   Width="48" Height="48" Margin="0,0,16,0"/>
                                             <StackPanel VerticalAlignment="Center">
                                                 <TextBlock Text="Wallpaper Turbo" FontSize="25" Foreground="White" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                                 <TextBlock Text="{Binding Updater.CurrentVersion, StringFormat='Version {0}'}" FontSize="16" Foreground="#E0FFFFFF"/>
@@ -773,7 +782,7 @@
                             </Border>
                             <WrapPanel x:Name="AboutContent">
                                 <DockPanel x:Name="ClassicBrand" Margin="0,0,24,4" VerticalAlignment="Center">
-                                    <Image Source="/WallpaperTurbo.UI;component/Assets/Branding/wallpaper-turbo.png" Width="28" Height="28" Margin="0,0,10,0"/>
+                                    <Image Source="{StaticResource WallpaperTurboMark}" UseLayoutRounding="True" SnapsToDevicePixels="True" Width="28" Height="28" Margin="0,0,10,0"/>
                                     <StackPanel VerticalAlignment="Center">
                                         <TextBlock Text="Wallpaper Turbo" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
                                         <TextBlock Text="© 2025 Wallpaper Turbo. All rights reserved." Style="{StaticResource SettingsDetail}"/>

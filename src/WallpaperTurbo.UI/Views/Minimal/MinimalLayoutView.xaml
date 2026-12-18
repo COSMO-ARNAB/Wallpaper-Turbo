@@ -17,6 +17,7 @@
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
                 <ResourceDictionary Source="../../Theme/GlassStyles.xaml" />
+                <ResourceDictionary Source="../../Theme/WallpaperActions.xaml" />
                 <ResourceDictionary Source="../../Theme/MinimalSettingsButtons.xaml" />
                 <ResourceDictionary Source="../../Theme/MinimalAppearance.xaml" />
                 <ResourceDictionary Source="../../Theme/MinimalSettingsSwitch.xaml" />
@@ -99,6 +100,10 @@
                             </MultiDataTrigger.Conditions>
                             <Setter Property="Visibility" Value="Visible" />
                         </MultiDataTrigger>
+                        <DataTrigger Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                     Value="{x:Static services:WindowBackdropMode.None}">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
                     </Style.Triggers>
                 </Style>
             </Border.Style>
@@ -112,7 +117,7 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <StackPanel Orientation="Horizontal" Margin="24,0,0,0" VerticalAlignment="Center">
-                <Image Source="/WallpaperTurbo.UI;component/Assets/Branding/wallpaper-turbo.png" Width="28" Height="28" RenderOptions.BitmapScalingMode="HighQuality" />
+                <Image Source="{StaticResource WallpaperTurboMark}" UseLayoutRounding="True" SnapsToDevicePixels="True" Width="28" Height="28" />
                 <TextBlock Text="Wallpaper Turbo" Margin="10,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15" Foreground="{StaticResource TextPrimaryBrush}" />
             </StackPanel>
             <Border Grid.Column="1" CornerRadius="12" Padding="3" Background="#29000000" BorderBrush="#20FFFFFF" BorderThickness="1"
@@ -188,9 +193,9 @@
         </Grid>
 
         <!-- ROW 1: UPDATE NOTIFICATION BANNER -->
-        <Border Grid.Row="1"
+        <Border x:Name="UpdateBanner" Grid.Row="1"
                 Margin="24,8,24,0"
-                Padding="16,12">
+                Padding="16,12" Effect="{x:Null}">
             <Border.Style>
                 <Style TargetType="Border" BasedOn="{StaticResource Card}">
                     <Setter Property="Visibility" Value="Collapsed" />
@@ -220,9 +225,9 @@
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-                    <ui:SymbolIcon Symbol="ArrowSync24"
+                    <ui:SymbolIcon x:Name="UpdateIcon" Symbol="ArrowSync24"
                                    FontSize="20"
-                                   Foreground="{StaticResource AccentBrush}"
+                                   Foreground="{StaticResource NotificationInk}"
                                    Margin="0,0,12,0"
                                    VerticalAlignment="Center" />
                     <StackPanel VerticalAlignment="Center">
@@ -282,80 +287,8 @@
                           Content="{Binding CurrentPageViewModel}"
                           Margin="24,16,24,24" />
 
-        <!-- DIALOG MODAL OVERLAY -->
-        <Grid Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="1000" WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}">
-            <Border Background="#90020617" />
-            <Border Width="400"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    CornerRadius="12"
-                    Background="#F20F121D"
-                    BorderBrush="{StaticResource AccentBrush}"
-                    BorderThickness="1.5">
-                <Border.Effect>
-                    <DropShadowEffect Color="#66FCF1" BlurRadius="25" ShadowDepth="0" Opacity="0.2" />
-                </Border.Effect>
-                <Grid Margin="24">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
-
-                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,0,0,16">
-                        <ui:SymbolIcon Symbol="Info24"
-                                       Foreground="{StaticResource AccentBrush}"
-                                       Margin="0,0,10,0"
-                                       VerticalAlignment="Center"
-                                       Filled="True" />
-                        <TextBlock Text="{Binding DialogTitle}"
-                                   FontSize="16"
-                                   FontWeight="600"
-                                   Foreground="{StaticResource TextPrimaryBrush}"
-                                   VerticalAlignment="Center" />
-                    </StackPanel>
-
-                    <TextBlock Grid.Row="1"
-                               Text="{Binding DialogMessage}"
-                               Style="{StaticResource FontBase}"
-                               FontSize="13"
-                               Foreground="#CBD5E1"
-                               TextWrapping="Wrap"
-                               Margin="0,0,0,24"
-                               LineHeight="20" />
-
-                    <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Content="Cancel"
-                                Command="{Binding DialogCancelCommand}"
-                                Style="{StaticResource ButtonSecondary}"
-                                Width="90"
-                                Height="34"
-                                Margin="0,0,12,0"
-                                Visibility="{Binding IsDialogCancelVisible, Converter={StaticResource BoolToVisConverter}}" />
-                        <Button Content="Confirm"
-                                Command="{Binding DialogConfirmCommand}"
-                                Style="{StaticResource ButtonSecondary}"
-                                Width="100"
-                                Height="34"
-                                Margin="0,0,12,0"
-                                Visibility="{Binding IsDialogApplyVisible, Converter={StaticResource BoolToVisConverter}}" />
-                        <Button Content="Confirm"
-                                Command="{Binding DialogConfirmCommand}"
-                                Style="{StaticResource ButtonPrimary}"
-                                Width="100"
-                                Height="34"
-                                Visibility="{Binding IsDialogApplyNotVisible, Converter={StaticResource BoolToVisConverter}}" />
-                        <Button Content="Apply"
-                                Command="{Binding DialogApplyCommand}"
-                                Style="{StaticResource ButtonPrimary}"
-                                Width="100"
-                                Height="34"
-                                Visibility="{Binding IsDialogApplyVisible, Converter={StaticResource BoolToVisConverter}}" />
-                    </StackPanel>
-                </Grid>
-            </Border>
-        </Grid>
-
+        <dialogs:AppDialog x:Name="ActionDialog" xmlns:dialogs="clr-namespace:WallpaperTurbo.UI.Controls" Grid.RowSpan="3" Panel.ZIndex="1000"
+                           WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}"/>
         <!-- Midnight Ocean release summary and offline notes -->
         <Grid x:Name="WhatsNewOverlay" Grid.RowSpan="3" Panel.ZIndex="1005" Background="#99000000"
               WindowChrome.IsHitTestVisibleInChrome="True"
@@ -363,7 +296,7 @@
               KeyboardNavigation.TabNavigation="Cycle">
             <Grid.Resources>
                 <Style x:Key="OceanIcon" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="#A6F8FC"/>
+                    <Setter Property="Foreground" Value="{StaticResource NotificationInk}"/>
                     <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
                     <Setter Property="FontSize" Value="27"/>
                     <Setter Property="Width" Value="54"/>
@@ -456,7 +389,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,6">
-                                        <TextBlock Text="•" Foreground="#A6F8FC" Width="18"/>
+                                        <TextBlock Text="•" Foreground="{StaticResource NotificationInk}" Width="18"/>
                                         <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
                                     </DockPanel>
                                 </DataTemplate>

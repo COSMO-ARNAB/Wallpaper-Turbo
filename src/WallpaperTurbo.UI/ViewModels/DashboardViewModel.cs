@@ -94,7 +94,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
 
     public bool IsCurrentWallpaperPlaying => ActiveWallpaper != null && CurrentWallpaper != null && ActiveWallpaper.Id == CurrentWallpaper.Id;
 
-    public IEnumerable<WallpaperEntry> RecentPreview => RecentlyUsedWallpapers.Take(5);
+    public ObservableCollection<WallpaperEntry> RecentPreview { get; } = new();
 
     [RelayCommand]
     private void ToggleAudio() => MuteAudio = !MuteAudio;
@@ -186,7 +186,7 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
         StartupDiagnostics.Log("DashboardViewModel constructor ENTRY");
         _wallpaperService = wallpaperService;
         Diagnostics = diagnosticsService;
-        RecentlyUsedWallpapers.CollectionChanged += (_, _) => OnPropertyChanged(nameof(RecentPreview));
+        RecentlyUsedWallpapers.CollectionChanged += (_, _) => SyncRecentPreview();
         _settingsStore = settingsStore ?? throw new ArgumentNullException(nameof(settingsStore));
         _batterySaverPolicy = batterySaverPolicy ?? new BatterySaverPolicy();
         _applyStartWithWindows = applyStartWithWindows ?? throw new ArgumentNullException(nameof(applyStartWithWindows));
@@ -969,6 +969,41 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 if (t.IsFaulted)
                     System.Diagnostics.Debug.WriteLine($"[DashboardViewModel] SaveRecentlyUsedHistoryAsync failed: {t.Exception?.InnerException?.Message}");
             }, TaskContinuationOptions.OnlyOnFaulted);
+        }
+    }
+
+    private void SyncRecentPreview()
+    {
+        const int maxPreviewItems = 5;
+        int targetCount = Math.Min(maxPreviewItems, RecentlyUsedWallpapers.Count);
+
+        for (int i = 0; i < targetCount; i++)
+        {
+            var desired = RecentlyUsedWallpapers[i];
+            if (i < RecentPreview.Count)
+            {
+                if (!ReferenceEquals(RecentPreview[i], desired))
+                {
+                    int existingIndex = RecentPreview.IndexOf(desired);
+                    if (existingIndex >= 0)
+                    {
+                        RecentPreview.Move(existingIndex, i);
+                    }
+                    else
+                    {
+                        RecentPreview.Insert(i, desired);
+                    }
+                }
+            }
+            else
+            {
+                RecentPreview.Add(desired);
+            }
+        }
+
+        while (RecentPreview.Count > targetCount)
+        {
+            RecentPreview.RemoveAt(RecentPreview.Count - 1);
         }
     }
 

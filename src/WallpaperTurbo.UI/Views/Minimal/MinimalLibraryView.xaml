@@ -206,7 +206,7 @@
                                         </ContextMenu>
                                     </Button.ContextMenu>
                                 </Button>
-                                <StackPanel>
+                                <StackPanel Margin="0,0,8,0">
                                     <TextBlock Text="{Binding Title, Converter={StaticResource DisplayTitle}}"
                                                FontWeight="SemiBold" FontSize="15" TextTrimming="CharacterEllipsis" Foreground="{StaticResource TextPrimaryBrush}"/>
                                     <TextBlock Style="{StaticResource SecondaryStyle}" FontSize="12" Margin="0,3,0,0" TextTrimming="CharacterEllipsis">

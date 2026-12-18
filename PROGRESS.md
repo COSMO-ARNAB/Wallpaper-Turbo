@@ -28,6 +28,8 @@ Branch `proto-v2.0.0`. The working tree contains changes for first-frame readine
 
 ## Work Log
 
+- **2026-12-18** — Replaced Appearance static layout JPEGs with live clipped backdrop-aware previews, unified selection checkmarks, enforced opaque Solid mode surfaces and disabled opacity row, fixed `DashboardViewModel.RecentPreview` in-place sync, full opaque `ExpandedPreview`, Minimal library spacing, and adapter heading alignment.
+
 - **2026-12-16** — Unified shared `AppDialog`, `FirstWallpaper`, `WallpaperActions`, import progress/cancellation, and delete confirmation flow across Minimal and Techie layouts (`MainViewModelImportDialogTests`).
 
 - **2026-12-16** — Gated fullscreen auto-pause on first-frame readiness, surfaced GPU warmup sampling (`…`) vs `N/A`, hardened counter retry and engine state recovery, and updated core/engine unit tests.
