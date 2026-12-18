@@ -48,6 +48,13 @@ const application = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "Wallpaper Turbo",
+  "@id": site + "#app",
+  logo: new URL("/wallpaper-turbo-192.png", site).href,
+  mainEntityOfPage: {
+    "@type": "WebPage",
+    "@id": site,
+    isPartOf: { "@id": new URL("/#website", site).href },
+  },
   url: site,
   description,
   image: preview.url,
@@ -87,7 +94,7 @@ export default function Home() {
           <div>
             <p className="label">Free forever · <a href={repo} className="underline underline-offset-4">Open source</a></p>
             <h1>Live <br/>wallpapers <br/>for <span className="text-amber">Windows</span></h1>
-            <p className="copy">Turn your videos and GIFs into animated desktop wallpapers on Windows 10 and 11 (x64). Playback pauses during full-screen games. No account needed.</p>
+            <p className="copy">Wallpaper Turbo is a free, open-source Windows app that turns videos and GIFs into live wallpapers. For Windows 10 and 11 (x64).</p>
             <Installer />
             <CopyDownload url={installer} />
             <div className="stats">
@@ -124,6 +131,10 @@ export default function Home() {
           </div>
           <div>
             <h3 className="mb-4 text-xl font-semibold">Frequently asked questions</h3>
+            <details>
+              <summary>Is Wallpaper Turbo available on Android or iOS?</summary>
+              <p>No. Wallpaper Turbo runs on Windows 10 and 11 (x64). On a phone, copy the download link and open it on your Windows PC.</p>
+            </details>
             <details>
               <summary>Is Wallpaper Turbo free?</summary>
               <p>Yes. Wallpaper Turbo is free and open source. You can use your own files without an account or subscription.</p>

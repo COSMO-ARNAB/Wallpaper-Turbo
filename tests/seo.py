@@ -49,5 +49,9 @@ assert len(app["screenshot"]) == 3
 for url in app["screenshot"]:
     assert url.startswith(base) and (root / url[len(base):]).is_file()
     assert page.select("img", src=url.removeprefix("https://cosmo-arnab.github.io"))[0]["alt"]
-assert len(page.select("summary")) >= 5
+assert len(page.select("summary")) >= 6
+assert "Is Wallpaper Turbo available on Android or iOS?" in html
+assert "Wallpaper Turbo is a free, open-source Windows app" in html
+assert app["mainEntityOfPage"]["isPartOf"]["@id"] == "https://cosmo-arnab.github.io/#website"
+assert app["logo"] == "https://cosmo-arnab.github.io/wallpaper-turbo-192.png"
 print("SEO export checks passed")
