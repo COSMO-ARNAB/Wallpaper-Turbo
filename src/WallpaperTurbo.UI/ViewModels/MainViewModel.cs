@@ -1037,7 +1037,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         "Live appearance previews show your active wallpaper and backdrop across Glass, Mica, and true opaque Solid modes.",
         "Solid backdrop mode keeps window surfaces and cards opaque and disables the unused backdrop opacity slider.",
-        "Added process-isolated multi-renderer foundations, MPV runtime support, and prebuilt VLC plugin caching for faster startup.",
+        "Prebuilt VLC plugin caching speeds up wallpaper engine startup.",
         "Fullscreen auto-pause now waits for the first rendered frame to prevent interruptions during startup and wallpaper switches.",
         "Unified action dialogs, the first-run picker, import progress, and delete confirmation across Minimal and Techie layouts.",
         "Fixed Techie sidebar navigation, live playback status, Pause/Play controls, SYSTEM HUB alignment, progress ring tracks, and uptime bindings.",
