@@ -9,6 +9,7 @@ TestResults/
 *.dbmdl
 *.jfm
 *.dmp
+*_wpftmp.csproj
 
 # ─────────────────────────────────────────────
 # IDE, Editor & Tool Config
@@ -20,7 +21,11 @@ TestResults/
 .codex-build/
 .opencode/
 .github/hooks/
-graphify-out/
+.venv/
+.gemini/
+.agent/
+.agents/
+.impeccable/
 
 # ─────────────────────────────────────────────
 # Node / npm (not part of .NET project)
@@ -42,22 +47,22 @@ setup/
 graphify-out/
 
 # ─────────────────────────────────────────────
-# Media Assets (large files, not versioned)
+# Media & Runtime Binaries (large files, not versioned)
 # ─────────────────────────────────────────────
-src/WallpaperTurbo.AppRunner/Assets/*.mp4
+*.mp4
+src/*/runtimes/mpv/
 
 # ─────────────────────────────────────────────
 # Scratch / Temp / Dev Notes
 # ─────────────────────────────────────────────
 scratch/
+.tmp/
 .planning/
+design-system/
 decoded-structure.txt
 project-structure.txt
 virtualization_diagnostic.log
 vlc-help.txt
-LLD_FIX_PLAN.md
-BUGS_REPORT.md
-PUBLISHING_GUIDE.md
 git_diff.txt
 test_py.txt
 test_write.txt
@@ -66,16 +71,10 @@ test_write.txt
 *.zip
 wallpaper-turbo-argon/
 wallpaper-turbo (1)/
-.venv/
-.gemini/
-.agent/
-.agents/
-.impeccable/
 
 # ─────────────────────────────────────────────
 # AI Agent Skill Bundles & Lock Files
 # ─────────────────────────────────────────────
-AGENTS.md
 skills/
 skills-lock.json
 
@@ -87,9 +86,7 @@ skills-lock.json
 # ─────────────────────────────────────────────
 # Architecture Drafts & Ignored Docs
 # ─────────────────────────────────────────────
-docs/architecture/*
-gpu_preference_revised_design.md
-*_wpftmp.csproj
+docs/architecture/
 *.md
 !README.md
 !/AGENTS.md
@@ -98,7 +95,3 @@ gpu_preference_revised_design.md
 !/PROGRESS.md
 !/PUBLISHING_GUIDE.md
 !/docs/update-handoff-lld.md
-.claude/settings.json
-.claude/settings.local.json
-.github/hooks/impeccable.json
-
