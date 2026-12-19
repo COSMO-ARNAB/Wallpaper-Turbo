@@ -182,11 +182,12 @@ public class SettingsPageLoadsTests
             var popup = Assert.IsType<Grid>(layout.FindName("WhatsNewOverlay"));
             Assert.True(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(popup));
             var notes = System.Linq.Enumerable.Range(1, 40).Select(i => $"Change {i}").ToArray();
-            popup.DataContext = new { IsWhatsNewVisible = true, WhatsNewVersion = "2.0.0", ReleaseNotes = notes };
+            popup.DataContext = new { IsWhatsNewVisible = true, WhatsNewVersion = "2.1.0", ReleaseNotes = notes };
             var button = Assert.IsType<Button>(layout.FindName("NotesButton"));
             var closeButton = Assert.IsType<Button>(layout.FindName("WhatsNewCloseButton"));
+            var gotItButton = Assert.IsType<Button>(layout.FindName("WhatsNewGotItButton"));
             Assert.Equal("Close", System.Windows.Automation.AutomationProperties.GetName(closeButton));
-            Assert.Empty(VisualDescendants(popup).OfType<Button>().Where(b => Equals(b.Content, "Got it")));
+            Assert.Equal("Got it", gotItButton.Content);
             var list = Assert.IsType<ItemsControl>(layout.FindName("FullNotes"));
             var scroll = Assert.IsType<ScrollViewer>(layout.FindName("NotesScroll"));
             Assert.Equal(Visibility.Collapsed, list.Visibility);
@@ -204,7 +205,7 @@ public class SettingsPageLoadsTests
             Assert.Equal(scroll.ScrollableHeight, scroll.VerticalOffset);
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Assert.Equal(Visibility.Collapsed, list.Visibility);
-            Assert.Equal("Full release notes", button.Content);
+            Assert.Equal("Full release notes ↗", button.Content);
         });
     }
 
