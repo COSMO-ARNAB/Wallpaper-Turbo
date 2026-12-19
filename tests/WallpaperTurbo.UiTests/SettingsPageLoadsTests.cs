@@ -182,7 +182,7 @@ public class SettingsPageLoadsTests
             var popup = Assert.IsType<Grid>(layout.FindName("WhatsNewOverlay"));
             Assert.True(System.Windows.Shell.WindowChrome.GetIsHitTestVisibleInChrome(popup));
             var notes = System.Linq.Enumerable.Range(1, 40).Select(i => $"Change {i}").ToArray();
-            popup.DataContext = new { IsWhatsNewVisible = true, WhatsNewVersion = "2.1.0", ReleaseNotes = notes };
+            popup.DataContext = new { IsWhatsNewVisible = true, WhatsNewVersion = "2.1.5", ReleaseNotes = notes };
             var button = Assert.IsType<Button>(layout.FindName("NotesButton"));
             var closeButton = Assert.IsType<Button>(layout.FindName("WhatsNewCloseButton"));
             var gotItButton = Assert.IsType<Button>(layout.FindName("WhatsNewGotItButton"));

@@ -321,22 +321,22 @@
 
         <dialogs:AppDialog x:Name="ActionDialog" xmlns:dialogs="clr-namespace:WallpaperTurbo.UI.Controls" Grid.RowSpan="3" Panel.ZIndex="1000"
                            WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}"/>
-        <!-- Aurora Ice release summary and offline notes -->
+        <!-- Autumn Moon release summary and offline notes -->
         <Grid x:Name="WhatsNewOverlay" Grid.RowSpan="3" Panel.ZIndex="1005" Background="#A6000000"
               WindowChrome.IsHitTestVisibleInChrome="True"
               Visibility="{Binding IsWhatsNewVisible, Converter={StaticResource BoolToVisConverter}}"
               KeyboardNavigation.TabNavigation="Cycle">
             <Grid.Resources>
-                <SolidColorBrush x:Key="AuroraAccent" Color="#5CEAD6"/>
-                <Style x:Key="AuroraHeading" TargetType="TextBlock">
+                <SolidColorBrush x:Key="AutumnAccent" Color="#F4A582"/>
+                <Style x:Key="AutumnHeading" TargetType="TextBlock">
                     <Setter Property="Foreground" Value="White"/>
                     <Setter Property="FontSize" Value="17"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="Margin" Value="0,0,0,3"/>
                 </Style>
-                <Style x:Key="AuroraLink" TargetType="Button">
+                <Style x:Key="AutumnLink" TargetType="Button">
                     <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Foreground" Value="#D0DCE8"/>
+                    <Setter Property="Foreground" Value="#E6DCE4"/>
                     <Setter Property="Cursor" Value="Hand"/>
                     <Setter Property="Height" Value="36"/>
                     <Setter Property="Padding" Value="9,0"/>
@@ -352,16 +352,16 @@
                                     </Trigger>
                                     <Trigger Property="IsKeyboardFocused" Value="True">
                                         <Setter Property="Background" Value="White"/>
-                                        <Setter Property="Foreground" Value="#081216"/>
+                                        <Setter Property="Foreground" Value="#1A0E1C"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
                         </Setter.Value>
                     </Setter>
                 </Style>
-                <Style x:Key="AuroraGotIt" TargetType="Button">
-                    <Setter Property="Background" Value="{StaticResource AuroraAccent}"/>
-                    <Setter Property="Foreground" Value="#081216"/>
+                <Style x:Key="AutumnGotIt" TargetType="Button">
+                    <Setter Property="Background" Value="{StaticResource AutumnAccent}"/>
+                    <Setter Property="Foreground" Value="#1A0E1C"/>
                     <Setter Property="FontSize" Value="14"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="Cursor" Value="Hand"/>
@@ -390,8 +390,8 @@
                 </Style>
             </Grid.Resources>
             <Border MaxWidth="560" MaxHeight="516" Margin="16" VerticalAlignment="Center"
-                    Background="#0B1016" CornerRadius="16" BorderBrush="#264458" BorderThickness="1"
-                    TextElement.Foreground="#B0BCC8" TextElement.FontSize="14">
+                    Background="#180C1B" CornerRadius="16" BorderBrush="#43283F" BorderThickness="1"
+                    TextElement.Foreground="#D6C8D4" TextElement.FontSize="14">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="156"/>
@@ -400,8 +400,8 @@
                     </Grid.RowDefinitions>
                     <Border CornerRadius="15,15,0,0">
                         <Border.Background>
-                            <ImageBrush ImageSource="/WallpaperTurbo.UI;component/Assets/AuroraIce.png"
-                                        Stretch="UniformToFill" AlignmentY="Bottom"/>
+                            <ImageBrush ImageSource="/WallpaperTurbo.UI;component/Assets/AutumnMoon.png"
+                                        Stretch="UniformToFill" AlignmentY="Center"/>
                         </Border.Background>
                         <Border.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -412,7 +412,7 @@
                     </Border>
                     <TextBlock Margin="28,48,56,0" FontSize="27" FontWeight="SemiBold" Foreground="White"
                                Text="{Binding WhatsNewVersion, StringFormat=What’s new in {0}}"/>
-                    <Button x:Name="WhatsNewCloseButton" Style="{StaticResource AuroraLink}" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                    <Button x:Name="WhatsNewCloseButton" Style="{StaticResource AutumnLink}" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
                             Foreground="White" AutomationProperties.Name="Close" Width="36" Margin="8" FontSize="15"
                             Command="{Binding WhatsNewCloseCommand}" HorizontalAlignment="Right" VerticalAlignment="Top"/>
                     <ScrollViewer x:Name="NotesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
@@ -422,42 +422,41 @@
                             <DockPanel Margin="0,8,0,14">
                                 <Viewbox Width="32" Height="32" Margin="0,2,20,0" VerticalAlignment="Top">
                                     <Canvas Width="32" Height="32">
-                                        <Path Stroke="{StaticResource AuroraAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                              Data="M 6,9 L 17,9 M 25,16 L 25,21 A 2,2 0 0 1 23,23 L 6,23 A 2,2 0 0 1 4,21 L 4,11 A 2,2 0 0 1 6,9 M 14.5,23 L 14.5,27 M 10,27 L 19,27"/>
-                                        <Path Fill="{StaticResource AuroraAccent}"
-                                              Data="M 23,3 L 24.3,7.7 L 29,9 L 24.3,10.3 L 23,15 L 21.7,10.3 L 17,9 L 21.7,7.7 Z"/>
+                                        <Rectangle Canvas.Left="4" Canvas.Top="6" Width="24" Height="20" RadiusX="3" RadiusY="3"
+                                                   Stroke="{StaticResource AutumnAccent}" StrokeThickness="2"/>
+                                        <Line X1="14" Y1="6" X2="14" Y2="26" Stroke="{StaticResource AutumnAccent}" StrokeThickness="2"/>
                                     </Canvas>
                                 </Viewbox>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource AuroraHeading}" Text="Live appearance previews"/>
-                                    <TextBlock Text="See your active wallpaper and backdrop live across Glass, Mica, and true opaque Solid modes." TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource AutumnHeading}" Text="Live Glass backdrop"/>
+                                    <TextBlock Text="Choose the new Glass mode for live refractive blur while existing setups keep Acrylic." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel Margin="0,8,0,14">
                                 <Viewbox Width="32" Height="32" Margin="0,2,20,0" VerticalAlignment="Top">
                                     <Canvas Width="32" Height="32">
-                                        <Path Stroke="{StaticResource AuroraAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
-                                              Data="M 18,3 L 7,18 H 16 L 14,29 L 25,14 H 16 Z"/>
+                                        <Ellipse Canvas.Left="4" Canvas.Top="4" Width="24" Height="24" Stroke="{StaticResource AutumnAccent}" StrokeThickness="2"/>
+                                        <Path Fill="{StaticResource AutumnAccent}" Data="M 13,10.5 L 22,16 L 13,21.5 Z"/>
                                     </Canvas>
                                 </Viewbox>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource AuroraHeading}" Text="Faster, isolated playback"/>
-                                    <TextBlock Text="An isolated video engine with prebuilt VLC caching prevents playback interruptions during startup." TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource AutumnHeading}" Text="Dynamic Mica glow"/>
+                                    <TextBlock Text="Mica now pulls balanced, neighboring hue groups directly from your active wallpaper." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                             <DockPanel Margin="0,8,0,14">
                                 <Viewbox Width="32" Height="32" Margin="0,2,20,0" VerticalAlignment="Top">
                                     <Canvas Width="32" Height="32">
-                                        <Path Stroke="{StaticResource AuroraAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                        <Path Stroke="{StaticResource AutumnAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
                                               Data="M 4,9 H 10 M 16,9 H 28 M 4,16 H 17 M 23,16 H 28 M 4,23 H 9 M 15,23 H 28"/>
-                                        <Ellipse Canvas.Left="10" Canvas.Top="6" Width="6" Height="6" Stroke="{StaticResource AuroraAccent}" StrokeThickness="2"/>
-                                        <Ellipse Canvas.Left="17" Canvas.Top="13" Width="6" Height="6" Stroke="{StaticResource AuroraAccent}" StrokeThickness="2"/>
-                                        <Ellipse Canvas.Left="9" Canvas.Top="20" Width="6" Height="6" Stroke="{StaticResource AuroraAccent}" StrokeThickness="2"/>
+                                        <Ellipse Canvas.Left="10" Canvas.Top="6" Width="6" Height="6" Stroke="{StaticResource AutumnAccent}" StrokeThickness="2"/>
+                                        <Ellipse Canvas.Left="17" Canvas.Top="13" Width="6" Height="6" Stroke="{StaticResource AutumnAccent}" StrokeThickness="2"/>
+                                        <Ellipse Canvas.Left="9" Canvas.Top="20" Width="6" Height="6" Stroke="{StaticResource AutumnAccent}" StrokeThickness="2"/>
                                     </Canvas>
                                 </Viewbox>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource AuroraHeading}" Text="Cleaner controls &amp; dialogs"/>
-                                    <TextBlock Text="Techie telemetry, playback controls, and import or delete dialogs now stay in sync across both layouts." TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource AutumnHeading}" Text="Sharper previews &amp; icons"/>
+                                    <TextBlock Text="Appearance previews clip cleanly, Techie controls stay synced, and shortcuts show the new W icon." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
@@ -465,7 +464,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,6">
-                                        <TextBlock Text="•" Foreground="{StaticResource AuroraAccent}" Width="18"/>
+                                        <TextBlock Text="•" Foreground="{StaticResource AutumnAccent}" Width="18"/>
                                         <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
                                     </DockPanel>
                                 </DataTemplate>
@@ -473,11 +472,11 @@
                         </ItemsControl>
                         </Grid>
                     </ScrollViewer>
-                    <Border Grid.Row="2" BorderBrush="#263440" BorderThickness="0,1,0,0" Margin="28,10,28,0" Padding="0,14,0,18">
+                    <Border Grid.Row="2" BorderBrush="#362038" BorderThickness="0,1,0,0" Margin="28,10,28,0" Padding="0,14,0,18">
                         <DockPanel>
-                            <Button x:Name="WhatsNewGotItButton" DockPanel.Dock="Right" Style="{StaticResource AuroraGotIt}"
+                            <Button x:Name="WhatsNewGotItButton" DockPanel.Dock="Right" Style="{StaticResource AutumnGotIt}"
                                     Content="Got it" Command="{Binding WhatsNewCloseCommand}"/>
-                            <Button x:Name="NotesButton" Style="{StaticResource AuroraLink}" HorizontalAlignment="Left"
+                            <Button x:Name="NotesButton" Style="{StaticResource AutumnLink}" HorizontalAlignment="Left"
                                     Margin="-9,0,0,0" Content="Full release notes ↗" Click="ToggleReleaseNotes"/>
                         </DockPanel>
                     </Border>

@@ -1035,13 +1035,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private static readonly System.Collections.Generic.List<string> CurrentVersionHighlights = new()
     {
-        "Live appearance previews show your active wallpaper and backdrop across Glass, Mica, and true opaque Solid modes.",
-        "Solid backdrop mode keeps window surfaces and cards opaque and disables the unused backdrop opacity slider.",
-        "Prebuilt VLC plugin caching speeds up wallpaper engine startup.",
-        "Fullscreen auto-pause now waits for the first rendered frame to prevent interruptions during startup and wallpaper switches.",
-        "Unified action dialogs, the first-run picker, import progress, and delete confirmation across Minimal and Techie layouts.",
-        "Fixed Techie sidebar navigation, live playback status, Pause/Play controls, SYSTEM HUB alignment, progress ring tracks, and uptime bindings.",
-        "Updated the Wallpaper Turbo W branding across icons, headers, and installer artwork."
+        "Added opt-in live Glass mode powered by rustyfiles GPU refraction while keeping existing Glass settings on Windows Acrylic.",
+        "Updated Mica wallpaper glow extraction to derive all three gradient stops from balanced neighboring hue groups with a neutral fallback.",
+        "Matched rustyfiles dark surface washes across Minimal Glass and Appearance previews.",
+        "Fixed rounded clipping and selection badge alignment for all five Appearance layout and backdrop previews.",
+        "Connected Glass and Mica preview swatches to the backdrop opacity slider.",
+        "Bound Techie dashboard status, telemetry, playback, mute, and monitor labels directly to live dashboard state.",
+        "Bundled the W icon in setup and pointed desktop and Start Menu shortcuts to it with Explorer icon refresh."
     };
 
     private void CheckForVersionUpdate()
