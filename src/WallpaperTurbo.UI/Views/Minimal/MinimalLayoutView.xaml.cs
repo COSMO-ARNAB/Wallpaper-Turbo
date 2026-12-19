@@ -27,7 +27,7 @@ namespace WallpaperTurbo.UI.Views.Minimal
             bool showNotes = FullNotes.Visibility == Visibility.Collapsed;
             FullNotes.Visibility = showNotes ? Visibility.Visible : Visibility.Collapsed;
             SummaryRows.Visibility = showNotes ? Visibility.Collapsed : Visibility.Visible;
-            NotesButton.Content = showNotes ? "Back to highlights" : "Full release notes";
+            NotesButton.Content = showNotes ? "Back to highlights" : "Full release notes ↗";
             NotesScroll.ScrollToTop();
         }
 

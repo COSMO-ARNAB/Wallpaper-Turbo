@@ -289,28 +289,22 @@
 
         <dialogs:AppDialog x:Name="ActionDialog" xmlns:dialogs="clr-namespace:WallpaperTurbo.UI.Controls" Grid.RowSpan="3" Panel.ZIndex="1000"
                            WindowChrome.IsHitTestVisibleInChrome="True" Visibility="{Binding IsDialogVisible, Converter={StaticResource BoolToVisConverter}}"/>
-        <!-- Midnight Ocean release summary and offline notes -->
-        <Grid x:Name="WhatsNewOverlay" Grid.RowSpan="3" Panel.ZIndex="1005" Background="#99000000"
+        <!-- Aurora Ice release summary and offline notes -->
+        <Grid x:Name="WhatsNewOverlay" Grid.RowSpan="3" Panel.ZIndex="1005" Background="#A6000000"
               WindowChrome.IsHitTestVisibleInChrome="True"
               Visibility="{Binding IsWhatsNewVisible, Converter={StaticResource BoolToVisConverter}}"
               KeyboardNavigation.TabNavigation="Cycle">
             <Grid.Resources>
-                <Style x:Key="OceanIcon" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{StaticResource NotificationInk}"/>
-                    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/>
-                    <Setter Property="FontSize" Value="27"/>
-                    <Setter Property="Width" Value="54"/>
-                    <Setter Property="VerticalAlignment" Value="Center"/>
-                </Style>
-                <Style x:Key="OceanHeading" TargetType="TextBlock">
+                <SolidColorBrush x:Key="AuroraAccent" Color="#5CEAD6"/>
+                <Style x:Key="AuroraHeading" TargetType="TextBlock">
                     <Setter Property="Foreground" Value="White"/>
                     <Setter Property="FontSize" Value="17"/>
                     <Setter Property="FontWeight" Value="SemiBold"/>
                     <Setter Property="Margin" Value="0,0,0,3"/>
                 </Style>
-                <Style x:Key="OceanAction" TargetType="Button">
+                <Style x:Key="AuroraLink" TargetType="Button">
                     <Setter Property="Background" Value="Transparent"/>
-                    <Setter Property="Foreground" Value="White"/>
+                    <Setter Property="Foreground" Value="#D0DCE8"/>
                     <Setter Property="Cursor" Value="Hand"/>
                     <Setter Property="Height" Value="36"/>
                     <Setter Property="Padding" Value="9,0"/>
@@ -326,7 +320,36 @@
                                     </Trigger>
                                     <Trigger Property="IsKeyboardFocused" Value="True">
                                         <Setter Property="Background" Value="White"/>
-                                        <Setter Property="Foreground" Value="#021629"/>
+                                        <Setter Property="Foreground" Value="#081216"/>
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style x:Key="AuroraGotIt" TargetType="Button">
+                    <Setter Property="Background" Value="{StaticResource AuroraAccent}"/>
+                    <Setter Property="Foreground" Value="#081216"/>
+                    <Setter Property="FontSize" Value="14"/>
+                    <Setter Property="FontWeight" Value="SemiBold"/>
+                    <Setter Property="Cursor" Value="Hand"/>
+                    <Setter Property="Height" Value="34"/>
+                    <Setter Property="Padding" Value="20,0"/>
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Button">
+                                <Border CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="Opacity" Value="0.88"/>
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter Property="Opacity" Value="0.76"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                        <Setter Property="Opacity" Value="0.9"/>
                                     </Trigger>
                                 </ControlTemplate.Triggers>
                             </ControlTemplate>
@@ -334,54 +357,75 @@
                     </Setter>
                 </Style>
             </Grid.Resources>
-            <Border MaxWidth="560" MaxHeight="508" Margin="16" VerticalAlignment="Center"
-                    Background="#021629" CornerRadius="16" BorderBrush="#455B70" BorderThickness="1"
-                    TextElement.Foreground="#D0DCE8" TextElement.FontSize="14">
+            <Border MaxWidth="560" MaxHeight="516" Margin="16" VerticalAlignment="Center"
+                    Background="#0B1016" CornerRadius="16" BorderBrush="#264458" BorderThickness="1"
+                    TextElement.Foreground="#B0BCC8" TextElement.FontSize="14">
                 <Grid>
                     <Grid.RowDefinitions>
-                        <RowDefinition Height="146"/>
+                        <RowDefinition Height="156"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
                     <Border CornerRadius="15,15,0,0">
                         <Border.Background>
-                            <ImageBrush ImageSource="/WallpaperTurbo.UI;component/Assets/MidnightOcean.png" Stretch="UniformToFill"/>
+                            <ImageBrush ImageSource="/WallpaperTurbo.UI;component/Assets/AuroraIce.png"
+                                        Stretch="UniformToFill" AlignmentY="Bottom"/>
                         </Border.Background>
                         <Border.OpacityMask>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                <GradientStop Color="Black" Offset="0.65"/>
+                                <GradientStop Color="Black" Offset="0.62"/>
                                 <GradientStop Color="Transparent" Offset="1"/>
                             </LinearGradientBrush>
                         </Border.OpacityMask>
                     </Border>
-                    <TextBlock Margin="26,42,0,0" FontSize="27" FontWeight="SemiBold" Foreground="White"
+                    <TextBlock Margin="28,48,56,0" FontSize="27" FontWeight="SemiBold" Foreground="White"
                                Text="{Binding WhatsNewVersion, StringFormat=What’s new in {0}}"/>
-                    <Button x:Name="WhatsNewCloseButton" Style="{StaticResource OceanAction}" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
-                            AutomationProperties.Name="Close" Width="36" Margin="8" FontSize="16"
+                    <Button x:Name="WhatsNewCloseButton" Style="{StaticResource AuroraLink}" Content="&#xE711;" FontFamily="Segoe MDL2 Assets"
+                            Foreground="White" AutomationProperties.Name="Close" Width="36" Margin="8" FontSize="15"
                             Command="{Binding WhatsNewCloseCommand}" HorizontalAlignment="Right" VerticalAlignment="Top"/>
                     <ScrollViewer x:Name="NotesScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled" Padding="28,0,22,0">
                         <Grid>
                         <StackPanel x:Name="SummaryRows">
-                            <DockPanel Margin="0,8,0,12">
-                                <TextBlock Style="{StaticResource OceanIcon}" Text="&#xE7E8;"/>
+                            <DockPanel Margin="0,8,0,14">
+                                <Viewbox Width="32" Height="32" Margin="0,2,20,0" VerticalAlignment="Top">
+                                    <Canvas Width="32" Height="32">
+                                        <Path Stroke="{StaticResource AuroraAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M 6,9 L 17,9 M 25,16 L 25,21 A 2,2 0 0 1 23,23 L 6,23 A 2,2 0 0 1 4,21 L 4,11 A 2,2 0 0 1 6,9 M 14.5,23 L 14.5,27 M 10,27 L 19,27"/>
+                                        <Path Fill="{StaticResource AuroraAccent}"
+                                              Data="M 23,3 L 24.3,7.7 L 29,9 L 24.3,10.3 L 23,15 L 21.7,10.3 L 17,9 L 21.7,7.7 Z"/>
+                                    </Canvas>
+                                </Viewbox>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource OceanHeading}" Text="More reliable startup"/>
-                                    <TextBlock Text="Your wallpaper loads more reliably when Windows starts." TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource AuroraHeading}" Text="Live appearance previews"/>
+                                    <TextBlock Text="See your active wallpaper and backdrop live across Glass, Mica, and true opaque Solid modes." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
-                            <DockPanel Margin="0,8,0,12">
-                                <TextBlock Style="{StaticResource OceanIcon}" Text="&#xE91B;"/>
+                            <DockPanel Margin="0,8,0,14">
+                                <Viewbox Width="32" Height="32" Margin="0,2,20,0" VerticalAlignment="Top">
+                                    <Canvas Width="32" Height="32">
+                                        <Path Stroke="{StaticResource AuroraAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                              Data="M 18,3 L 7,18 H 16 L 14,29 L 25,14 H 16 Z"/>
+                                    </Canvas>
+                                </Viewbox>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource OceanHeading}" Text="Smoother transitions"/>
-                                    <TextBlock Text="Your next wallpaper appears as soon as it’s ready." TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource AuroraHeading}" Text="Faster, isolated playback"/>
+                                    <TextBlock Text="An isolated video engine with prebuilt VLC caching prevents playback interruptions during startup." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
-                            <DockPanel Margin="0,8,0,12">
-                                <TextBlock Style="{StaticResource OceanIcon}" Text="&#xE768;"/>
+                            <DockPanel Margin="0,8,0,14">
+                                <Viewbox Width="32" Height="32" Margin="0,2,20,0" VerticalAlignment="Top">
+                                    <Canvas Width="32" Height="32">
+                                        <Path Stroke="{StaticResource AuroraAccent}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                              Data="M 4,9 H 10 M 16,9 H 28 M 4,16 H 17 M 23,16 H 28 M 4,23 H 9 M 15,23 H 28"/>
+                                        <Ellipse Canvas.Left="10" Canvas.Top="6" Width="6" Height="6" Stroke="{StaticResource AuroraAccent}" StrokeThickness="2"/>
+                                        <Ellipse Canvas.Left="17" Canvas.Top="13" Width="6" Height="6" Stroke="{StaticResource AuroraAccent}" StrokeThickness="2"/>
+                                        <Ellipse Canvas.Left="9" Canvas.Top="20" Width="6" Height="6" Stroke="{StaticResource AuroraAccent}" StrokeThickness="2"/>
+                                    </Canvas>
+                                </Viewbox>
                                 <StackPanel>
-                                    <TextBlock Style="{StaticResource OceanHeading}" Text="Fewer interruptions"/>
-                                    <TextBlock Text="Playback is less likely to pause when you switch wallpapers." TextWrapping="Wrap"/>
+                                    <TextBlock Style="{StaticResource AuroraHeading}" Text="Cleaner controls &amp; dialogs"/>
+                                    <TextBlock Text="Techie telemetry, playback controls, and import or delete dialogs now stay in sync across both layouts." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>
@@ -389,7 +433,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
                                     <DockPanel Margin="0,6">
-                                        <TextBlock Text="•" Foreground="{StaticResource NotificationInk}" Width="18"/>
+                                        <TextBlock Text="•" Foreground="{StaticResource AuroraAccent}" Width="18"/>
                                         <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
                                     </DockPanel>
                                 </DataTemplate>
@@ -397,9 +441,13 @@
                         </ItemsControl>
                         </Grid>
                     </ScrollViewer>
-                    <Border Grid.Row="2" BorderBrush="#435568" BorderThickness="0,1,0,0" Margin="26,10,26,0" Padding="0,16,0,18">
-                        <Button x:Name="NotesButton" Style="{StaticResource OceanAction}" HorizontalAlignment="Left"
-                                Margin="-9,0,0,0" Content="Full release notes" Click="ToggleReleaseNotes"/>
+                    <Border Grid.Row="2" BorderBrush="#263440" BorderThickness="0,1,0,0" Margin="28,10,28,0" Padding="0,14,0,18">
+                        <DockPanel>
+                            <Button x:Name="WhatsNewGotItButton" DockPanel.Dock="Right" Style="{StaticResource AuroraGotIt}"
+                                    Content="Got it" Command="{Binding WhatsNewCloseCommand}"/>
+                            <Button x:Name="NotesButton" Style="{StaticResource AuroraLink}" HorizontalAlignment="Left"
+                                    Margin="-9,0,0,0" Content="Full release notes ↗" Click="ToggleReleaseNotes"/>
+                        </DockPanel>
                     </Border>
                 </Grid>
             </Border>

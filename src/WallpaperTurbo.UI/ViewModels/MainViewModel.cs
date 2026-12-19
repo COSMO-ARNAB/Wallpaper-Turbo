@@ -1035,13 +1035,13 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
     private static readonly System.Collections.Generic.List<string> CurrentVersionHighlights = new()
     {
-        "Wallpapers attach more reliably to the desktop at startup, including on Windows 11 24H2 in layered mode.",
-        "During a switch, the current wallpaper stays visible until the first frame of the next video is ready.",
-        "Startup and wallpaper changes are less likely to trigger an unnecessary playback pause.",
-        "The library reads video resolution while creating thumbnails.",
-        "The Minimal dashboard shows source video resolution and frame rate when available.",
-        "Dashboard CPU, GPU and memory readings identify the wallpaper engine and clear stale values when measurements fail.",
-        "You can choose the default, integrated or dedicated GPU for the engine independently of the app interface."
+        "Live appearance previews show your active wallpaper and backdrop across Glass, Mica, and true opaque Solid modes.",
+        "Solid backdrop mode keeps window surfaces and cards opaque and disables the unused backdrop opacity slider.",
+        "Added process-isolated multi-renderer foundations, MPV runtime support, and prebuilt VLC plugin caching for faster startup.",
+        "Fullscreen auto-pause now waits for the first rendered frame to prevent interruptions during startup and wallpaper switches.",
+        "Unified action dialogs, the first-run picker, import progress, and delete confirmation across Minimal and Techie layouts.",
+        "Fixed Techie sidebar navigation, live playback status, Pause/Play controls, SYSTEM HUB alignment, progress ring tracks, and uptime bindings.",
+        "Updated the Wallpaper Turbo W branding across icons, headers, and installer artwork."
     };
 
     private void CheckForVersionUpdate()
