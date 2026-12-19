@@ -1,4 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <Content Include="../HyperGlass/wt_glass.dll;../HyperGlass/rustyfiles-LICENSE.txt"
+             Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\WallpaperTurbo.Core\WallpaperTurbo.Core.csproj" />

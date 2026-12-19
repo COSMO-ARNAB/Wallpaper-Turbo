@@ -18,7 +18,8 @@ public sealed class ThemeResolver : IThemeResolver
             {
                 backdropMode = WindowBackdropMode.Tabbed;
             }
-            else if (string.Equals(setting, "Glass", StringComparison.OrdinalIgnoreCase))
+            else if (string.Equals(setting, "Glass", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(setting, "HyperGlass", StringComparison.OrdinalIgnoreCase))
             {
                 backdropMode = WindowBackdropMode.Transient;
             }

@@ -394,7 +394,11 @@ public class SurgicalFixesTests
 
         using var vm = new SettingsViewModel(wallpaperService, updaterVm, layoutHostVm, store);
         Assert.True(wallpaperService.UseSoftwareDecoding);
-        Assert.Equal("Glass", vm.SelectedGlassBackdrop);
+        Assert.Equal("Acrylic", vm.SelectedGlassBackdrop);
+        vm.SelectedGlassBackdrop = "Glass";
+        Assert.Equal("HyperGlass", store.Load().GlassBackdrop);
+        vm.SelectedGlassBackdrop = "Acrylic";
+        Assert.Equal("Acrylic", store.Load().GlassBackdrop);
         Assert.Equal(LayoutMode.Techie, layoutHostVm.CurrentLayout);
 
         await vm.ResetAllSettingsCommand.ExecuteAsync(null);

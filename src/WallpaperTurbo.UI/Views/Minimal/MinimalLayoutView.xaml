@@ -5,6 +5,7 @@
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:local="clr-namespace:WallpaperTurbo.UI"
+             xmlns:controls="clr-namespace:WallpaperTurbo.UI.Controls"
              xmlns:views="clr-namespace:WallpaperTurbo.UI.Views"
              xmlns:vm="clr-namespace:WallpaperTurbo.UI.ViewModels"
              xmlns:services="clr-namespace:WallpaperTurbo.UI.Services"
@@ -82,10 +83,41 @@
 
         <Border x:Name="MicaGlowBorder" Grid.RowSpan="3" IsHitTestVisible="False" />
 
-        <!-- Dynamic glass background tint overlay border at bottom of Z-order (Solid dark when idle, glassmorphic overlay when playing) -->
+        <controls:HyperGlassImage x:Name="LiveGlass" Grid.RowSpan="3" Stretch="Fill" IsHitTestVisible="False"
+            Visibility="{Binding DataContext.Presentation.UseHyperGlass, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisConverter}, FallbackValue=Collapsed}" />
+        <Control x:Name="BlackGlass" Grid.RowSpan="3" Padding="0,56,0,0" Tag="{Binding Source, ElementName=LiveGlass}"
+                 Template="{StaticResource DarkGlassSurface}" Focusable="False" IsHitTestVisible="False">
+            <Control.Style>
+                <Style TargetType="Control">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding DataContext.Presentation.IsWallpaperVisible, RelativeSource={RelativeSource AncestorType=Window}}" Value="True" />
+                                <Condition Binding="{Binding DataContext.Presentation.BackdropMode, RelativeSource={RelativeSource AncestorType=Window}}"
+                                           Value="{x:Static services:WindowBackdropMode.Transient}" />
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible" />
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Control.Style>
+        </Control>
+
+        <!-- The slider adds tint above the base material. -->
         <Border Grid.RowSpan="3"
-                Background="#0D0F15"
-                Opacity="{Binding DataContext.Presentation.OverlayOpacity, RelativeSource={RelativeSource AncestorType=Window}}" />
+                Opacity="{Binding DataContext.Presentation.OverlayOpacity, RelativeSource={RelativeSource AncestorType=Window}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Background" Value="#0D0F15" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding Visibility, ElementName=BlackGlass}" Value="Visible">
+                            <Setter Property="Background" Value="#141418" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
 
         <Border x:Name="MicaBackgroundCover" Grid.RowSpan="3" Background="#0D0F15" IsHitTestVisible="False">
             <Border.Style>

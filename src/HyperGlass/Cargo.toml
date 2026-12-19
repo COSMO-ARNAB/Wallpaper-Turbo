@@ -1,0 +1,11 @@
+[package]
+name = "wt_glass"
+edition = "2024"
+version = "0.1.0"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+rf-glass = { path = "upstream/crates/rf-glass" }
+

@@ -10,6 +10,7 @@ using WallpaperTurbo.Core.Hardware;
 using WallpaperTurbo.UI;
 using WallpaperTurbo.UI.Models;
 using WallpaperTurbo.UI.Services;
+using WallpaperTurbo.UI.Services.Theme;
 using Xunit;
 
 namespace WallpaperTurbo.Tests;
@@ -87,21 +88,26 @@ public class PresentationManagerTests
             SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Blue", bluePath, true, true));
             var blue = Assert.IsType<RadialGradientBrush>(presentation.MicaGlow);
             Assert.True(blue.GradientStops[0].Color.B > blue.GradientStops[0].Color.R);
+            Assert.Equal(82, blue.GradientStops[0].Color.B - blue.GradientStops[^1].Color.B);
+            Assert.True(blue.GradientStops[^1].Color.B > blue.GradientStops[^1].Color.R);
 
             SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Orange", orangePath, true, true));
             var orange = Assert.IsType<RadialGradientBrush>(presentation.MicaGlow);
             Assert.True(orange.GradientStops[0].Color.R > orange.GradientStops[0].Color.B);
+            Assert.Equal(82, orange.GradientStops[0].Color.R - orange.GradientStops[^1].Color.R);
             Assert.Equal(blue.Center, orange.Center);
-            Assert.Equal(blue.GradientStops[1].Color, orange.GradientStops[1].Color);
+            Assert.True(orange.GradientStops[^1].Color.R > orange.GradientStops[^1].Color.B);
             Assert.Equal(WindowBackdropMode.Tabbed, presentation.BackdropMode);
 
             store.Save(new AppSettings { GlassBackdrop = "Glass" });
             Assert.Null(presentation.MicaGlow);
+            Assert.Same(orange, presentation.MicaPreviewGlow);
             Assert.Equal(WindowBackdropMode.Transient, presentation.BackdropMode);
 
             store.Save(new AppSettings { GlassBackdrop = "Mica" });
             SimulateSessionStateChange(service, new WallpaperSessionEventArgs("Missing", bluePath + ".missing", true, true));
             Assert.Null(presentation.MicaGlow);
+            Assert.Null(presentation.MicaPreviewGlow);
         }
         finally
         {
@@ -211,6 +217,101 @@ public class PresentationManagerTests
         }
     }
 
+    [Fact]
+    public void MicaKeepsRedAccentSeparateFromCoolRain()
+    {
+        var stops = SampleGlow(Color.FromRgb(68, 70, 80), Color.FromRgb(108, 18, 23), 3);
+        var center = stops[0].Color;
+        Assert.True(center.R > center.B + 45 && center.R > center.G + 45, center.ToString());
+        Assert.True(stops[1].Color.B > stops[1].Color.R);
+    }
+
+    [Fact]
+    public void MicaChoosesOneCoherentHueInsteadOfMixingRedAndBlue()
+    {
+        var center = SampleGlow(Colors.Blue, Colors.Red, 38)[0].Color;
+        Assert.True(center.B > center.R + 55, center.ToString());
+    }
+
+    [Fact]
+    public void MicaGroupsRedsAcrossTheHueBoundary()
+    {
+        var center = SampleGlow(Color.FromRgb(180, 12, 44), Color.FromRgb(180, 44, 12), 48)[0].Color;
+        Assert.True(center.R > center.G + 60 && center.R > center.B + 60, center.ToString());
+        Assert.InRange(center.B - center.G, -10, 10);
+    }
+
+    [Fact]
+    public void MicaDoesNotAmplifyASingleBrightPixel()
+    {
+        var center = SampleGlow(Colors.Gray, Colors.Lime, 1, 1)[0].Color;
+        Assert.InRange(center.G - center.R, 0, 5);
+    }
+
+    [Fact]
+    public void MicaKeepsNearGreySubtleAndIgnoresTransparentColors()
+    {
+        var center = SampleGlow(Color.FromRgb(116, 117, 118), Color.FromArgb(0, 255, 0, 0), 40)[0].Color;
+        Assert.InRange(center.B - center.R, -10, 10);
+        Assert.InRange(center.R, (byte)20, (byte)55);
+        var grey = SampleGlow(Colors.Gray, Colors.Gray, 0)[0].Color;
+        Assert.InRange(grey.R, (byte)20, (byte)55);
+    }
+
+    [Fact]
+    public void MicaTracksArbitrarySourceHuesAndNeutralBrightness()
+    {
+        var random = new Random(731);
+        for (int i = 0; i < 48; i++)
+        {
+            var input = new byte[3];
+            random.NextBytes(input);
+            int range = input.Max() - input.Min();
+            if (range < 60) continue;
+            var source = Color.FromRgb(input[0], input[1], input[2]);
+            var stops = SampleGlow(source, source, 0);
+            var center = stops[0].Color;
+            var edge = stops[^1].Color;
+            var delta = new[] { center.R - edge.R, center.G - edge.G, center.B - edge.B };
+            for (int c = 0; c < 3; c++)
+                Assert.InRange(Math.Abs(delta[c] - 82.0 * (input[c] - input.Min()) / range), 0, 1.01);
+        }
+
+        var dark = SampleGlow(Colors.DimGray, Colors.Transparent, 0);
+        var light = SampleGlow(Colors.LightGray, Colors.Transparent, 0);
+        for (int i = 0; i < light.Count; i++)
+        {
+            Assert.Equal(light[i].Color.R, light[i].Color.G);
+            Assert.Equal(light[i].Color.G, light[i].Color.B);
+            Assert.True(light[i].Color.R > dark[i].Color.R);
+        }
+    }
+
+    private static GradientStopCollection SampleGlow(Color background, Color accent, int accentColumns, int accentRows = 54)
+    {
+        const int width = 96, height = 54;
+        var pixels = new byte[width * height * 4];
+        for (int i = 0; i < pixels.Length; i += 4)
+        {
+            int pixel = i / 4;
+            var color = pixel % width < accentColumns && pixel / width < accentRows ? accent : background;
+            pixels[i] = color.B;
+            pixels[i + 1] = color.G;
+            pixels[i + 2] = color.R;
+            pixels[i + 3] = color.A;
+        }
+        var path = Path.GetTempFileName();
+        try
+        {
+            var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgra32, null, pixels, width * 4);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(source));
+            using (var stream = File.Create(path)) encoder.Save(stream);
+            return Assert.IsType<RadialGradientBrush>(MicaWallpaperGlow.TryCreate(path)).GradientStops;
+        }
+        finally { File.Delete(path); }
+    }
+
     private static void WriteThumbnail(string path, Color color)
     {
         var source = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null,
@@ -301,6 +402,8 @@ public class PresentationManagerTests
     [Theory]
     [InlineData("Mica", WindowBackdropMode.Tabbed)]
     [InlineData("Glass", WindowBackdropMode.Transient)]
+    [InlineData("Acrylic", WindowBackdropMode.Transient)]
+    [InlineData("HyperGlass", WindowBackdropMode.Transient)]
     [InlineData("None", WindowBackdropMode.None)]
     [InlineData("Tabbed", WindowBackdropMode.Tabbed)]
     public void PresentationManager_Maps_Backdrop_Settings_To_Dwm_Constants(
@@ -319,6 +422,9 @@ public class PresentationManagerTests
         SimulateSessionStateChange(wallpaperService, activeSession);
 
         Assert.Equal(expectedMode, presentationManager.BackdropMode);
+        Assert.Equal(setting == "HyperGlass", presentationManager.UseHyperGlass);
+        SimulateSessionStateChange(wallpaperService, new WallpaperSessionEventArgs("Sunset Walk", "thumb.jpg", true, false));
+        Assert.False(presentationManager.UseHyperGlass);
     }
 
     [Fact]

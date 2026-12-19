@@ -40,7 +40,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string _selectedTheme = "System";
     [ObservableProperty] private string _selectedLayout = "Minimal";
     [ObservableProperty] private string _selectedGlassBackdrop = "Mica";
-    [ObservableProperty] private int _selectedGlassOpacityPercent = 40;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PreviewTintOpacity))]
+    private int _selectedGlassOpacityPercent = 40;
+    public double PreviewTintOpacity => SelectedGlassOpacityPercent / 100.0;
     [ObservableProperty] private GpuPreference _selectedGpuPreference = GpuPreference.Auto;
     [ObservableProperty] private bool _isGpuSwitching = false;
     [ObservableProperty] private bool _pauseOnFullscreen = true;
@@ -170,7 +173,8 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private static string NormalizeGlassBackdrop(string? backdrop)
     {
         if (string.IsNullOrWhiteSpace(backdrop)) return "Mica";
-        return string.Equals(backdrop, "Acrylic", StringComparison.OrdinalIgnoreCase)
+        if (string.Equals(backdrop, "Glass", StringComparison.OrdinalIgnoreCase)) return "Acrylic";
+        return string.Equals(backdrop, "HyperGlass", StringComparison.OrdinalIgnoreCase)
             ? "Glass"
             : backdrop;
     }
@@ -377,7 +381,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         if (_isSyncing) return;
 
         var settings = _settingsStore.Load();
-        settings.GlassBackdrop = value;
+        settings.GlassBackdrop = value == "Glass" ? "HyperGlass" : value;
         _settingsStore.Save(settings);
     }
 

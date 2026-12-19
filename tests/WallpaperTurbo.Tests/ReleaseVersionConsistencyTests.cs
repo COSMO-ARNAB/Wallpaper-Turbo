@@ -38,6 +38,17 @@ public sealed class ReleaseVersionConsistencyTests
     }
 
     [Fact]
+    public void Installer_RefreshesShellIconsAndPointsShortcutsAtBrandAsset()
+    {
+        var installer = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src/WallpaperTurbo.Installer/installer.iss"));
+        Assert.Contains("ChangesAssociations=yes", installer);
+        Assert.Contains(@"Source: ""..\WallpaperTurbo.UI\Assets\Branding\wallpaper-turbo.ico""; DestDir: ""{app}""", installer);
+        var shortcuts = installer.Split('\n').Where(line => line.StartsWith("Name:") && line.Contains(@"{#MyAppName}""; Filename:")).ToArray();
+        Assert.Equal(2, shortcuts.Length);
+        Assert.All(shortcuts, line => Assert.Contains(@"IconFilename: ""{app}\wallpaper-turbo.ico""", line));
+    }
+
+    [Fact]
     public void Installer_UsesTheSameStartupEntryAsTheApp()
     {
         var installer = File.ReadAllText(Path.Combine(FindRepositoryRoot(), "src/WallpaperTurbo.Installer/installer.iss"));

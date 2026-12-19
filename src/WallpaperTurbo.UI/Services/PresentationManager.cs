@@ -39,6 +39,9 @@ public partial class PresentationManager : ObservableObject, IDisposable
     private bool _isWallpaperVisible;
 
     [ObservableProperty]
+    private bool _useHyperGlass;
+
+    [ObservableProperty]
     private WindowBackdropMode _backdropMode = WindowBackdropMode.Mica;
 
     [ObservableProperty]
@@ -49,6 +52,9 @@ public partial class PresentationManager : ObservableObject, IDisposable
 
     [ObservableProperty]
     private Brush? _micaGlow;
+
+    [ObservableProperty]
+    private Brush? _micaPreviewGlow;
 
     public PresentationManager(WallpaperService wallpaperService, ISettingsStore settingsStore)
         : this(wallpaperService, settingsStore, new ThemeResolver())
@@ -125,6 +131,7 @@ public partial class PresentationManager : ObservableObject, IDisposable
             IsWallpaperVisible = result.IsWallpaperVisible;
         }
 
+        MicaPreviewGlow = glow;
         MicaGlow = backdrop == WindowBackdropMode.Tabbed ? glow : null;
 
         if (!OverlayOpacity.Equals(result.OverlayOpacity))
@@ -136,6 +143,9 @@ public partial class PresentationManager : ObservableObject, IDisposable
         {
             MaterialMode = result.MaterialMode;
         }
+
+        UseHyperGlass = result.IsWallpaperVisible &&
+            string.Equals(settings.GlassBackdrop, "HyperGlass", StringComparison.OrdinalIgnoreCase);
 
         if (BackdropMode != backdrop)
         {

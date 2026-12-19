@@ -706,6 +706,7 @@ public class SettingsPageLoadsTests
     private sealed class PreviewBackdropState
     {
         public string SelectedGlassBackdrop { get; set; } = "None";
+        public double PreviewTintOpacity { get; init; } = 0.63;
         public string SelectedLayout { get; set; } = "Minimal";
     }
 
@@ -864,6 +865,73 @@ public class SettingsPageLoadsTests
             Assert.Null(card.ToolTip);
             Assert.Equal("Blue Sea", AutomationProperties.GetName(card));
             Assert.Contains(VisualDescendants(card).OfType<TextBlock>(), label => label.Text == "Blue Sea");
+        });
+    }
+
+    [Fact]
+    public void HyperGlass_SettingsWashOnlyCoversContentColumn()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var layout = new MinimalLayoutView();
+            var template = (DataTemplate)layout.Resources[new DataTemplateKey(typeof(SettingsViewModel))];
+            var settings = (SettingsView)template.LoadContent();
+            var window = new Window
+            {
+                DataContext = new { IsSettingsActive = true, Presentation = new { UseHyperGlass = true } },
+                Content = settings, Width = 900, Height = 700, Left = -10000, Top = -10000,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            window.Resources.MergedDictionaries.Add(layout.Resources);
+            try
+            {
+                window.Show();
+                var wash = Assert.IsType<Border>(settings.FindName("GlassContentWash"));
+                Assert.Equal(1, Grid.GetColumn(wash));
+                Assert.Equal(Visibility.Visible, wash.Visibility);
+                Assert.Equal(0.22, wash.Opacity);
+                window.DataContext = new { IsSettingsActive = true, Presentation = new { UseHyperGlass = false } };
+                Assert.Equal(Visibility.Collapsed, wash.Visibility);
+            }
+            finally { window.Close(); }
+        });
+    }
+
+    [Fact]
+    public void MinimalGlass_KeepsDarkSurfaceAtZeroExtraTintOnlyDuringPlayback()
+    {
+        RunOnUiThread(() =>
+        {
+            GetApp();
+            var presentation = new PreviewPresentation();
+            var layout = new MinimalLayoutView();
+            var window = new Window
+            {
+                DataContext = new { Presentation = presentation },
+                Content = layout, Width = 760, Height = 520, Left = -10000, Top = -10000,
+                ShowActivated = false, ShowInTaskbar = false
+            };
+            try
+            {
+                window.Show();
+                var glass = Assert.IsType<Control>(layout.FindName("BlackGlass"));
+                Assert.Equal(Visibility.Visible, glass.Visibility);
+                var surface = Assert.IsType<Border>(glass.Template.FindName("WindowWash", glass));
+                Assert.Equal(0.18, surface.Opacity);
+                Assert.Equal(Color.FromRgb(32, 32, 32), Assert.IsType<SolidColorBrush>(surface.Background).Color);
+                presentation.IsWallpaperVisible = false;
+                Assert.Equal(Visibility.Collapsed, glass.Visibility);
+                presentation.IsWallpaperVisible = true;
+                presentation.BackdropMode = WindowBackdropMode.Tabbed;
+                Assert.Equal(Visibility.Collapsed, glass.Visibility);
+                presentation.BackdropMode = WindowBackdropMode.None;
+                Assert.Equal(Visibility.Collapsed, glass.Visibility);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
@@ -1044,6 +1112,13 @@ public class SettingsPageLoadsTests
                 var finish = VisualDescendants(solidItem).OfType<Border>().Single(b => b.Name == "Finish");
                 var solidPreviewBrush = Assert.IsType<SolidColorBrush>(finish.Background);
                 Assert.Equal(byte.MaxValue, solidPreviewBrush.Color.A);
+                foreach (var name in new[] { "GlassPreviewTint", "MicaPreviewTint" })
+                {
+                    var tints = VisualDescendants(backdropChoices).OfType<Border>()
+                        .Where(b => b.Name == name && b.IsVisible).ToList();
+                    Assert.Equal(name == "GlassPreviewTint" ? 2 : 1, tints.Count);
+                    Assert.All(tints, tint => Assert.Equal(0.63, tint.Opacity));
+                }
             }
             finally
             {
@@ -1067,7 +1142,10 @@ public class SettingsPageLoadsTests
                 DataContext = new
                 {
                     Presentation = new PreviewPresentation { BackdropMode = WindowBackdropMode.Transient },
-                    Dashboard = new { CurrentWallpaper = entry, RecentPreview = new[] { entry } }
+                    Dashboard = new { CurrentWallpaper = entry, RecentPreview = new[] { entry }, GreetingHeader = "Good Morning", MuteAudio = false },
+                    SelectedMonitor = new { Number = 2, Type = "Secondary" },
+                    EngineStatusText = "ENGINE STOPPED", IsEngineReady = false, IsPlaying = false,
+                    IsEngineRunning = false, GpuText = "17%", UptimeText = "00:23:45"
                 },
                 Content = settings,
                 Width = 1100,
@@ -1091,7 +1169,25 @@ public class SettingsPageLoadsTests
                 Assert.Contains(VisualDescendants(minimalItem).OfType<TextBlock>(), t => t.Text == "Into Blue");
                 var techieHeaderNav = VisualDescendants(techieItem).OfType<FrameworkElement>().Single(e => e.Name == "MinimalHeaderNav");
                 Assert.Equal(Visibility.Collapsed, techieHeaderNav.Visibility);
-
+                var backdrop = Assert.IsType<ListBox>(settings.FindName("BackdropChoices"));
+                foreach (var item in layoutChoices.Items.Cast<ListBoxItem>().Concat(backdrop.Items.Cast<ListBoxItem>()))
+                {
+                    var check = Assert.IsType<Border>(item.Template.FindName("Check", item));
+                    var caption = Assert.IsType<StackPanel>(check.Parent);
+                    Assert.Equal(Orientation.Horizontal, caption.Orientation);
+                    Assert.IsType<TextBlock>(caption.Children[0]);
+                    var outline = Assert.IsType<Border>(item.Template.FindName("Outline", item));
+                    var clip = Assert.IsType<RectangleGeometry>(outline.Child.Clip);
+                    Assert.True(clip.RadiusX > 0);
+                    Assert.Equal(outline.Child.RenderSize, clip.Rect.Size);
+                }
+                var texts = VisualDescendants(layoutChoices).OfType<TextBlock>().Select(t => t.Text).ToArray();
+                Assert.Contains("Good Morning", texts);
+                Assert.Contains("Display 2 · Secondary", texts);
+                Assert.Contains("ENGINE STOPPED", texts);
+                Assert.Contains("17%", texts);
+                Assert.Contains("00:23:45", texts);
+                Assert.DoesNotContain("OPTIMIZED", texts);
                 Assert.IsType<RadioButton>(settings.FindName("PerformanceTab")).IsChecked = true;
                 window.UpdateLayout();
                 var adapterPanel = Assert.IsType<Border>(settings.FindName("AdapterPanel"));

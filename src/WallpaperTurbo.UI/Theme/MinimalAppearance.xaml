@@ -1,9 +1,47 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+                    xmlns:controls="clr-namespace:WallpaperTurbo.UI.Controls"
                     xmlns:conv="clr-namespace:WallpaperTurbo.UI.Converters"
                     xmlns:services="clr-namespace:WallpaperTurbo.UI.Services">
     <conv:DashboardTitleConverter x:Key="SampleTitle"/>
+
+    <!-- rustyfiles v1.3.0, rf-glass Look::regular and rf-app glass_washes.
+         Black at 20% scales the blurred backdrop's luminance by 0.80. -->
+    <ControlTemplate x:Key="DarkGlassSurface" TargetType="Control">
+        <Grid IsHitTestVisible="False">
+            <Grid x:Name="AcrylicGrade" Visibility="Collapsed">
+                <Border Background="Black" Opacity="0.20"/>
+                <Border Background="#141418" Opacity="0.10"/>
+            </Grid>
+            <Border x:Name="WindowWash" Background="#202020" Opacity="0.18"/>
+            <Border x:Name="ContentWash" Background="#141414" Opacity="0.22" Margin="{TemplateBinding Padding}"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <!-- Settings paints its own content wash beside the transparent navigation rail. -->
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsSettingsActive}" Value="True"/>
+                    <Condition Binding="{Binding Presentation.UseHyperGlass}" Value="True"/>
+                    <Condition Binding="{Binding Name, RelativeSource={RelativeSource TemplatedParent}}" Value="BlackGlass"/>
+                </MultiDataTrigger.Conditions>
+                <Setter TargetName="ContentWash" Property="Visibility" Value="Collapsed"/>
+            </MultiDataTrigger>
+            <Trigger Property="Tag" Value="{x:Null}">
+                <Setter TargetName="AcrylicGrade" Property="Visibility" Value="Visible"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="PreviewStatus" TargetType="TextBlock">
+        <Setter Property="Text" Value="{Binding EngineStatusText, FallbackValue=—}"/>
+        <Setter Property="Foreground" Value="#B4BDCC"/>
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsEngineReady}" Value="True">
+                <Setter Property="Foreground" Value="#A9DBBF"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
 
     <Style x:Key="PreviewOption" TargetType="ListBoxItem">
         <Setter Property="Cursor" Value="Hand"/>
@@ -11,26 +49,26 @@
             <Setter.Value>
                 <ControlTemplate TargetType="ListBoxItem">
                     <StackPanel Margin="11,8,11,0" Background="Transparent">
-                        <Grid>
-                            <Border x:Name="Outline" BorderThickness="2" CornerRadius="11" BorderBrush="#43FFFFFF"
-                                    Background="#B015161A">
-                                <ContentPresenter/>
+                        <Border x:Name="Outline" BorderThickness="2" CornerRadius="11" BorderBrush="#43FFFFFF"
+                                Background="#B015161A">
+                            <controls:RoundedPreview><ContentPresenter/></controls:RoundedPreview>
+                        </Border>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,6,0,0" MinHeight="20">
+                            <TextBlock Text="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                                       VerticalAlignment="Center" FontSize="15" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            <Border x:Name="Check" Margin="6,0,0,0" Visibility="Collapsed" CornerRadius="9"
+                                    Background="#BDDEFA" Width="18" Height="18">
+                                <ui:SymbolIcon Symbol="Checkmark16" FontSize="12" Foreground="#12171D"/>
                             </Border>
-                            <Border x:Name="Check" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                    Margin="0,-6,-3,0" Visibility="Collapsed" CornerRadius="12"
-                                    BorderBrush="#25272C" BorderThickness="1" Background="#BDDEFA" Width="24" Height="24">
-                                <ui:SymbolIcon Symbol="Checkmark16" FontSize="15" Foreground="#12171D"/>
-                            </Border>
-                        </Grid>
-                        <TextBlock Text="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" HorizontalAlignment="Center"
-                                   Margin="0,6,0,0" FontSize="15" Foreground="#F4F5F7"/>
+                        </StackPanel>
                     </StackPanel>
                     <ControlTemplate.Triggers>
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="Outline" Property="BorderBrush" Value="#A0FFFFFF"/>
                         </Trigger>
                         <Trigger Property="IsSelected" Value="True">
-                            <Setter TargetName="Outline" Property="BorderBrush" Value="#BBDFFA"/>
+                            <Setter TargetName="Outline" Property="BorderBrush" Value="#FF85CCFF"/>
+                            <Setter TargetName="Outline" Property="Background" Value="#FF132C42"/>
                             <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
@@ -85,8 +123,8 @@
                                         <BlurEffect Radius="18" RenderingBias="Performance"/>
                                     </Border.Effect>
                                 </Border>
-                                <Border Background="#550D0F15"/>
-                                <Border Background="#FF0D0F15" Opacity="{Binding Presentation.OverlayOpacity, FallbackValue=0.4}"/>
+                                <Control Template="{StaticResource DarkGlassSurface}" Focusable="False" IsHitTestVisible="False"/>
+                                <Border Background="#141418" Opacity="{Binding Presentation.OverlayOpacity, FallbackValue=0.4}"/>
                             </Grid>
                         </Border>
                         <Border x:Name="SampleMicaLayer">
@@ -104,7 +142,10 @@
                                     </Style.Triggers>
                                 </Style>
                             </Border.Style>
-                            <Border Background="{Binding Presentation.MicaGlow}"/>
+                            <Grid>
+                                <Border Background="{Binding Presentation.MicaGlow}"/>
+                                <Border Background="#0D0F15" Opacity="{Binding Presentation.OverlayOpacity, FallbackValue=0.4}"/>
+                            </Grid>
                         </Border>
                     </Grid>
                 </Border>
@@ -170,7 +211,14 @@
                             <Border CornerRadius="4" Padding="6,3" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="0.6" Margin="0,0,0,6">
                                 <StackPanel Orientation="Horizontal">
                                     <ui:SymbolIcon Symbol="Desktop24" FontSize="8" Margin="0,0,4,0"/>
-                                    <TextBlock Text="Display 1 · Primary" FontSize="6.5" Foreground="#D7DCE4"/>
+                                    <TextBlock FontSize="6.5" Foreground="#D7DCE4">
+                                        <TextBlock.Text>
+                                            <MultiBinding StringFormat="Display {0} · {1}" FallbackValue="Display">
+                                                <Binding Path="SelectedMonitor.Number"/>
+                                                <Binding Path="SelectedMonitor.Type"/>
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
                                 </StackPanel>
                             </Border>
                             <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Title, Converter={StaticResource SampleTitle}, FallbackValue='Choose a wallpaper'}"
@@ -181,14 +229,39 @@
                                 <ui:SymbolIcon Symbol="ArrowShuffle24" FontSize="8.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 <ui:SymbolIcon Symbol="Previous24" FontSize="8.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
                                 <Border CornerRadius="9" Background="#F1F2F3" Width="17" Height="17" HorizontalAlignment="Center">
-                                    <ui:SymbolIcon Symbol="Pause24" FontSize="8" Foreground="#171A1F"/>
+                                    <ui:SymbolIcon FontSize="8" Foreground="#171A1F">
+                                        <ui:SymbolIcon.Style>
+                                            <Style TargetType="ui:SymbolIcon">
+                                                <Setter Property="Symbol" Value="Play24"/>
+                                                <Style.Triggers>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding IsEngineReady}" Value="True"/>
+                                                            <Condition Binding="{Binding IsPlaying}" Value="True"/>
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="Symbol" Value="Pause24"/>
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </ui:SymbolIcon.Style>
+                                    </ui:SymbolIcon>
                                 </Border>
                                 <ui:SymbolIcon Symbol="Next24" FontSize="8.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                <ui:SymbolIcon Symbol="SpeakerMute24" FontSize="8.5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                <ui:SymbolIcon FontSize="8.5" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <ui:SymbolIcon.Style>
+                                        <Style TargetType="ui:SymbolIcon">
+                                            <Setter Property="Symbol" Value="Speaker224"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Dashboard.MuteAudio}" Value="True">
+                                                    <Setter Property="Symbol" Value="SpeakerMute24"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ui:SymbolIcon.Style>
+                                </ui:SymbolIcon>
                             </UniformGrid>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,6">
-                                <Ellipse Width="4" Height="4" Fill="#A9DBBF" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBlock Text="Engine running" FontSize="6.5" Foreground="#A9DBBF"/>
+                                <TextBlock Style="{StaticResource PreviewStatus}" FontSize="6.5"/>
                             </StackPanel>
                             <Border CornerRadius="5" Background="#F1F2F3" Height="16">
                                 <TextBlock Text="+ Import wallpaper" FontSize="6.5" FontWeight="SemiBold" Foreground="#171A1F"
@@ -259,7 +332,7 @@
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="4,4">
                                     <ui:SymbolIcon Symbol="Play24" FontSize="7" Foreground="#8B949E" Margin="0,0,4,0"/>
-                                    <TextBlock Text="Playlists" FontSize="6.5" Foreground="#8B949E"/>
+                                    <TextBlock Text="Playlists (soon)" FontSize="6.5" Foreground="#8B949E"/>
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="4,4">
                                     <ui:SymbolIcon Symbol="Settings24" FontSize="7" Foreground="#8B949E" Margin="0,0,4,0"/>
@@ -271,7 +344,7 @@
                                     <Border CornerRadius="3" Height="18" Margin="0,0,0,3" Background="#1A0D36"/>
                                     <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Title, Converter={StaticResource SampleTitle}, FallbackValue='Now Playing'}"
                                                FontSize="5.5" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Resolution, FallbackValue='3840 x 2160'}"
+                                    <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Resolution, FallbackValue='—', TargetNullValue='—'}"
                                                FontSize="4.5" Foreground="#8B949E"/>
                                 </StackPanel>
                             </Border>
@@ -292,7 +365,7 @@
                                        Foreground="#66FCF1" VerticalAlignment="Center"/>
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
                                 <Border CornerRadius="4" Background="#14FFFFFF" Padding="5,2" Margin="0,0,4,0">
-                                    <TextBlock Text="Monitor 1" FontSize="5.5"/>
+                                    <TextBlock Text="{Binding SelectedMonitor.Number, StringFormat='Monitor {0}', FallbackValue=Monitor}" FontSize="5.5"/>
                                 </Border>
                                 <Border CornerRadius="4" Background="#1A2238" BorderBrush="#40BD00FF" BorderThickness="0.6" Padding="5,2" Margin="0,0,6,0">
                                     <TextBlock Text="+ Import" FontSize="5.5" FontWeight="SemiBold"/>
@@ -316,7 +389,7 @@
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="34"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="Good Afternoon" FontSize="10" FontWeight="ExtraBold" Margin="0,0,0,4"/>
+                                <TextBlock Grid.Row="0" Text="{Binding Dashboard.GreetingHeader, FallbackValue=Dashboard}" FontSize="10" FontWeight="ExtraBold" Margin="0,0,0,4"/>
                                 <Border Grid.Row="1" CornerRadius="7" BorderBrush="#2566FCF1" BorderThickness="0.8" Background="#121625" ClipToBounds="True">
                                     <Grid>
                                         <Border>
@@ -340,17 +413,27 @@
                                         <StackPanel VerticalAlignment="Bottom" Margin="8,0,12,6">
                                             <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Title, Converter={StaticResource SampleTitle}, FallbackValue='Active Wallpaper'}"
                                                        FontSize="9" FontWeight="ExtraBold" TextTrimming="CharacterEllipsis"/>
-                                            <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Resolution, FallbackValue='3840 x 2160'}"
+                                            <TextBlock Text="{Binding Dashboard.CurrentWallpaper.Resolution, FallbackValue='—', TargetNullValue='—'}"
                                                        FontSize="5.5" Foreground="#8B949E"/>
                                         </StackPanel>
                                     </Grid>
                                 </Border>
                                 <UniformGrid Grid.Row="2" Columns="5" Margin="0,5,0,5">
-                                    <Border CornerRadius="4" Background="#141828" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0"/>
-                                    <Border CornerRadius="4" Background="#141828" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0"/>
-                                    <Border CornerRadius="4" Background="#141828" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0"/>
-                                    <Border CornerRadius="4" Background="#141828" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0"/>
-                                    <Border CornerRadius="4" Background="#141828" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16"/>
+                                    <Border CornerRadius="4" Background="#151929" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0">
+                                        <TextBlock Text="Add Wallpaper" FontSize="5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border CornerRadius="4" Background="#151929" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0">
+                                        <TextBlock Text="Create Playlist" FontSize="5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border CornerRadius="4" Background="#151929" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0">
+                                        <TextBlock Text="Monitor Setup" FontSize="5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border CornerRadius="4" Background="#151929" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16" Margin="0,0,3,0">
+                                        <TextBlock Text="Performance" FontSize="5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <Border CornerRadius="4" Background="#151929" BorderBrush="#2566FCF1" BorderThickness="0.6" Height="16">
+                                        <TextBlock Text="Settings" FontSize="5" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
                                 </UniformGrid>
                                 <ItemsControl Grid.Row="3" Margin="-2,0" ItemsSource="{Binding Dashboard.RecentPreview}">
                                     <ItemsControl.ItemsPanel>
@@ -377,31 +460,37 @@
                                         <RowDefinition Height="*"/>
                                         <RowDefinition Height="Auto"/>
                                     </Grid.RowDefinitions>
-                                    <Border Grid.Row="0" CornerRadius="4" Background="#1000FF66" BorderBrush="#4000FF66" BorderThickness="0.6" Padding="5,4" Margin="0,0,0,5">
+                                    <Border Grid.Row="0" CornerRadius="4" Background="#10FFFFFF" BorderBrush="#25FFFFFF" BorderThickness="0.6" Padding="5,4" Margin="0,0,0,5">
                                         <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="4" Height="4" Fill="#00FF66" Margin="0,0,4,0"/>
-                                            <TextBlock Text="ENGINE RUNNING" FontSize="5.5" FontWeight="Bold"/>
+                                            <TextBlock Style="{StaticResource PreviewStatus}" FontSize="5.5" FontWeight="Bold"/>
                                         </StackPanel>
                                     </Border>
                                     <Border Grid.Row="1" CornerRadius="4" Background="#090A0E" BorderBrush="#12FFFFFF" BorderThickness="0.6" Padding="5" Margin="0,0,0,5">
                                         <StackPanel>
                                             <TextBlock Text="SYSTEM HUB" FontSize="5" Foreground="#8B949E" FontWeight="Bold" Margin="0,0,0,4"/>
-                                            <Border CornerRadius="3" Background="#FF3366" Height="11">
-                                                <TextBlock Text="STOP ENGINE" FontSize="4.8" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            <Border CornerRadius="3" Background="#263044" Height="11">
+                                                <TextBlock FontSize="4.8" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="START ENGINE"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsEngineRunning}" Value="True">
+                                                                    <Setter Property="Text" Value="STOP ENGINE"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </Border>
                                         </StackPanel>
                                     </Border>
                                     <Border Grid.Row="2" CornerRadius="4" Background="#090A0E" BorderBrush="#12FFFFFF" BorderThickness="0.6" Padding="5" Margin="0,0,0,5">
                                         <StackPanel>
                                             <TextBlock Text="GPU OVERVIEW" FontSize="5" Foreground="#8B949E" FontWeight="Bold" Margin="0,0,0,4"/>
-                                            <Polyline Stroke="#66FCF1" StrokeThickness="1" Points="0,12 10,12 16,8 24,10 34,3 44,9 60,7 74,9"/>
+                                            <TextBlock Text="{Binding GpuText}" FontSize="10" Foreground="#66FCF1"/>
                                         </StackPanel>
                                     </Border>
-                                    <UniformGrid Grid.Row="3" Columns="3">
-                                        <Ellipse Width="16" Height="16" Stroke="#BD00FF" StrokeThickness="2" HorizontalAlignment="Center"/>
-                                        <Ellipse Width="16" Height="16" Stroke="#66FCF1" StrokeThickness="2" HorizontalAlignment="Center"/>
-                                        <Ellipse Width="16" Height="16" Stroke="#00FF66" StrokeThickness="2" HorizontalAlignment="Center"/>
-                                    </UniformGrid>
+                                    <TextBlock Grid.Row="3" Text="{Binding ActiveRendererText}" FontSize="6" TextTrimming="CharacterEllipsis"/>
                                 </Grid>
                             </Border>
                         </Grid>
@@ -410,9 +499,18 @@
                         <Border Grid.Row="2" Background="#090B12" BorderBrush="#14FFFFFF" BorderThickness="0,0.8,0,0" Padding="10,0">
                             <DockPanel VerticalAlignment="Center">
                                 <Border DockPanel.Dock="Right" CornerRadius="3" BorderBrush="#2566FCF1" BorderThickness="0.6" Background="#0866FCF1" Padding="4,1.5">
-                                    <TextBlock Text="OPTIMIZED" FontSize="4.5" FontWeight="Bold" Foreground="#66FCF1"/>
+                                    <TextBlock Text="{Binding UptimeText}" FontSize="4.5" FontWeight="Bold" Foreground="#66FCF1"/>
                                 </Border>
-                                <TextBlock Text="FPS   GPU   VRAM   RAM   UPTIME" FontSize="5" Foreground="#8B949E" VerticalAlignment="Center"/>
+                                <TextBlock FontSize="5" Foreground="#AAB4C0" VerticalAlignment="Center">
+                                    <TextBlock.Text>
+                                        <MultiBinding StringFormat="FPS {0}    GPU {1}    VRAM {2}    RAM {3}">
+                                            <Binding Path="FpsText"/>
+                                            <Binding Path="GpuText"/>
+                                            <Binding Path="VramText"/>
+                                            <Binding Path="RamText"/>
+                                        </MultiBinding>
+                                    </TextBlock.Text>
+                                </TextBlock>
                             </DockPanel>
                         </Border>
                     </Grid>
@@ -431,7 +529,7 @@
     <DataTemplate x:Key="MaterialSample">
         <Border CornerRadius="8" Height="80" ClipToBounds="True">
             <Grid DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
-                <!-- Glass: blurred live wallpaper + frosted glass sheen -->
+                <!-- Glass uses the same washes as the live window. -->
                 <Grid x:Name="GlassSwatch">
                     <Border>
                         <Border.Background>
@@ -449,15 +547,9 @@
                             <BlurEffect Radius="14" RenderingBias="Performance"/>
                         </Border.Effect>
                     </Border>
-                    <Border>
-                        <Border.Background>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
-                                <GradientStop Color="#38FFFFFF" Offset="0"/>
-                                <GradientStop Color="#10FFFFFF" Offset="0.6"/>
-                                <GradientStop Color="#30090C12" Offset="1"/>
-                            </LinearGradientBrush>
-                        </Border.Background>
-                    </Border>
+                    <Control Template="{StaticResource DarkGlassSurface}" Focusable="False" IsHitTestVisible="False"/>
+                    <Border x:Name="GlassPreviewTint" Background="#141418" Opacity="{Binding DataContext.PreviewTintOpacity, RelativeSource={RelativeSource AncestorType=ListBox}, FallbackValue=0.4}"/>
+                    <Border x:Name="GlassRim" Visibility="Collapsed" BorderThickness="1" BorderBrush="#90FFFFFF" CornerRadius="9"/>
                     <Border Margin="14,14,14,14" CornerRadius="6" BorderThickness="1" BorderBrush="#48FFFFFF">
                         <Border.Background>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
@@ -470,15 +562,8 @@
 
                 <!-- Mica: soft wallpaper-tinted radial glow + muted surface, no sharp geometric shapes -->
                 <Grid x:Name="MicaSwatch" Visibility="Collapsed" Background="#FF0D0F15">
-                    <Border>
-                        <Border.Background>
-                            <RadialGradientBrush Center="0.82,0.85" GradientOrigin="0.82,0.85" RadiusX="0.9" RadiusY="1.0">
-                                <GradientStop Color="#554B6B8A" Offset="0"/>
-                                <GradientStop Color="#FF0D0F15" Offset="1"/>
-                            </RadialGradientBrush>
-                        </Border.Background>
-                    </Border>
-                    <Border Background="{Binding Presentation.MicaGlow}"/>
+                    <Border Background="{Binding Presentation.MicaPreviewGlow}"/>
+                    <Border x:Name="MicaPreviewTint" Background="#0D0F15" Opacity="{Binding DataContext.PreviewTintOpacity, RelativeSource={RelativeSource AncestorType=ListBox}, FallbackValue=0.4}"/>
                     <Border Margin="14" CornerRadius="6" Background="#A611141B" BorderBrush="#1AFFFFFF" BorderThickness="1"/>
                 </Grid>
 
@@ -489,6 +574,9 @@
             </Grid>
         </Border>
         <DataTemplate.Triggers>
+            <DataTrigger Binding="{Binding}" Value="Glass">
+                <Setter TargetName="GlassRim" Property="Visibility" Value="Visible"/>
+            </DataTrigger>
             <DataTrigger Binding="{Binding}" Value="Mica">
                 <Setter TargetName="GlassSwatch" Property="Visibility" Value="Collapsed"/>
                 <Setter TargetName="MicaSwatch" Property="Visibility" Value="Visible"/>

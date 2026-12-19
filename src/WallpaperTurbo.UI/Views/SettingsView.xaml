@@ -313,6 +313,23 @@
             <ColumnDefinition Width="Auto"/>
             <ColumnDefinition Width="*"/>
         </Grid.ColumnDefinitions>
+        <Border x:Name="GlassContentWash" Grid.Column="1" Margin="-16,0,0,0" CornerRadius="9"
+                Background="#141414" Opacity="0.22" IsHitTestVisible="False">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                    <Style.Triggers>
+                        <MultiDataTrigger>
+                            <MultiDataTrigger.Conditions>
+                                <Condition Binding="{Binding UseMinimalAppearance, RelativeSource={RelativeSource AncestorType=views:SettingsView}}" Value="True"/>
+                                <Condition Binding="{Binding DataContext.Presentation.UseHyperGlass, RelativeSource={RelativeSource AncestorType=Window}}" Value="True"/>
+                            </MultiDataTrigger.Conditions>
+                            <Setter Property="Visibility" Value="Visible"/>
+                        </MultiDataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+        </Border>
         <Border x:Name="SettingsRail" Width="268" Margin="8,12,16,12" Padding="0,0,16,0" Style="{StaticResource MinimalOnly}" BorderThickness="0,0,1,0" BorderBrush="#27FFFFFF">
         <DockPanel LastChildFill="False">
             <TextBlock DockPanel.Dock="Top" Text="Settings" FontSize="28" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" Margin="4,0,0,22"/>
@@ -397,7 +414,8 @@
                                 <TextBlock Text="Window backdrop" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
                                 <ListBox x:Name="BackdropChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Window backdrop"
                                          SelectedValue="{Binding SelectedGlassBackdrop, Mode=TwoWay}">
-                                    <ListBoxItem Tag="Glass" Content="Glass" AutomationProperties.Name="Glass" ContentTemplate="{DynamicResource MaterialSample}"/>
+                                    <ListBoxItem Tag="Acrylic" Content="Acrylic" AutomationProperties.Name="Acrylic" ContentTemplate="{DynamicResource MaterialSample}"/>
+                                    <ListBoxItem ToolTip="Uses live screen capture. The window may be hidden in recordings." Tag="Glass" Content="Glass" AutomationProperties.Name="Glass" ContentTemplate="{DynamicResource MaterialSample}"/>
                                     <ListBoxItem Tag="Mica" Content="Mica" AutomationProperties.Name="Mica" ContentTemplate="{DynamicResource MaterialSample}"/>
                                     <ListBoxItem Tag="None" Content="None" AutomationProperties.Name="Solid" ContentTemplate="{DynamicResource MaterialSample}"/>
                                 </ListBox>
@@ -427,11 +445,12 @@
                                 <ComboBox SelectedValue="{Binding SelectedGlassBackdrop}" SelectedValuePath="Content"
                                           Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Window backdrop">
                                     <ComboBoxItem Content="Mica" />
-                                    <ComboBoxItem Content="Glass" />
+                                    <ComboBoxItem Content="Acrylic" />
+                                    <ComboBoxItem Content="Glass" ToolTip="Uses live screen capture. The window may be hidden in recordings." />
                                     <ComboBoxItem Content="None" />
                                 </ComboBox>
                             </HeaderedContentControl>
-                            <HeaderedContentControl Header="Backdrop opacity" x:Name="OpacityRow" Tag="Adjusts the Minimal Glass or Mica tint during playback.">
+                            <HeaderedContentControl Header="Backdrop opacity" x:Name="OpacityRow" Tag="Adjusts the Minimal Acrylic, Glass or Mica tint during playback.">
                                 <HeaderedContentControl.Style>
                                     <Style TargetType="HeaderedContentControl" BasedOn="{StaticResource SettingsRow}">
                                         <Style.Triggers>
