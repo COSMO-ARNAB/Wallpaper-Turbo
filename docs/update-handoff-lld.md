@@ -1,8 +1,0 @@
-# Windows update handoff and release plan
-
-An install confirmation should lead to one progress window, one installed app launch, and no writes while the old app holds files. Keep normal interactive setup and user settings. Never publish, move tags or change Windows trust during development.
-
-1. Add xUnit regressions in tests/WallpaperTurbo.Tests for tampering and corrupt cache retries. Keep UpdateCoordinator responsible for transitions. Hold a read lock through launch after verifying the digest again. Abort before engine shutdown if verification fails.
-2. WPF supplies engine stop and window close callbacks to WindowsProcessManager through App dependency injection. Keep the updater independent of WPF. Bound shutdown, verify engine exit and use the existing window save path. Launch Setup before exiting so denied elevation leaves the UI available. Inno waits for both mutexes before copying, displays progress and starts the installed executable as the original user on success. A canceled install must never claim success.
-3. GitHubReleaseProvider validates release identity. UpdateService checks the publisher signature of newer manifests against an embedded public key. Sign version, channel, size and SHA-256 locally. Keep older clients compatible with the additional JSON field. Keep private keys out of CI. Tag CI creates only drafts. Validate final local assets before publication.
-4. Run dotnet test tests/WallpaperTurbo.Tests/WallpaperTurbo.Tests.csproj -c Release and dotnet test, compile setup in isolation and exercise the handoff without changing the installed app. Use async Task methods such as `await coordinator.InstallUpdateAsync();`. Verify an actual elevated upgrade separately in a disposable Windows installation.

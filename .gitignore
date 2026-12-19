@@ -70,11 +70,13 @@ test_write.txt
 *.tmp
 *.zip
 wallpaper-turbo-argon/
-wallpaper-turbo (1)/
 
 # ─────────────────────────────────────────────
-# AI Agent Skill Bundles & Lock Files
+# AI Agent Instructions & Skill Bundles (kept local)
 # ─────────────────────────────────────────────
+/AGENTS.md
+/CLAUDE.md
+/GEMINI.md
 skills/
 skills-lock.json
 
@@ -89,9 +91,4 @@ skills-lock.json
 docs/architecture/
 *.md
 !README.md
-!/AGENTS.md
-!/CLAUDE.md
-!/GEMINI.md
-!/PROGRESS.md
-!/PUBLISHING_GUIDE.md
-!/docs/update-handoff-lld.md
+!/docs/PUBLISHING_GUIDE.md

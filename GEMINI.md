@@ -1,3 +1,0 @@
-# Wallpaper Turbo
-
-@AGENTS.md

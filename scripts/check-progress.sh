@@ -10,10 +10,16 @@ if [ -z "$code_changes" ]; then
     exit 0
 fi
 
-progress_change=$(git diff --cached --no-renames --name-only --diff-filter=AM -- PROGRESS.md)
-if [ -n "$progress_change" ] && git cat-file -e :PROGRESS.md; then
+# Skip enforcement when the progress tracker is kept local-only.
+if ! git ls-files --error-unmatch docs/PROGRESS.md >/dev/null 2>&1 &&
+   ! git ls-files --error-unmatch PROGRESS.md >/dev/null 2>&1; then
     exit 0
 fi
 
-printf '%s\n' 'Update PROGRESS.md with the change and verification, then stage it with the code.' >&2
+progress_change=$(git diff --cached --no-renames --name-only --diff-filter=AM -- docs/PROGRESS.md)
+if [ -n "$progress_change" ] && git cat-file -e :docs/PROGRESS.md; then
+    exit 0
+fi
+
+printf '%s\n' 'Update docs/PROGRESS.md with the change and verification, then stage it with the code.' >&2
 exit 1

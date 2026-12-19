@@ -4,18 +4,18 @@ For a **local installer**, complete step 1 and stop. Tagging and publishing requ
 
 ## 1. Build and verify locally
 
-For a local build, use the current version in [Directory.Build.props](Directory.Build.props) and skip to **Build on Windows**.
+For a local build, use the current version in [Directory.Build.props](../Directory.Build.props) and skip to **Build on Windows**.
 
 ### Design a new What's New popup for every release
 
-1. Update [Directory.Build.props](Directory.Build.props) and follow the [popup approval process](AGENTS.md). Review [Blue Dawn](docs/whats-new/blue-dawn-dashboard.png) and [Sunset Dusk](docs/whats-new/sunset-dusk-popup.png). Choose fresh panoramic artwork and a distinct accent palette for each version.
+1. Update [Directory.Build.props](../Directory.Build.props) and follow the What's New popup approval process below. Review [Blue Dawn](whats-new/blue-dawn-dashboard.png) and [Sunset Dusk](whats-new/sunset-dusk-popup.png). Choose fresh panoramic artwork and a distinct accent palette for each version.
 2. Use imagegen to create a PNG showing only the popup. Fade the panorama into a dark panel. Include matching icons, a close control, a full release notes link and a compact **Got it** button. Show the version once and summarize three actual changes with short headings and one plain-language sentence each.
-3. Show the preview inline and wait for explicit approval for this version. If changes are requested, regenerate and show the revision. Keep alternatives separate from the approved reference, as with [Autumn Moon (alternate)](docs/whats-new/v2.1.0-autumn-moon.png) and [Aurora Ice (approved)](docs/whats-new/v2.1.0-popup.png).
+3. Show the preview inline and wait for explicit approval for this version. If changes are requested, regenerate and show the revision. Keep alternatives separate from the approved reference, as with [Autumn Moon (alternate)](whats-new/v2.1.0-autumn-moon.png) and [Aurora Ice (approved)](whats-new/v2.1.0-popup.png).
 4. Save the approved preview as `docs/whats-new/v<version>-popup.png`. Implement it with separate wallpaper artwork and live WPF text and controls. Commit the version, preview, artwork and implementation together before testing and building.
 
 ### Build on Windows
 
-Use a clean checkout with the .NET 8 SDK, Inno Setup 6 and the original signing certificate with its private key in `Cert:\CurrentUser\My`. Check the thumbprint in [build-update-manifest.ps1](scripts/build-update-manifest.ps1). Keep private keys off GitHub and CI.
+Use a clean checkout with the .NET 8 SDK, Inno Setup 6 and the original signing certificate with its private key in `Cert:\CurrentUser\My`. Check the thumbprint in [build-update-manifest.ps1](../scripts/build-update-manifest.ps1). Keep private keys off GitHub and CI.
 
 ```powershell
 dotnet test tests/WallpaperTurbo.Tests/WallpaperTurbo.Tests.csproj -c Release
@@ -24,7 +24,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Tests failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Installer build failed.' }
 ```
 
-The [build script](build-installer.bat) signs the application, uninstaller and setup executable, then creates and validates the manifest. Keep `publish/`, `setup/Wallpaper_Turbo_Setup.exe` and `setup/update.json` from this build together through publication. Rebuild if the source changes.
+The [build script](../build-installer.bat) signs the application, uninstaller and setup executable, then creates and validates the manifest. Keep `publish/`, `setup/Wallpaper_Turbo_Setup.exe` and `setup/update.json` from this build together through publication. Rebuild if the source changes.
 
 The updater verifies an RSA signature covering version, channel, installer size and digest. Windows trust in the executable is separate. A new certificate with the same subject cannot substitute for the pinned key. To rotate keys, first ship the new pin in a release signed with the current key.
 
@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Check for an existing tag.' }
 git push origin "refs/tags/$tag"
 ```
 
-Wait for the [release workflow](.github/workflows/release.yml) to succeed. It checks the tag against the central version, runs tests, validates an unsigned build and creates an **empty draft** with generated notes. Review and edit the notes while the release is private. Confirm the prerelease checkbox is selected exactly when the version contains a hyphen. Leave the asset list empty.
+Wait for the [release workflow](../.github/workflows/release.yml) to succeed. It checks the tag against the central version, runs tests, validates an unsigned build and creates an **empty draft** with generated notes. Review and edit the notes while the release is private. Confirm the prerelease checkbox is selected exactly when the version contains a hyphen. Leave the asset list empty.
 
 ## 3. Publish the signed files
 
@@ -55,7 +55,7 @@ Wait for the [release workflow](.github/workflows/release.yml) to succeed. It ch
 pwsh -NoProfile -File .\scripts\publish-signed-release.ps1
 ```
 
-The [publisher](scripts/publish-signed-release.ps1) checks that the remote tag resolves to HEAD, validates the local build and checks the draft. It uploads both files and compares GitHub's SHA-256 digests with the local files before publishing. Open the returned URL and verify both assets are present.
+The [publisher](../scripts/publish-signed-release.ps1) checks that the remote tag resolves to HEAD, validates the local build and checks the draft. It uploads both files and compares GitHub's SHA-256 digests with the local files before publishing. Open the returned URL and verify both assets are present.
 
 ## 4. Test the upgrade
 
