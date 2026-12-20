@@ -15,6 +15,7 @@ public class AppSettings
     public string Language { get; set; } = "English";
     public string PerformanceMode { get; set; } = "Balanced";
     public bool PauseOnMaximized { get; set; } = true;
+    public bool UseRustEngine { get; set; }
     public bool MuteAudio { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
 

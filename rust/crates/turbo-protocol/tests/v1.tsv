@@ -1,0 +1,13 @@
+ping	pong
+is-ready	ready
+is-ready 11	ready 11
+is-ready 99	loading
+layout Fill	success
+pause-mode None	success
+mute true	success
+ui-pid 1234	success
+pause	success
+play	success
+swap 11	success
+mem	success
+pause-mode Maximized	success

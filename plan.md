@@ -1,6 +1,6 @@
 # Wallpaper Turbo — Rust migration plan
 
-**20 December 2026 · Branch `rustyturbo` · Phase 0 baseline complete · Phase 1A local checks passed · Phase 1B prototype verified locally**
+**20 December 2026 · Branch `rustyturbo` · Phase 0–2 complete · Phase 3 in progress**
 
 Move Windows wallpaper playback from .NET 8 and LibVLC to a native Rust engine while keeping existing libraries, settings and startup behavior intact. Keep WPF operational until the Rust engine proves itself. Then choose the replacement for Minimal using two measured prototypes.
 
@@ -112,13 +112,15 @@ The [standalone prototype](rust/README.md) supports live requests via `--listen`
 
 ## Phase 2 — WPF bridge and supervisor
 
-- [ ] Verify turbo-daemon.exe has no d3dcompiler import when built.
+The [v1 dispatcher](rust/crates/turbo-protocol/src/lib.rs) passed [transcript replay](rust/crates/turbo-protocol/tests/replay.rs) against both Phase 0 captures, and the [bridge crate](rust/crates/turbo-bridge/Cargo.toml) (`turbo-daemon.exe` 0.53 MiB, `turbo-supervisor.exe` 0.38 MiB) passed [isolated end-to-end verification](rust/verify-bridge.ps1) with `-Heartbeat`, WPF adoption (`ReopenIsolatedBridge`), and zero `d3dcompiler` imports.
 
-1. [ ] Replay v1 transcripts against both engines. Preserve `ping`, `is-ready`, `swap`, `pause`, `play`, `mem`, `layout`, `pause-mode`, `mute` and `ui-pid`. Preserve enum values and error text. Keep `mem` as a trim command. Add separate capability and telemetry requests.
-2. [ ] Keep per-launch pipe names, the 150 ms connection limit, 1,500 ms response limit, 10 s first-frame budget and 60 s heartbeat. Check indexed readiness and `active_state.json` together. Handle the existing five- and ten-minute freshness rules separately.
-3. [ ] Put engine choice behind an opt-in WPF service setting. Validate PID, executable path, pipe, index and first frame before reconnecting. Preserve the old launch path as a rollback option.
-4. [ ] Implement the zero-polling supervisor using process handles, events and one-shot deadlines. Follow the real detached child. Preserve engine and UI mutexes. Target ≤2 MiB private working set after warm-up.
-5. [ ] Disarm WPF's visibility watchdog and pending relaunch callbacks before supervised playback. The daemon repairs windows. The supervisor alone restarts processes. WPF remains the settings writer.
+- [x] Verify turbo-daemon.exe has no d3dcompiler import when built.
+
+1. [x] Replay v1 transcripts against both engines. Preserve `ping`, `is-ready`, `swap`, `pause`, `play`, `mem`, `layout`, `pause-mode`, `mute` and `ui-pid`. Preserve enum values and error text. Keep `mem` as a trim command. Add separate capability and telemetry requests.
+2. [x] Keep per-launch pipe names, the 150 ms connection limit, 1,500 ms response limit, 10 s first-frame budget and 60 s heartbeat. Check indexed readiness and `active_state.json` together. Handle the existing five- and ten-minute freshness rules separately.
+3. [x] Put engine choice behind an opt-in WPF service setting. Validate PID, executable path, pipe, index and first frame before reconnecting. Preserve the old launch path as a rollback option.
+4. [x] Implement the zero-polling supervisor using process handles, events and one-shot deadlines. Follow the real detached child. Preserve engine and UI mutexes. Target ≤2 MiB private working set after warm-up.
+5. [x] Disarm WPF's visibility watchdog and pending relaunch callbacks before supervised playback. The daemon repairs windows. The supervisor alone restarts processes. WPF remains the settings writer.
 
 | Failure or action | Required outcome |
 |---|---|

@@ -24,6 +24,34 @@ namespace WallpaperTurbo.Tests;
 /// </summary>
 public class WallpaperStartupCoordinatorAdoptionTests
 {
+    // The isolated Windows harness supplies a live pipe. Never target the installed engine.
+    [Fact]
+    public async Task ReopenIsolatedBridge()
+    {
+        var directory = Environment.GetEnvironmentVariable("WT_TEST_BRIDGE_DIR");
+        if (string.IsNullOrEmpty(directory)) return;
+        var path = Path.Combine(directory, "test-state", "active_state.json");
+        var store = new FakeSettingsStore(new AppSettings { UseRustEngine = true, MuteAudio = false });
+        var library = new FakeWallpaperLibraryService();
+        library.Wallpapers.Add(new WallpaperEntry { Id = "b", Title = "Test B", Video = "b.mp4" });
+        var service = new WallpaperService(library, store, new FakeGpuPreferenceService(),
+            Path.Combine(directory, "WallpaperTurbo.AppRunner.exe"))
+        {
+            StateFilePathProvider = () => path,
+            SupervisorProbe = () => true
+        };
+        var coordinator = new WallpaperStartupCoordinator(library, service, store)
+        {
+            StateFilePathProvider = () => path,
+            LaunchPlayback = _ => throw new InvalidOperationException("Unexpected relaunch")
+        };
+        var result = await coordinator.EnsureWallpaperRunningAsync();
+        Assert.True(result.IsEngineRunning);
+        Assert.Equal("b", result.ActiveWallpaper?.Id);
+        Assert.True(await service.IsReadyIpcAsync(1));
+        Assert.False(await service.IsReadyIpcAsync(2));
+    }
+
     private sealed class FakeSettingsStore : ISettingsStore
     {
         private AppSettings _settings;

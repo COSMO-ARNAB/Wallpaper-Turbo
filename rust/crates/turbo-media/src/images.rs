@@ -156,3 +156,8 @@ fn bounded_canvas() {
     assert!(capacity(65535, 65535).is_err());
     assert!(capacity(0, 1).is_err());
 }
+impl Images<'_> {
+    pub fn is_still(&self) -> bool {
+        self.reader.is_none()
+    }
+}

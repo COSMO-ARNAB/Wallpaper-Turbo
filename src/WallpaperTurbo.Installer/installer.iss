@@ -41,7 +41,7 @@ SignTool=mysigntool
 #endif
 
 ; Prevent installation if the app is already running
-AppMutex=WallpaperTurbo_AppRunner_Mutex
+AppMutex=WallpaperTurbo_AppRunner_Mutex,WallpaperTurbo_Supervisor_Mutex
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -111,15 +111,51 @@ begin
     PostMessage(WizardForm.NextButton.Handle, $00F5, 0, 0); // BM_CLICK after page initialization
 end;
 
+function OpenStopEvent(Access: LongWord; Inherit: Boolean; Name: String): THandle;
+  external 'OpenEventW@kernel32.dll stdcall';
+function SignalStopEvent(EventHandle: THandle): Boolean;
+  external 'SetEvent@kernel32.dll stdcall';
+function CloseStopEvent(EventHandle: THandle): Boolean;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+function StopSupervisor: Boolean;
+var
+  StopHandle: THandle;
+  Attempt: Integer;
+begin
+  Result := True;
+  if not CheckForMutexes('WallpaperTurbo_Supervisor_Mutex') then Exit;
+  Result := False;
+  StopHandle := OpenStopEvent(2, False, 'WallpaperTurbo_Supervisor_Stop');
+  if StopHandle = 0 then Exit;
+  try
+    if not SignalStopEvent(StopHandle) then Exit;
+  finally
+    CloseStopEvent(StopHandle);
+  end;
+  for Attempt := 1 to 100 do
+  begin
+    Result := not CheckForMutexes('WallpaperTurbo_Supervisor_Mutex,WallpaperTurbo_AppRunner_Mutex');
+    if Result then Exit;
+    Sleep(100);
+  end;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := StopSupervisor;
+end;
+
 function InitializeSetup: Boolean;
 var
   Attempt: Integer;
 begin
   Result := True;
-  if not IsAppUpdate then Exit;
+  Result := StopSupervisor;
+  if not Result or not IsAppUpdate then Exit;
   for Attempt := 1 to 150 do
   begin
-    if not CheckForMutexes('WallpaperTurbo_UI_Mutex,WallpaperTurbo_AppRunner_Mutex') then Exit;
+    if not CheckForMutexes('WallpaperTurbo_UI_Mutex,WallpaperTurbo_AppRunner_Mutex,WallpaperTurbo_Supervisor_Mutex') then Exit;
     Sleep(100);
   end;
   MsgBox('Wallpaper Turbo is still running. Close it and try the update again.', mbError, MB_OK);

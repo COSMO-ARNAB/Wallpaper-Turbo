@@ -172,7 +172,8 @@ public class TelemetryService
         try
         {
             // 1. Detect if AppRunner process is active and retrieve its uptime
-            runnerProcesses = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
+            runnerProcesses = Process.GetProcessesByName("WallpaperTurbo.AppRunner")
+                .Concat(Process.GetProcessesByName("turbo-daemon")).ToArray();
             Process? runner = runnerProcesses.FirstOrDefault(p => !p.HasExited);
 
             bool isRunning = runner != null;

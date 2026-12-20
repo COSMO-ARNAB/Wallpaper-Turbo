@@ -1,0 +1,192 @@
+#![windows_subsystem = "windows"]
+use serde_json::json;
+use std::{
+    env, fs, io,
+    os::windows::{io::AsRawHandle, process::CommandExt},
+    process::{self, Command},
+    time::{Duration, Instant},
+};
+use turbo_bridge::*;
+use windows_sys::Win32::{Foundation::*, System::Threading::*};
+
+fn main() {
+    if flag("--stop") {
+        if Handle::signal(&name(STOP)).is_err() {
+            process::exit(1);
+        }
+        return;
+    }
+    // A duplicate launch must not overwrite a healthy owner's fault record.
+    let Ok(_owner) = Handle::unique(SUPERVISOR, true) else {
+        process::exit(2)
+    };
+    if let Err(e) = run() {
+        let _ = save(
+            &root().join("bridge-fault.json"),
+            &json!({"reason":e.to_string(),"utc":now(),"version":env!("CARGO_PKG_VERSION")}),
+        );
+        process::exit(1);
+    }
+}
+fn run() -> Result<()> {
+    let stop = Handle::unique(STOP, false)?;
+    fs::create_dir_all(root())?;
+    let pipe = pipe()?;
+    let mut index = value("--wallpaper")
+        .and_then(|s| s.parse().ok())
+        .or_else(positional_index)
+        .unwrap_or(1);
+    let mut id = value("--wallpaper-id");
+    let mut mute = value("--mute-audio").unwrap_or("true".into());
+    let mut layout = value("--layout");
+    let mut mode = if flag("--pause-on-focus") {
+        "Focused".into()
+    } else {
+        value("--pause-mode").unwrap_or("Maximized".into())
+    };
+    let mut ui = value("--ui-pid").unwrap_or_default();
+    let mut paused = false;
+    let mut legacy = false;
+    let mut last_failure = None;
+    let mut attempt = 0u64;
+    let mut reason = "initial".to_owned();
+    loop {
+        if stop.stopped() {
+            return Ok(());
+        }
+        drop(Handle::unique(ENGINE, true)?);
+        let (n, entry) = item(index, id.as_deref())?;
+        index = n;
+        id = Some(entry.id);
+        attempt += 1;
+        let event = format!("{pipe}_ready_{attempt}");
+        let ready = Handle::unique(&event, false)?;
+        let exe = if legacy {
+            "WallpaperTurbo.AppRunner.exe"
+        } else {
+            "turbo-daemon.exe"
+        };
+        let mut cmd = Command::new(dir().join(exe));
+        cmd.current_dir(dir())
+            .creation_flags(0x08000000)
+            .args([
+                "--silent",
+                "--wallpaper",
+                &index.to_string(),
+                "--pipe-name",
+                &pipe,
+                "--pause-mode",
+                &mode,
+                "--mute-audio",
+                &mute,
+            ])
+            .env("WT_BRIDGE_READY", name(&event))
+            .env("WT_BRIDGE_PID", process::id().to_string())
+            .env("WT_BRIDGE_PAUSED", if paused { "1" } else { "0" });
+        if !ui.is_empty() {
+            cmd.args(["--ui-pid", &ui]);
+        }
+        if legacy {
+            cmd.arg("--no-detach-on-stdin-close");
+        } else if let Some(key) = &id {
+            cmd.arg("--wallpaper-id").arg(key);
+        }
+        if let Some(v) = &layout {
+            cmd.env("WT_BRIDGE_LAYOUT", v);
+        }
+        if flag("--software-decode") {
+            cmd.arg("--software-decode");
+        }
+        if stop.stopped() {
+            return Ok(());
+        }
+        let start = Instant::now();
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(e) if !legacy => {
+                legacy = true;
+                reason = e.to_string();
+                continue;
+            }
+            Err(e) => return Err(e.into()),
+        };
+        let pid = child.id();
+        let handles = [stop.0, child.as_raw_handle(), ready.0];
+        let wait = |n, ms| unsafe { WaitForMultipleObjects(n, handles.as_ptr(), 0, ms) };
+        let mut result = wait(
+            3,
+            10_000u32.saturating_sub(start.elapsed().as_millis() as u32),
+        );
+        let matches = |v: &serde_json::Value| v["ProcessId"] == pid && v["IpcPipeName"] == pipe;
+        let mut confirmed = false;
+        if result == WAIT_OBJECT_0 + 2 {
+            confirmed = json(&state_path()).is_ok_and(|v| {
+                matches(&v) && v["ActiveWallpaperIndex"] == index && v["IsReady"] == true
+            });
+            if confirmed {
+                let _ = save(
+                    &root().join("bridge-status.json"),
+                    &json!({"supervisor":process::id(),"engine":exe,"pid":pid,"pipe":pipe,"reason":reason,"utc":now(),"version":env!("CARGO_PKG_VERSION")}),
+                );
+                let _ = fs::remove_file(root().join("bridge-fault.json"));
+                result = wait(2, INFINITE);
+            }
+        }
+        let intentional = result == WAIT_OBJECT_0 || stop.stopped();
+        let timeout = result == WAIT_TIMEOUT || result == WAIT_OBJECT_0 + 2;
+        if result != WAIT_OBJECT_0 + 1 {
+            if child.try_wait()?.is_none() {
+                let _ = child.kill();
+            }
+            if unsafe { WaitForSingleObject(handles[1], 2000) } != WAIT_OBJECT_0 {
+                return Err("engine exit unconfirmed".into());
+            }
+        }
+        let status = child.wait()?;
+        drop(Handle::unique(ENGINE, true)?);
+        if intentional || stop.stopped() {
+            if json(&state_path()).is_ok_and(|v| matches(&v)) {
+                let _ = fs::remove_file(state_path());
+            }
+            return Ok(());
+        }
+        if result == WAIT_FAILED {
+            return Err(io::Error::last_os_error().into());
+        }
+        if legacy {
+            return Err(
+                format!("legacy failed ({status}, readiness={confirmed}), after {reason}").into(),
+            );
+        }
+        if let Ok(v) = json(&state_path()) {
+            if matches(&v) && v["IsReady"] == true {
+                id = v["RollbackId"]
+                    .as_str()
+                    .or_else(|| v["WallpaperId"].as_str())
+                    .map(str::to_owned)
+                    .or(id);
+                layout = v["Layout"].as_i64().map(|x| x.to_string()).or(layout);
+                if let Some(b) = v["Mute"].as_bool() {
+                    mute = b.to_string();
+                }
+                if let Some(p) = v["UiPid"].as_i64() {
+                    ui = p.to_string();
+                }
+                if let Some(p) = v["PauseMode"].as_i64() {
+                    mode = p.to_string();
+                }
+                paused = v["IsPlaying"] == false;
+            }
+        }
+        let failed = Instant::now();
+        legacy = timeout
+            || status.code() == Some(42)
+            || last_failure.is_some_and(|t| failed.duration_since(t) <= Duration::from_secs(60));
+        last_failure = Some(failed);
+        reason = if timeout {
+            "readiness deadline".to_owned()
+        } else {
+            format!("Rust exit {status}")
+        };
+    }
+}

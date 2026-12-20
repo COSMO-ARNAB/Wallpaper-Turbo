@@ -14,6 +14,18 @@ On display or device invalidation release the worker, renderer and host before r
 
 Repeated Windows MKV source creation retained two process handles per open on the test host, even with explicit shutdown. For MKV only, a short-lived mode of the same executable copies the compressed video stream into a unique temporary MP4 with Media Foundation. It exits before playback. The slot owns the temporary file through reader teardown and removes it on drop. The original file stays intact. Unsupported streams fail before switching. The CLI is silent, so the temporary copy omits audio. The parent owns cancellation and limits import time. No persistent service or external codec tool is required.
 
+## Phase 2 protocol boundary
+
+The Windows-independent turbo-protocol crate handles one decoded v1 line at a time. Its caller supplies the index of the first frame actually on screen, or no index while loading. Ping and readiness queries have no side effects. Mutations are typed actions. A synchronous callback must report success or a specific command failure before a reply is written. A swap acknowledgement never changes readiness. The daemon will clear readiness when a swap starts and restore it on the matching first-frame event.
+
+The current-user pipe adapter owns connection timeouts and serialized delivery. The engine owns sessions, manifest checks, trim calls and active_state.json. WPF retains the existing service and settings ownership. Replay captured responses against a recording callback before connecting any production pipe. Validate error strings and action arguments separately so identical success replies cannot hide a misrouted command.
+
+### Hybrid launch and shutdown
+
+The opt-in WPF service starts the supervisor beside AppRunner with a per-launch pipe. The supervisor holds a session mutex and manual-reset stop event. It starts each child directly without the detach bootstrap. A per-attempt readiness event is inherited by name. The child signals only after publishing the first frame to the state file. Wait on stop, process and readiness handles with the remaining launch budget, then on stop and process indefinitely. A matching child exit or stop takes priority over readiness. Disarm before killing a child and verify exit and mutex release. The legacy process receives the same pipe and the last confirmed preferences. The supervisor reads only state associated with its own child and resolves the confirmed wallpaper ID before each retry. WPF remains the sole settings writer.
+
+The daemon uses the standalone renderer and media crates. One current-user pipe worker serializes requests and wakes the window thread. The window thread owns playback, readiness and state changes. Publish state by atomic replacement and refresh every minute even when paused. Supervised UI adoption verifies executable, session, PID, named pipe ownership and indexed readiness. Stop and update paths signal the supervisor before touching either child. The prototype uses isolated fixtures for process tests.
+
 ## Process ownership
 
 Today the per-user Run value WallpaperTurbo starts the UI. DashboardViewModel registers it. WallpaperStartupCoordinator adopts or starts AppRunner, which owns desktop rendering and ForegroundWindowWatcher. WPF owns PowerManagementService, library changes and settings. Do not assume a tray owner exists. Preserve the Run entry during the bridge.

@@ -96,6 +96,7 @@ public class JsonSettingsStore : ISettingsStore
             Language = source.Language,
             PerformanceMode = source.PerformanceMode,
             PauseOnMaximized = source.PauseOnMaximized,
+            UseRustEngine = source.UseRustEngine,
             MuteAudio = source.MuteAudio,
             StartWithWindows = source.StartWithWindows,
             LastRunVersion = source.LastRunVersion,

@@ -59,16 +59,7 @@ public class WallpaperStartupCoordinator
     /// dev machine, and adoption would then decide the outcome of tests that are about something
     /// else entirely.
     /// </summary>
-    internal Func<HashSet<int>> AppRunnerPidProbe { get; set; } = static () =>
-    {
-        var processes = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
-        var pids = processes.Select(p => p.Id).ToHashSet();
-        foreach (var p in processes)
-        {
-            p.Dispose();
-        }
-        return pids;
-    };
+    internal Func<HashSet<int>> AppRunnerPidProbe { get; set; } = HybridSession.EnginePids;
 
     /// <summary>
     /// Location of the engine's active-state file. Overridable because the real path is
@@ -115,12 +106,12 @@ public class WallpaperStartupCoordinator
                 return _startupTask;
             }
 
-            _startupTask = RunStartupAsync(ct, onLaunchStarting);
+            _startupTask = RunStartupAsync(ct, onLaunchStarting, retry);
             return _startupTask;
         }
     }
 
-    private async Task<StartupResult> RunStartupAsync(CancellationToken ct, Action? onLaunchStarting)
+    private async Task<StartupResult> RunStartupAsync(CancellationToken ct, Action? onLaunchStarting, bool retry)
     {
         var sw = Stopwatch.StartNew();
         Log("Startup coordinator starting");
@@ -171,6 +162,17 @@ public class WallpaperStartupCoordinator
                     TimedOut = false
                 };
             }
+
+            // Do not compete with unattended recovery or repeat a failed fallback on UI reopen.
+            if (_wallpaperService.IsSupervised || (!retry && _wallpaperService.BridgeFailed))
+                return new StartupResult
+                {
+                    IsEngineRunning = false,
+                    TimedOut = true,
+                    ErrorMessage = _wallpaperService.IsSupervised
+                        ? "Wallpaper recovery is in progress. Click Retry to reconnect."
+                        : "Wallpaper playback failed. The desktop is static. Click Retry to start again."
+                };
 
             // 4. No running engine. If auto-start is disabled, stop here — do NOT launch.
             if (!autoStart)
@@ -292,7 +294,7 @@ public class WallpaperStartupCoordinator
         // Reuse the validated snapshot for IPC instead of reading the state file again.
         _wallpaperService.UseAdoptedEnginePipe(state.IpcPipeName);
         var ipcOk = await _wallpaperService.PingIpcAsync();
-        if (!ipcOk)
+        if (!ipcOk || (_wallpaperService.IsSupervised && !await _wallpaperService.IsReadyIpcAsync(state.ActiveWallpaperIndex)))
         {
             Log("IPC ping failed — engine not responsive");
             _wallpaperService.ClearCachedIpcPipeName();
@@ -454,7 +456,8 @@ public class WallpaperStartupCoordinator
                 var pids = AppRunnerPidProbe();
                 var state = pids.Count > 0 ? await ReadAndValidateStateFileAsync(pids, readiness.Token) : null;
                 if (state is { IsReady: true } && state.ActiveWallpaperIndex == index &&
-                    state.UpdatedAt >= launchStartedAt && _wallpaperService.MatchesLaunchPipe(state.IpcPipeName))
+                    state.UpdatedAt >= launchStartedAt && _wallpaperService.MatchesLaunchPipe(state.IpcPipeName) &&
+                    (!_wallpaperService.IsSupervised || await _wallpaperService.IsReadyIpcAsync(index).WaitAsync(readiness.Token)))
                 {
                     StartupDiagnostics.Log($"[WallpaperStartupCoordinator] First displayed frame confirmed for wallpaper #{index}, AppRunner PID {state.ProcessId}.");
                     _wallpaperService.PublishStartupSession(index, wallpaperToLaunch, state.IsPlaying, state.FileWriteTimeUtc);

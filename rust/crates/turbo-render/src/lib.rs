@@ -304,3 +304,16 @@ impl Processor {
         unsafe { self.chain.GetLastPresentCount() }
     }
 }
+
+pub fn device_error(e: &(dyn std::error::Error + 'static)) -> bool {
+    use windows::Win32::Graphics::Dxgi::*;
+    e.downcast_ref::<windows::core::Error>().is_some_and(|err| {
+        matches!(
+            err.code(),
+            DXGI_ERROR_DEVICE_REMOVED
+                | DXGI_ERROR_DEVICE_RESET
+                | DXGI_ERROR_DEVICE_HUNG
+                | DXGI_ERROR_DRIVER_INTERNAL_ERROR
+        )
+    })
+}

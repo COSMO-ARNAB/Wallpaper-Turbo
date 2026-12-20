@@ -15,6 +15,10 @@ static REBUILD: AtomicU32 = AtomicU32::new(0);
 pub fn rebuild_requested() -> bool {
     REBUILD.load(Ordering::Relaxed) != 0
 }
+static SUSPEND: AtomicU32 = AtomicU32::new(0);
+pub fn suspend_requested() -> bool {
+    SUSPEND.load(Ordering::Relaxed) != 0
+}
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 const CLASS: PCWSTR = w!("WallpaperTurbo.Phase1A");
 
@@ -33,6 +37,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 LRESULT(0)
             }
             WM_POWERBROADCAST if wp.0 == PBT_APMSUSPEND as usize => {
+                SUSPEND.store(1, Ordering::Relaxed);
                 PostQuitMessage(0);
                 LRESULT(1)
             }
@@ -134,6 +139,7 @@ impl Host {
                 ..Default::default()
             };
             REBUILD.store(0, Ordering::Relaxed);
+            SUSPEND.store(0, Ordering::Relaxed);
             if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
@@ -247,12 +253,21 @@ impl Host {
         }
     }
     pub fn wait_until(&self, deadline: Instant) -> bool {
+        self.pump(deadline, false)
+    }
+    pub fn wait_for_command(&self, deadline: Instant) -> bool {
+        self.pump(deadline, true)
+    }
+    fn pump(&self, deadline: Instant, interruptible: bool) -> bool {
         unsafe {
             loop {
                 let mut msg = MSG::default();
                 while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                     if msg.message == WM_QUIT {
                         return false;
+                    }
+                    if interruptible && msg.message == WM_APP + 1 {
+                        return true;
                     }
                     DispatchMessageW(&msg);
                 }
@@ -271,7 +286,8 @@ impl Host {
                     std::thread::sleep(remaining);
                     continue;
                 }
-                let ms = (remaining.as_millis() - 20).min(100) as u32;
+                let ms = (remaining.as_millis() - 20).min(if interruptible { 60000 } else { 100 })
+                    as u32;
                 MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             }
         }

@@ -101,6 +101,22 @@ internal static class Program
     private static string _lastStateTitle = "No Active Wallpaper";
     private static bool _lastStateIsPlaying = false;
     private static bool _lastStateIsReady = false;
+    private static bool _pipeListening;
+    private static string? _bridgeReady = Environment.GetEnvironmentVariable("WT_BRIDGE_READY");
+    private static WallpaperLayoutMode? _bridgeLayout;
+
+    private static void NotifySupervisor()
+    {
+        lock (_stateFileLock)
+        {
+            if (!_pipeListening || !_lastStateIsReady || string.IsNullOrEmpty(_bridgeReady)) return;
+            if (EventWaitHandle.TryOpenExisting(_bridgeReady, out var ready))
+            {
+                using (ready) ready.Set();
+            }
+            _bridgeReady = null;
+        }
+    }
 
     // ── Idea 2: Manifest cache + FileSystemWatcher invalidation ──────────────────
     // The manifests are only re-read from disk when the watcher fires, not on every swap.
@@ -1507,7 +1523,12 @@ internal static class Program
                     try
                     {
                         string pipeName = IpcPipeName;
-                        using var server = new System.IO.Pipes.NamedPipeServerStream(pipeName, System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous);
+                        using var server = new System.IO.Pipes.NamedPipeServerStream(pipeName, System.IO.Pipes.PipeDirection.InOut, 1, System.IO.Pipes.PipeTransmissionMode.Byte, System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+                        if (!_pipeListening)
+                        {
+                            _pipeListening = true;
+                            NotifySupervisor();
+                        }
                         await server.WaitForConnectionAsync(cts.Token);
                         using var reader = new System.IO.StreamReader(server);
                         using var writer = new System.IO.StreamWriter(server) { AutoFlush = true };
@@ -1813,6 +1834,7 @@ internal static class Program
                     {
                         foreach (var s in sessionManager.Sessions)
                         {
+                            _bridgeLayout = mode;
                             s.MediaPipeline.ApplyLayoutMode(mode);
                         }
                         Console.WriteLine($"Layout mode updated to: {mode}");
@@ -1902,7 +1924,23 @@ internal static class Program
         {
             activeTitle = _mergedWallpapers[_finalWallpaperIndex - 1].Title;
         }
-        UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, isPlaying: true, isReady: true);
+        string? readyEvent = Environment.GetEnvironmentVariable("WT_BRIDGE_READY");
+        if (!string.IsNullOrEmpty(readyEvent))
+        {
+            Environment.SetEnvironmentVariable("WT_BRIDGE_READY", null);
+            if (Enum.TryParse<WallpaperLayoutMode>(Environment.GetEnvironmentVariable("WT_BRIDGE_LAYOUT"), true, out var layout))
+            {
+                _bridgeLayout = layout;
+                _activePipeline?.ApplyLayoutMode(layout);
+            }
+            if (Environment.GetEnvironmentVariable("WT_BRIDGE_PAUSED") == "1")
+            {
+                _pausedByHost = true;
+                _activePipeline?.Pause();
+            }
+        }
+        UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, isPlaying: !_pausedByHost, isReady: true);
+        NotifySupervisor();
         Console.WriteLine($"[State] First frame displayed by the desktop-hosted video output for wallpaper #{_finalWallpaperIndex}.");
     }
 
@@ -1976,6 +2014,7 @@ internal static class Program
 
             sessionManager.ReplaceSession(oldSession, newSession);
 
+            _bridgeLayout = null;
             _activePipeline = activePipeline;
             _finalWallpaperIndex = newIndex;
 
@@ -2526,6 +2565,12 @@ internal static class Program
                     { "UpdatedAtUtc", DateTime.UtcNow.ToString("o") }
                 };
 
+                if (int.TryParse(Environment.GetEnvironmentVariable("WT_BRIDGE_PID"), out var owner))
+                {
+                    state["SupervisorPid"] = owner;
+                    state["Mute"] = _muteAudio;
+                    if (_bridgeLayout.HasValue) state["Layout"] = (int)_bridgeLayout.Value;
+                }
                 string json = System.Text.Json.JsonSerializer.Serialize(state);
                 string tempFilePath = stateFilePath + ".tmp";
                 File.WriteAllText(tempFilePath, json);

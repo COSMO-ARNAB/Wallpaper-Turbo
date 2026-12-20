@@ -18,6 +18,9 @@ public sealed class WindowsProcessManager : IProcessManager
 
     public async Task<bool> ShutdownOtherProcessesGracefullyAsync(int timeoutMilliseconds)
     {
+        if (!await Task.Run(() => WallpaperTurbo.Core.Services.EngineLifetime.DisarmAndWait(timeoutMilliseconds)))
+            return false;
+
         // The engine is headless. Use its existing --stop protocol first.
         try
         {
@@ -32,7 +35,8 @@ public sealed class WindowsProcessManager : IProcessManager
         {
             using var current = Process.GetCurrentProcess();
             var success = true;
-            foreach (var process in Process.GetProcessesByName("WallpaperTurbo.AppRunner"))
+            foreach (var name in new[] { "WallpaperTurbo.AppRunner", "turbo-daemon" })
+            foreach (var process in Process.GetProcessesByName(name))
             {
                 using (process)
                 {

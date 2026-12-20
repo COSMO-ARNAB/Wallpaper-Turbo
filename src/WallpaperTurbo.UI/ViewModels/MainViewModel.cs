@@ -101,14 +101,15 @@ public partial class MainViewModel : ObservableObject, IDisposable
         IsApplyingWallpaper = true;
         try
         {
+            if (_wallpaperService.WantsSupervisor) _wallpaperVisibility.SetEngineExpected(false);
             var index = await operation();
             if (index == null)
             {
                 return false;
             }
 
-            _wallpaperVisibility.SetEngineExpected(true);
-            bool visible = await _wallpaperVisibility.WaitForVisibleAsync(WallpaperVisibilityTimeout);
+            _wallpaperVisibility.SetEngineExpected(!_wallpaperService.IsSupervised && !_wallpaperService.WantsSupervisor);
+            bool visible = _wallpaperService.IsSupervised || _wallpaperService.WantsSupervisor || await _wallpaperVisibility.WaitForVisibleAsync(WallpaperVisibilityTimeout);
             var remaining = WallpaperVisibilityTimeout - elapsed.Elapsed;
             var frameBudget = remaining > TimeSpan.FromSeconds(3) ? remaining : TimeSpan.FromSeconds(3);
             bool displayed = visible && await (FirstFrameWaitOverride?.Invoke(index.Value, frameBudget) ??
@@ -372,7 +373,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             IsEngineStartupTimedOut = false;
             EngineStartupMessage = string.Empty;
-            _wallpaperVisibility.SetEngineExpected(true);
+            _wallpaperVisibility.SetEngineExpected(!_wallpaperService.IsSupervised && !_wallpaperService.WantsSupervisor);
         }
         
 
@@ -497,8 +498,10 @@ public partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private int _recoveryGeneration;
     private void OnEngineRestarting(object? sender, EventArgs e)
     {
+        System.Threading.Interlocked.Increment(ref _recoveryGeneration);
         // An intentional restart is about to drop the wallpaper window; disarm the watchdog
         // so it doesn't fire WallpaperLost and collide with the restart.
         _wallpaperVisibility.SetEngineExpected(false);
@@ -509,7 +512,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // Re-arm only if the engine is actually running again (the restart succeeded).
         if (_wallpaperService.IsEngineRunning())
         {
-            _wallpaperVisibility.SetEngineExpected(true);
+            _wallpaperVisibility.SetEngineExpected(!_wallpaperService.IsSupervised && !_wallpaperService.WantsSupervisor);
         }
     }
 
@@ -551,7 +554,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // This guards against a WallpaperLost event that was already queued on the
         // dispatcher before a stop completed, which would otherwise relaunch the engine
         // the user just turned off.
-        if (_isRecovering || IsApplyingWallpaper || !IsEngineRunning || !_wallpaperVisibility.IsEngineExpected)
+        int generation = _recoveryGeneration;
+        bool Cancelled() => generation != _recoveryGeneration || _wallpaperService.IsSupervised || _wallpaperService.WantsSupervisor;
+        if (Cancelled() || _isRecovering || IsApplyingWallpaper || !IsEngineRunning || !_wallpaperVisibility.IsEngineExpected)
         {
             return;
         }
@@ -559,7 +564,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         _isRecovering = true;
         try
         {
-            while (RecoveryAttempts < MaxRecoveryAttempts && IsEngineRunning)
+            while (!Cancelled() && RecoveryAttempts < MaxRecoveryAttempts && IsEngineRunning)
             {
                 RecoveryAttempts++;
                 bool recovered = await RunWallpaperTransitionAsync(async () =>
@@ -577,12 +582,12 @@ public partial class MainViewModel : ObservableObject, IDisposable
                         return null;
                     }
 
-                    if (!await _wallpaperService.LaunchWallpaperAsync(index)) return null;
+                    if (Cancelled() || !await _wallpaperService.LaunchWallpaperAsync(index)) return null;
                     SetActiveWallpaperInfo(wallpaperToLaunch.Title, $"{wallpaperToLaunch.Resolution} • {wallpaperToLaunch.Fps}");
                     return index;
                 });
 
-                if (recovered)
+                if (Cancelled() || recovered)
                 {
                     return;
                 }
@@ -595,10 +600,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
                 await Task.Delay(RecoveryRetryDelay);
             }
 
-            if (!IsEngineRunning)
-            {
-                return;
-            }
+            if (Cancelled() || !IsEngineRunning) return;
 
             _wallpaperVisibility.SetEngineExpected(false);
             ActiveWallpaperTitle = "No Active Wallpaper";
@@ -627,7 +629,7 @@ public partial class MainViewModel : ObservableObject, IDisposable
         // SetEngineExpected(false) themselves, and OnWallpaperLost is additionally
         // gated on IsEngineRunning, so a stuck-true state cannot trigger recovery.
         bool engineExpected = !result.TimedOut && result.IsEngineRunning && result.ActiveWallpaper != null;
-        _wallpaperVisibility.SetEngineExpected(engineExpected);
+        _wallpaperVisibility.SetEngineExpected(engineExpected && !_wallpaperService.IsSupervised && !_wallpaperService.WantsSupervisor);
 
         if (result.TimedOut)
         {
@@ -713,10 +715,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
         {
             // Intentional stop — the watchdog must not auto-restart.
             bool wasExpected = _wallpaperVisibility.IsEngineExpected;
+            System.Threading.Interlocked.Increment(ref _recoveryGeneration);
             _wallpaperVisibility.SetEngineExpected(false);
             if (!await _wallpaperService.StopPlaybackAsync())
             {
-                _wallpaperVisibility.SetEngineExpected(wasExpected);
+                _wallpaperVisibility.SetEngineExpected(wasExpected && !_wallpaperService.IsSupervised && !_wallpaperService.WantsSupervisor);
                 return;
             }
             ActiveWallpaperTitle = "No Active Wallpaper";

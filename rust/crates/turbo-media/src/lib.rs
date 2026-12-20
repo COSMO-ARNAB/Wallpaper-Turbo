@@ -399,6 +399,9 @@ impl<'a> Movie<'a> {
         }
         attempt(true).map_err(UnsupportedMedia)
     }
+    pub fn is_still(&self) -> bool {
+        matches!(&self.inner,Source::Image(i) if i.is_still())
+    }
     pub fn rewind(&mut self) -> Result<()> {
         match &mut self.inner {
             Source::Video(v) => v.seek(0),

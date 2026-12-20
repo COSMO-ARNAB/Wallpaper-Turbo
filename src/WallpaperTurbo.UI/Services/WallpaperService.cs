@@ -13,6 +13,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using WallpaperTurbo.Core.Hardware;
+using WallpaperTurbo.Core.Services;
 using WallpaperTurbo.UI.Models;
 using WallpaperTurbo.UI.ViewModels;
 
@@ -378,6 +379,14 @@ public class WallpaperService
         private readonly ISettingsStore _settingsStore;
         private readonly IGpuPreferenceService _gpuPreferenceService;
         private string _manifestPath = string.Empty;
+        internal Func<bool> SupervisorProbe { get; set; } = static () => EngineLifetime.Supervised;
+        internal bool IsSupervised => SupervisorProbe();
+        internal bool WantsSupervisor => _settingsStore.Load().UseRustEngine &&
+            File.Exists(Path.Combine(_appRunnerDir, "turbo-supervisor.exe")) &&
+            File.Exists(Path.Combine(_appRunnerDir, "turbo-daemon.exe"));
+        internal bool BridgeFailed => WantsSupervisor &&
+            File.Exists(Path.Combine(Path.GetDirectoryName(StateFilePathProvider())!, "bridge-fault.json"));
+
         private string _appRunnerDir = string.Empty;
         private string _appRunnerExePath = string.Empty; // Non-readonly so test fixtures can override via reflection
         private List<WallpaperEntry> _wallpapers = new();
@@ -453,19 +462,7 @@ public class WallpaperService
         /// whether a real AppRunner happens to be running on the machine — on a dev box it usually
         /// is. Production always uses the process-table scan below.
         /// </summary>
-        internal Func<bool> AppRunnerProcessProbe { get; set; } = static () =>
-        {
-            // Fast path: check for named AppRunner process - this is O(1) and non-blocking
-            var runnerProcesses = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
-            bool alive = runnerProcesses.Length > 0;
-
-            foreach (var p in runnerProcesses)
-            {
-                p.Dispose();
-            }
-
-            return alive;
-        };
+        internal Func<bool> AppRunnerProcessProbe { get; set; } = static () => HybridSession.EnginePids().Count != 0;
 
         public WallpaperSessionEventArgs? ActiveSession { get; private set; }
         public event EventHandler<WallpaperSessionEventArgs>? SessionStateChanged;
@@ -959,12 +956,7 @@ public class WallpaperService
             SessionStateChanged?.Invoke(this, session);
         }
 
-        internal Func<int, bool> IsRunnerPid { get; set; } = static pid =>
-        {
-            var processes = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
-            try { return processes.Any(p => p.Id == pid); }
-            finally { foreach (var process in processes) process.Dispose(); }
-        };
+        internal Func<int, bool> IsRunnerPid { get; set; } = static pid => HybridSession.EnginePids().Contains(pid);
 
         private bool ValidateStateFile(JsonElement root)
         {
@@ -1078,6 +1070,15 @@ public class WallpaperService
             await _launchGate.WaitAsync();
             try
             {
+                bool supervised = IsSupervised;
+                bool useBridge = WantsSupervisor;
+                if (useBridge || supervised) EngineRestarting?.Invoke(this, EventArgs.Empty);
+                if ((supervised && (!useBridge || forceFreshLaunch)) ||
+                    (!supervised && useBridge && AppRunnerProcessProbe()))
+                {
+                    if (!await StopCoreAsync()) return false;
+                    forceFreshLaunch = true;
+                }
                 // Idea 4: GPU preference sync only matters when launching a *fresh* process.
                 // A running engine cannot change its GPU mid-session, so skip the disk read
                 // and registry query entirely on the IPC live-swap path.
@@ -1099,7 +1100,8 @@ public class WallpaperService
                 }
 
                 // Try to swap in real-time over IPC Named Pipe first (skip if fresh launch is forced)
-                if (!forceFreshLaunch && (await SendIpcCommandAsync($"swap {index}")) == "success")
+                var reply = forceFreshLaunch ? null : await SendIpcCommandAsync($"swap {index}");
+                if (reply == "success" || (supervised && reply == "error: legacy fallback pending"))
                 {
                     AwaitFirstFrame(index);
                     string targetPauseMode = pauseMode ?? ActivePauseProfile;
@@ -1129,6 +1131,8 @@ public class WallpaperService
                 }
 
 
+                // A live supervisor owns both the retry and legacy fallback paths.
+                if (IsSupervised) return false;
                 if (!File.Exists(_appRunnerExePath))
                 {
                     Debug.WriteLine($"AppRunner executable not found at: {_appRunnerExePath}");
@@ -1174,8 +1178,9 @@ public class WallpaperService
 
                         var psi = CreateAppRunnerStartInfo(args);
 
+                        if (useBridge) psi.FileName = Path.Combine(_appRunnerDir, "turbo-supervisor.exe");
                         using var p = Process.Start(psi);
-                        return true;
+                        return p != null;
                     }
                     catch (Exception ex)
                     {
@@ -1234,6 +1239,18 @@ public class WallpaperService
 
     public async Task<bool> StopPlaybackAsync()
     {
+        Interlocked.Increment(ref _launchGeneration);
+        await _launchGate.WaitAsync();
+        try
+        {
+            if (IsSupervised) EngineRestarting?.Invoke(this, EventArgs.Empty);
+            return await StopCoreAsync();
+        }
+        finally { _launchGate.Release(); }
+    }
+
+    private async Task<bool> StopCoreAsync()
+    {
         DiagnosticsService.SetAction("Wallpaper Service Stopping Playback");
         _pendingFrameIndex = 0;
         IsFrameReady = false;
@@ -1257,7 +1274,7 @@ public class WallpaperService
             return await Task.FromResult(true);
         }
 
-        if (!File.Exists(_appRunnerExePath))
+        if (!IsSupervised && !File.Exists(_appRunnerExePath))
         {
             DiagnosticsService.SetAction("Wallpaper Service Idle / Stop failed (Exe missing)");
             return false;
@@ -1270,6 +1287,7 @@ public class WallpaperService
             {
                 DiagnosticsService.SetAction("Wallpaper Service Starting stop process");
 
+                if (IsSupervised) return EngineLifetime.DisarmAndWait(12000) && !AppRunnerProcessProbe();
                 var psi = CreateAppRunnerStartInfo("--stop");
 
                 using var p = Process.Start(psi);
@@ -1376,6 +1394,8 @@ public class WallpaperService
         if (!string.IsNullOrEmpty(_appRunnerExePath) && File.Exists(_appRunnerExePath))
         {
             enginePaths.Add(_appRunnerExePath);
+            var daemon = Path.Combine(_appRunnerDir, "turbo-daemon.exe");
+            if (File.Exists(daemon)) enginePaths.Add(daemon);
         }
 
         // 2. Probed candidate paths for AppRunner and UI executables across build configurations
@@ -1430,11 +1450,7 @@ public class WallpaperService
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
         while (DateTime.UtcNow < deadline)
         {
-            var procs = Process.GetProcessesByName("WallpaperTurbo.AppRunner");
-            bool anyRunning = procs.Length > 0;
-            foreach (var p in procs) p.Dispose();
-
-            if (!anyRunning) return;
+            if (!AppRunnerProcessProbe() && !IsSupervised) return;
             await Task.Delay(100);
         }
     }
@@ -1528,8 +1544,7 @@ public class WallpaperService
 
         try
         {
-            string appDataDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "WallpaperTurbo");
-            string stateFilePath = Path.Combine(appDataDir, "active_state.json");
+            string stateFilePath = StateFilePathProvider();
             if (File.Exists(stateFilePath))
             {
                 using var fs = new FileStream(stateFilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
@@ -1574,6 +1589,10 @@ public class WallpaperService
             string pipeName = GetIpcPipeName();
             using var client = new System.IO.Pipes.NamedPipeClientStream(".", pipeName, System.IO.Pipes.PipeDirection.InOut, System.IO.Pipes.PipeOptions.Asynchronous);
             await client.ConnectAsync(150); // 150ms timeout for instant responsiveness
+            int? requested = command.StartsWith("is-ready ", StringComparison.Ordinal) &&
+                int.TryParse(command.AsSpan(9), out var index) ? index : null;
+            if (IsSupervised && !HybridSession.Validate(client.SafePipeHandle, pipeName, StateFilePathProvider(), _appRunnerDir, requested))
+                return "error: unverified playback session";
             var writer = new StreamWriter(client) { AutoFlush = true };
             await writer.WriteLineAsync(command);
 

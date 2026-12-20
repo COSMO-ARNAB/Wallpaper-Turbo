@@ -463,6 +463,19 @@ public class MainViewModelImportDialogTests
     }
 
     [Fact]
+    public async Task QueuedLossCannotRestartSupervisedPlayback()
+    {
+        using var fixture = new MainViewModelFixture();
+        fixture.MainViewModel.IsEngineRunning = true;
+        fixture.WallpaperVisibility.SetEngineExpected(true);
+        fixture.WallpaperService.SupervisorProbe = () => true;
+        fixture.WallpaperVisibility.RaiseWallpaperLost();
+        await Task.Delay(100);
+        Assert.Equal(0, fixture.MainViewModel.RecoveryAttempts);
+        Assert.False(fixture.MainViewModel.IsApplyingWallpaper);
+    }
+
+    [Fact]
     public async Task OnWallpaperLost_IgnoresLoss_WhenUserAlreadyStoppedEngine()
     {
         using var fixture = new MainViewModelFixture();

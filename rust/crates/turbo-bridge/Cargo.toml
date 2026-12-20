@@ -1,0 +1,17 @@
+[package]
+name = "turbo-bridge"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+serde_json = "1"
+windows-sys = {version="0.61",features=["Win32_Foundation","Win32_Security","Win32_Security_Authorization","Win32_System_Threading","Win32_System_Pipes","Win32_System_SystemInformation","Win32_System_ProcessStatus","Win32_System_IO","Win32_Storage_FileSystem","Win32_UI_WindowsAndMessaging"]}
+turbo-protocol = {path="../turbo-protocol"}
+turbo-win = {path="../turbo-win"}
+turbo-media = {path="../turbo-media"}
+turbo-render = {path="../turbo-render"}
+
+[features]
+sandbox = []

@@ -10,7 +10,7 @@ use std::{
     sync::{Arc, Mutex, mpsc::TryRecvError},
     thread,
 };
-use turbo_render::{Gpu, Layout, Processor};
+use turbo_render::{Gpu, Layout, Processor, device_error};
 use turbo_telemetry::Clock;
 use turbo_win::Host;
 use windows::Win32::Graphics::Dxgi::*;
@@ -107,17 +107,6 @@ fn main() -> Result<()> {
         }
     }
     Err("Recovery attempts exhausted".into())
-}
-fn device_error(e: &(dyn std::error::Error + 'static)) -> bool {
-    e.downcast_ref::<windows::core::Error>().is_some_and(|err| {
-        matches!(
-            err.code(),
-            DXGI_ERROR_DEVICE_REMOVED
-                | DXGI_ERROR_DEVICE_RESET
-                | DXGI_ERROR_DEVICE_HUNG
-                | DXGI_ERROR_DRIVER_INTERNAL_ERROR
-        )
-    })
 }
 struct Options {
     layout: Layout,

@@ -41,6 +41,14 @@
              Properties="Configuration=$(Configuration);Platform=$(Platform);RuntimeIdentifier=$(RuntimeIdentifier);SelfContained=$(SelfContained);PublishDir=$(PublishDir)" />
   </Target>
 
+  <Target Name="PublishHybridBridge" AfterTargets="PublishAppRunner" Condition="'$(RuntimeIdentifier)' == 'win-x64'">
+    <PropertyGroup>
+      <BridgeRoot>$(MSBuildProjectDirectory)\..\..\rust</BridgeRoot>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(BridgeRoot)" Command="cargo build --release --locked -p turbo-bridge --target-dir target" />
+    <Copy SourceFiles="$(BridgeRoot)\target\release\turbo-daemon.exe;$(BridgeRoot)\target\release\turbo-supervisor.exe" DestinationFolder="$(PublishDir)" />
+  </Target>
+
   <!-- .NET 8 snapshots the bundle inputs before GenerateSingleFileBundle runs. -->
   <Target Name="ExcludeLibVlcFromSingleFile" BeforeTargets="_ComputeFilesToBundle">
     <ItemGroup>
