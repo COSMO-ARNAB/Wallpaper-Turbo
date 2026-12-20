@@ -1,6 +1,6 @@
 # Wallpaper Turbo — Rust migration plan
 
-**20 December 2026 · Branch `rustyturbo` · Phase 0 baseline complete · Phase 1A verification in progress**
+**20 December 2026 · Branch `rustyturbo` · Phase 0 baseline complete · Phase 1A local checks passed · Phase 1B prototype verified locally**
 
 Move Windows wallpaper playback from .NET 8 and LibVLC to a native Rust engine while keeping existing libraries, settings and startup behavior intact. Keep WPF operational until the Rust engine proves itself. Then choose the replacement for Minimal using two measured prototypes.
 
@@ -87,28 +87,32 @@ Keep protocol types and policy logic independent of HWNDs and GPU handles. Isola
 
 ## Phase 1A — Single-monitor playback
 
-[Build instructions and measured results](rust/README.md) cover the local prototype. A D3D11 trace covered 423 H.264 frames. Physical icon clicks and a legacy Explorer desktop still need verification. The Windows workflow runs on pushes that change Rust code.
+[Build instructions and measured results](rust/README.md) cover the local prototype. A D3D11 trace covered 423 H.264 frames. Explorer selected and deselected an icon during automated mouse input. A hidden Win32 fixture verified legacy WorkerW discovery and cleanup. A physical click and a live legacy Explorer session remain unconfirmed. The Windows workflow runs on pushes that change Rust code.
 
 **First deliverable:** a standalone CLI that plays a selected local MP4 behind desktop icons and exits cleanly. Leave the installed application, startup registration, user data and update path unchanged.
 
 1. [x] Run [the environment check](scripts/verify-rust-environment.ps1) with `-Require Engine`. Create the x64 MSVC workspace, lock dependencies and add format, Clippy, test and Release build checks. Run `cargo +1.85.0 check --workspace --locked` locally and in CI to verify the engine minimum. Scope Windows bindings to required features.
-2. [ ] Implement a hidden top-level HWND for shell, display and power broadcasts. Detect the actual Progman/WorkerW hierarchy. Support raised and legacy desktops, per-monitor DPI, correct parenting, icon clicks and no focus theft.
+2. [x] Implement a hidden top-level HWND for shell, display and power broadcasts. Detect the actual Progman/WorkerW hierarchy. Support raised and legacy desktops, per-monitor DPI, correct parenting, icon clicks and no focus theft.
 3. [x] Enumerate real adapters and display paths. Reject virtual and software adapters, including MuMuPlayer. Verify output ownership and hardware decode for the source. Honor Integrated, Auto and explicit GPU choices. Revalidate stale adapter IDs.
 4. [x] Create the D3D11 device and Media Foundation DXGI manager. Decode supported H.264 and HEVC to GPU-backed NV12 surfaces. Convert and scale with the video processor into a flip-discard swapchain. Test Fill, Fit and Stretch.
-5. [ ] Present on media timestamps. Keep the last valid image across loop boundaries. Instrument first visible frame, decoded samples, presents, CPU readbacks, GPU activity, memory and dropped frames.
+5. [x] Present on media timestamps. Keep the last valid image across loop boundaries. Instrument first visible frame, decoded samples, presents, CPU readbacks, GPU activity, memory and dropped frames.
 
 **Exit check:** play the 1080p25, 4K30 H.264, 4K30 HEVC and 4K60 HEVC cases through a loop. Confirm a 30 fps source produces about 30 new presents per second on the 144 Hz panel. Verify GPU surfaces and no CPU frame readback by tracing. Confirm icons work and shutdown leaves no orphan window. Record unsupported hardware explicitly.
 
 ## Phase 1B — Transitions, fallback and recovery
 
-- [ ] Keep slot A visible while slot B opens and decodes its first frame. Cancel outdated requests. A failed incoming file leaves A playing.
-- [ ] Allocate two output-sized BGRA textures only during a transition. Blend with HLSL over configurable 300–1,000 ms. Compile the shader offline to .cso and embed its bytecode. Verify turbo-daemon.exe has no d3dcompiler import. Budget about 15.82 MiB at 1080p or 63.28 MiB at 4K for those textures alone. Include decoder surfaces and output buffers in the full budget. Use a prepared direct cut under pressure.
-- [ ] Implement hardware MF, software MF with explicit upload, then a typed unsupported-media result. Add WIC static images and bounded GIF decoding. Test missing codecs, MKV imports, malformed files and unsupported profiles.
-- [ ] Recover from device removal, driver resets and changed output geometry. Rebuild resources from confirmed state and resume near the saved position.
+The [standalone prototype](rust/README.md) supports live requests via `--listen` and a prepared switch via `--next`. The [hardware suite](rust/verify-phase1b.ps1) and [compositor check](rust/verify-colors.ps1) cover Phase 1B. The player import table was checked locally. Repeat the import check on the daemon when it exists.
+
+- [x] Keep slot A visible while slot B opens and decodes its first frame. Cancel outdated requests. A failed incoming file leaves A playing.
+- [x] Allocate two output-sized BGRA textures only during a transition. Blend with HLSL over configurable 300–1,000 ms. Compile the shader offline to .cso and embed its bytecode. Verify the prototype has no d3dcompiler import. Budget about 15.82 MiB at 1080p or 63.28 MiB at 4K for those textures alone. Include decoder surfaces and output buffers in the full budget. Use a prepared direct cut under pressure.
+- [x] Implement hardware MF, software MF with explicit upload, then a typed unsupported-media result. Add WIC static images and bounded GIF decoding. Test missing codecs, MKV imports, malformed files and unsupported profiles.
+- [x] Recover from device removal, driver resets and changed output geometry. Rebuild resources from confirmed state and resume near the saved position.
 
 **Exit check:** capture controlled transitions and loop boundaries to detect black frames. Test rapid switching, forced software decode, failed preload and simulated device loss. Verify old readers, textures and handles return to a steady range after warm-up.
 
 ## Phase 2 — WPF bridge and supervisor
+
+- [ ] Verify turbo-daemon.exe has no d3dcompiler import when built.
 
 1. [ ] Replay v1 transcripts against both engines. Preserve `ping`, `is-ready`, `swap`, `pause`, `play`, `mem`, `layout`, `pause-mode`, `mute` and `ui-pid`. Preserve enum values and error text. Keep `mem` as a trim command. Add separate capability and telemetry requests.
 2. [ ] Keep per-launch pipe names, the 150 ms connection limit, 1,500 ms response limit, 10 s first-frame budget and 60 s heartbeat. Check indexed readiness and `active_state.json` together. Handle the existing five- and ten-minute freshness rules separately.

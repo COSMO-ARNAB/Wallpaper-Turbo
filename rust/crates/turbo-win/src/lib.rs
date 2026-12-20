@@ -11,6 +11,10 @@ use windows::{
     core::{Error, PCWSTR, Result, w},
 };
 
+static REBUILD: AtomicU32 = AtomicU32::new(0);
+pub fn rebuild_requested() -> bool {
+    REBUILD.load(Ordering::Relaxed) != 0
+}
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 const CLASS: PCWSTR = w!("WallpaperTurbo.Phase1A");
 
@@ -19,7 +23,12 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
         match msg {
             WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
             WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
-            WM_CLOSE | WM_DISPLAYCHANGE | WM_DESTROY => {
+            WM_DISPLAYCHANGE => {
+                REBUILD.store(1, Ordering::Relaxed);
+                PostQuitMessage(0);
+                LRESULT(0)
+            }
+            WM_CLOSE => {
                 PostQuitMessage(0);
                 LRESULT(0)
             }
@@ -28,6 +37,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 LRESULT(1)
             }
             m if m != 0 && m == TASKBAR.load(Ordering::Relaxed) => {
+                REBUILD.store(1, Ordering::Relaxed);
                 PostQuitMessage(0);
                 LRESULT(0)
             }
@@ -36,27 +46,30 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     }
 }
 
+unsafe fn find_desktop(prog: HWND, root: Option<HWND>) -> Option<(HWND, HWND, bool)> {
+    unsafe {
+        if let (Ok(icons), Ok(_)) = (
+            FindWindowExW(Some(prog), None, w!("SHELLDLL_DefView"), None),
+            FindWindowExW(Some(prog), None, w!("WorkerW"), None),
+        ) {
+            return Some((prog, icons, true));
+        }
+        let mut after = None;
+        while let Ok(top) = FindWindowExW(root, after, None, None) {
+            if FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None).is_ok() {
+                if let Ok(worker) = FindWindowExW(root, Some(top), w!("WorkerW"), None) {
+                    return Some((worker, HWND_TOP, false));
+                }
+            }
+            after = Some(top);
+        }
+        None
+    }
+}
 unsafe fn desktop() -> Result<(HWND, HWND, bool)> {
     unsafe {
         let prog = FindWindowW(w!("Progman"), None)?;
-        let find = || {
-            if let (Ok(icons), Ok(_)) = (
-                FindWindowExW(Some(prog), None, w!("SHELLDLL_DefView"), None),
-                FindWindowExW(Some(prog), None, w!("WorkerW"), None),
-            ) {
-                return Some((prog, icons, true));
-            }
-            let mut after = None;
-            while let Ok(top) = FindWindowExW(None, after, None, None) {
-                if FindWindowExW(Some(top), None, w!("SHELLDLL_DefView"), None).is_ok() {
-                    if let Ok(worker) = FindWindowExW(None, Some(top), w!("WorkerW"), None) {
-                        return Some((worker, HWND_TOP, false));
-                    }
-                }
-                after = Some(top);
-            }
-            None
-        };
+        let find = || find_desktop(prog, None);
         if let Some(found) = find() {
             return Ok(found);
         }
@@ -120,7 +133,8 @@ impl Host {
                 lpszClassName: CLASS,
                 ..Default::default()
             };
-            if RegisterClassW(&class) == 0 {
+            REBUILD.store(0, Ordering::Relaxed);
+            if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
             let notification = RegisterWindowMessageW(w!("TaskbarCreated"));
@@ -242,7 +256,9 @@ impl Host {
                     }
                     DispatchMessageW(&msg);
                 }
-                if !IsWindow(Some(self.parent)).as_bool() {
+                if !IsWindow(Some(self.parent)).as_bool() || !IsWindow(Some(self.hwnd())).as_bool()
+                {
+                    REBUILD.store(1, Ordering::Relaxed);
                     return false;
                 }
                 let remaining = deadline.saturating_duration_since(Instant::now());
@@ -258,6 +274,69 @@ impl Host {
                 let ms = (remaining.as_millis() - 20).min(100) as u32;
                 MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn legacy_worker_is_below_icons_and_released() -> Result<()> {
+        unsafe {
+            let instance = HINSTANCE(GetModuleHandleW(None)?.0);
+            for name in [w!("WorkerW"), w!("SHELLDLL_DefView")] {
+                let class = WNDCLASSW {
+                    lpfnWndProc: Some(proc),
+                    hInstance: instance,
+                    lpszClassName: name,
+                    ..Default::default()
+                };
+                assert_ne!(RegisterClassW(&class), 0);
+            }
+            let make = |class, parent: Option<HWND>| {
+                CreateWindowExW(
+                    WS_EX_NOACTIVATE,
+                    class,
+                    None,
+                    if parent.is_some() { WS_CHILD } else { WS_POPUP },
+                    0,
+                    0,
+                    32,
+                    32,
+                    parent,
+                    None,
+                    Some(instance),
+                    None,
+                )
+                .map(Window)
+            };
+            // Isolate the shell fixture under a hidden container.
+            let root = make(w!("STATIC"), None)?;
+            let prog = make(w!("STATIC"), Some(root.0))?;
+            let front = make(w!("WorkerW"), Some(root.0))?;
+            let _icons = make(w!("SHELLDLL_DefView"), Some(front.0))?;
+            assert!(find_desktop(prog.0, Some(root.0)).is_none());
+            let back = make(w!("WorkerW"), Some(root.0))?;
+            SetWindowPos(
+                back.0,
+                Some(front.0),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            )?;
+            let (parent, order, raised) = find_desktop(prog.0, Some(root.0)).unwrap();
+            assert_eq!((parent, order, raised), (back.0, HWND_TOP, false));
+            let child = make(w!("STATIC"), Some(parent))?;
+            let hwnd = child.0;
+            assert_eq!(GetParent(hwnd)?, back.0);
+            drop(child);
+            assert!(!IsWindow(Some(hwnd)).as_bool());
+            assert!(IsWindow(Some(front.0)).as_bool());
+            Ok(())
         }
     }
 }

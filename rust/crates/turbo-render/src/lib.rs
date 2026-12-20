@@ -1,3 +1,4 @@
+mod fade;
 use turbo_win::Host;
 use windows::{
     Win32::{
@@ -73,6 +74,7 @@ pub struct Gpu {
     pub device: ID3D11Device,
     context: ID3D11DeviceContext,
     factory: IDXGIFactory2,
+    shaders: std::cell::OnceCell<fade::Shaders>,
 }
 impl Gpu {
     pub fn open(host: &Host, preference: &str) -> Result<Self> {
@@ -149,6 +151,7 @@ impl Gpu {
                 device,
                 context,
                 factory,
+                shaders: std::cell::OnceCell::new(),
             })
         }
     }
@@ -192,6 +195,35 @@ impl Processor {
                 None,
                 None,
             )?;
+            Self::with_chain(gpu, chain, out, size, rate, mode)
+        }
+    }
+    pub fn replacement(
+        &self,
+        gpu: &Gpu,
+        host: &Host,
+        size: Size,
+        rate: DXGI_RATIONAL,
+        mode: Layout,
+    ) -> Result<Self> {
+        Self::with_chain(
+            gpu,
+            self.chain.clone(),
+            (host.width, host.height),
+            size,
+            rate,
+            mode,
+        )
+    }
+    fn with_chain(
+        gpu: &Gpu,
+        chain: IDXGISwapChain1,
+        out: Size,
+        size: Size,
+        rate: DXGI_RATIONAL,
+        mode: Layout,
+    ) -> Result<Self> {
+        unsafe {
             let video: ID3D11VideoDevice = gpu.device.cast()?;
             let ctx: ID3D11VideoContext = gpu.context.cast()?;
             let en = video.CreateVideoProcessorEnumerator(&D3D11_VIDEO_PROCESSOR_CONTENT_DESC {
@@ -231,6 +263,10 @@ impl Processor {
         }
     }
     pub fn present(&self, texture: &ID3D11Texture2D, slice: u32) -> Result<()> {
+        self.blit(texture, slice)?;
+        unsafe { self.chain.Present(1, DXGI_PRESENT(0)).ok() }
+    }
+    fn blit(&self, texture: &ID3D11Texture2D, slice: u32) -> Result<()> {
         unsafe {
             let mut input = None;
             self.video.CreateVideoProcessorInputView(
@@ -261,8 +297,7 @@ impl Processor {
                 std::slice::from_ref(&stream),
             );
             std::mem::ManuallyDrop::drop(&mut stream.pInputSurface);
-            result?;
-            self.chain.Present(1, DXGI_PRESENT(0)).ok()
+            result
         }
     }
     pub fn count(&self) -> Result<u32> {

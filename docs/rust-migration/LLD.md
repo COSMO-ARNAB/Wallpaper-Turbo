@@ -2,6 +2,18 @@
 
 Phase 0 freezes two Minimal baselines and the behavior the Rust engine must preserve. Installed 2.1.0 and a Release build from repository 2.1.5 each owe 13 playback results. See [measurement and setup](BASELINE.md), [wire and state contracts](COMPATIBILITY.md) and [rendering and power](RENDERING.md). Treat sizes and latencies as targets until measured.
 
+## Phase 1B standalone preload design
+
+The standalone CLI owns confirmed path, timestamp, remaining passes and pending replacement. The window thread owns presentation and the protected D3D11 device. Two reusable workers each own an MTA and at most one open reader. A worker retains the current sample while preparing the next one. Only the texture lease crosses threads. Live input replaces the pending path, discards stale results and keeps the active source until a replacement can present. Keep cancellation bounded by one active and one preparing decoder. No WPF state or IPC changes.
+
+The media layer tries GPU Media Foundation first, then a software reader with explicit NV12 upload. WIC stills use one BGRA upload. GIF playback composites one frame at a time with bounded dimensions and disposal storage. Unsupported sources return a distinct error. The renderer scales both endpoints on the GPU, retaining two output-sized BGRA textures only for the blend. Embedded shader bytecode keeps compilation out of playback. Allocation pressure permits a prepared cut.
+
+On display or device invalidation release the worker, renderer and host before recreating them. Retry from confirmed state with a finite budget. Test failure and reset paths through the CLI, compare desktop frames across loops and cuts, and check resource counts after warm-up.
+
+### MKV import isolation
+
+Repeated Windows MKV source creation retained two process handles per open on the test host, even with explicit shutdown. For MKV only, a short-lived mode of the same executable copies the compressed video stream into a unique temporary MP4 with Media Foundation. It exits before playback. The slot owns the temporary file through reader teardown and removes it on drop. The original file stays intact. Unsupported streams fail before switching. The CLI is silent, so the temporary copy omits audio. The parent owns cancellation and limits import time. No persistent service or external codec tool is required.
+
 ## Process ownership
 
 Today the per-user Run value WallpaperTurbo starts the UI. DashboardViewModel registers it. WallpaperStartupCoordinator adopts or starts AppRunner, which owns desktop rendering and ForegroundWindowWatcher. WPF owns PowerManagementService, library changes and settings. Do not assume a tray owner exists. Preserve the Run entry during the bridge.
