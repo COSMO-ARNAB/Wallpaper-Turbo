@@ -317,6 +317,10 @@ public class WallpaperStartupCoordinator
             var currentSettings = _settingsStore.Load();
             await _wallpaperService.UpdatePauseProfileAsync(currentSettings.PauseOnMaximized ? "Maximized" : "Disabled");
             await _wallpaperService.SetMuteAsync(currentSettings.MuteAudio);
+            if (_wallpaperService.IsSupervised)
+            {
+                await _wallpaperService.TransferPowerPolicyAsync(currentSettings.BatterySaverEnabled);
+            }
         }
         catch (Exception ex)
         {
@@ -461,6 +465,10 @@ public class WallpaperStartupCoordinator
                 {
                     StartupDiagnostics.Log($"[WallpaperStartupCoordinator] First displayed frame confirmed for wallpaper #{index}, AppRunner PID {state.ProcessId}.");
                     _wallpaperService.PublishStartupSession(index, wallpaperToLaunch, state.IsPlaying, state.FileWriteTimeUtc);
+                    if (_wallpaperService.IsSupervised)
+                    {
+                        await _wallpaperService.TransferPowerPolicyAsync(_settingsStore.Load().BatterySaverEnabled);
+                    }
                     await PersistLastActiveWallpaperIdAsync(wallpaperToLaunch.Id);
                     return new StartupResult
                     {

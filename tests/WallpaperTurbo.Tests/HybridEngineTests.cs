@@ -140,4 +140,52 @@ public class HybridEngineTests
         });
         Assert.Equal(expected, HybridSession.Matches(state, 42, "unique", 2));
     }
+
+    [Fact]
+    public async Task PowerPolicyTransferDisablesWpfGatingOnlyAfterAckAndRestoresOnRollback()
+    {
+        var sent = new List<string>();
+        bool daemonAlive = true;
+        var library = new StubLibraryService();
+        var store = new StubSettingsStore(new AppSettings { BatterySaverEnabled = true });
+        var service = new WallpaperService(library, store, new StubGpuPreferenceService())
+        {
+            AppRunnerProcessProbe = () => true,
+            SupervisorProbe = () => true,
+            IpcCommandOverride = cmd =>
+            {
+                sent.Add(cmd);
+                if (cmd.StartsWith("power-policy ", StringComparison.Ordinal))
+                    return Task.FromResult(daemonAlive ? "ack: power-policy" : "error: unknown command: power-policy");
+                return Task.FromResult("success");
+            }
+        };
+
+        // Explicit ack transfers ownership to daemon.
+        Assert.True(await service.TransferPowerPolicyAsync(true));
+        Assert.True(service.IsDaemonPowerPolicyOwned);
+        sent.Clear();
+
+        using var power = new PowerManagementService(service, store)
+        {
+            OnBatteryProbe = () => true
+        };
+        power.EvaluatePowerState("on battery while daemon owns policy");
+        await Task.Delay(100);
+        // Must NOT send legacy pause/stop when daemon owns power policy.
+        Assert.DoesNotContain("pause", sent);
+
+        // Simulate rollback to legacy AppRunner (unknown command on power-policy sync).
+        daemonAlive = false;
+        store.Save(new AppSettings { BatterySaverEnabled = false });
+        store.Save(new AppSettings { BatterySaverEnabled = true });
+        Assert.False(await service.TransferPowerPolicyAsync(true));
+        Assert.False(service.IsDaemonPowerPolicyOwned);
+
+        sent.Clear();
+        power.EvaluatePowerState("after rollback to legacy AppRunner");
+        await Task.Delay(150);
+        // Legacy WPF gating is restored and pauses AppRunner on battery.
+        Assert.Contains("pause", sent);
+    }
 }

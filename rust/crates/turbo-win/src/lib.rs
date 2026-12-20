@@ -1,26 +1,83 @@
 //! Own both HWNDs on the message-pump thread. Never modify Explorer's windows.
-use std::sync::atomic::{AtomicU32, Ordering};
+pub mod watchdog;
+
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::time::Instant;
 use windows::{
     Win32::{
         Foundation::*,
         Graphics::Gdi::*,
-        System::LibraryLoader::GetModuleHandleW,
+        System::{
+            LibraryLoader::GetModuleHandleW,
+            RemoteDesktop::{
+                NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
+                WTSUnRegisterSessionNotification,
+            },
+        },
         UI::{HiDpi::*, WindowsAndMessaging::*},
     },
     core::{Error, PCWSTR, Result, w},
 };
 
+const WM_WTSSESSION_CHANGE_MSG: u32 = 0x02B1;
+const WTS_SESSION_LOCK_CODE: usize = 0x7;
+const WTS_SESSION_UNLOCK_CODE: usize = 0x8;
+pub const WM_WATCHDOG_WAKE: u32 = WM_APP + 2;
+
 static REBUILD: AtomicU32 = AtomicU32::new(0);
 pub fn rebuild_requested() -> bool {
     REBUILD.load(Ordering::Relaxed) != 0
+}
+static DAEMON_POWER_MODE: AtomicBool = AtomicBool::new(false);
+pub fn enable_daemon_power_events() {
+    DAEMON_POWER_MODE.store(true, Ordering::Relaxed);
 }
 static SUSPEND: AtomicU32 = AtomicU32::new(0);
 pub fn suspend_requested() -> bool {
     SUSPEND.load(Ordering::Relaxed) != 0
 }
+static RESUMED: AtomicBool = AtomicBool::new(false);
+static POWER_CHANGED: AtomicBool = AtomicBool::new(false);
+static SESSION_CHANGED: AtomicBool = AtomicBool::new(false);
+static LOCKED: AtomicBool = AtomicBool::new(false);
+pub(crate) static VISIBILITY_DIRTY: AtomicBool = AtomicBool::new(false);
+pub(crate) static LAST_EVENT_US: AtomicU64 = AtomicU64::new(0);
 static TASKBAR: AtomicU32 = AtomicU32::new(0);
 const CLASS: PCWSTR = w!("WallpaperTurbo.Phase1A");
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct SystemEvents {
+    pub visibility_dirty: bool,
+    pub power_changed: bool,
+    pub session_changed: bool,
+    pub locked: bool,
+    pub suspended: bool,
+    pub resumed: bool,
+    pub event_timestamp_us: u64,
+}
+
+pub fn has_pending_system_events() -> bool {
+    VISIBILITY_DIRTY.load(Ordering::Relaxed)
+        || POWER_CHANGED.load(Ordering::Relaxed)
+        || SESSION_CHANGED.load(Ordering::Relaxed)
+        || RESUMED.load(Ordering::Relaxed)
+}
+
+pub fn take_system_events() -> SystemEvents {
+    SystemEvents {
+        visibility_dirty: VISIBILITY_DIRTY.swap(false, Ordering::AcqRel),
+        power_changed: POWER_CHANGED.swap(false, Ordering::AcqRel),
+        session_changed: SESSION_CHANGED.swap(false, Ordering::AcqRel),
+        locked: LOCKED.load(Ordering::Acquire),
+        suspended: SUSPEND.load(Ordering::Acquire) != 0,
+        resumed: RESUMED.swap(false, Ordering::AcqRel),
+        event_timestamp_us: LAST_EVENT_US.load(Ordering::Acquire),
+    }
+}
+
+pub fn request_rebuild() {
+    REBUILD.store(1, Ordering::Relaxed);
+}
 
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
@@ -36,10 +93,37 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 PostQuitMessage(0);
                 LRESULT(0)
             }
-            WM_POWERBROADCAST if wp.0 == PBT_APMSUSPEND as usize => {
-                SUSPEND.store(1, Ordering::Relaxed);
-                PostQuitMessage(0);
+            WM_POWERBROADCAST if wp.0 == PBT_APMPOWERSTATUSCHANGE as usize => {
+                POWER_CHANGED.store(true, Ordering::Release);
                 LRESULT(1)
+            }
+            WM_POWERBROADCAST if wp.0 == PBT_APMSUSPEND as usize => {
+                SUSPEND.store(1, Ordering::Release);
+                POWER_CHANGED.store(true, Ordering::Release);
+                if !DAEMON_POWER_MODE.load(Ordering::Relaxed) {
+                    PostQuitMessage(0);
+                }
+                LRESULT(1)
+            }
+            WM_POWERBROADCAST
+                if wp.0 == PBT_APMRESUMEAUTOMATIC as usize
+                    || wp.0 == PBT_APMRESUMESUSPEND as usize =>
+            {
+                SUSPEND.store(0, Ordering::Release);
+                RESUMED.store(true, Ordering::Release);
+                POWER_CHANGED.store(true, Ordering::Release);
+                LRESULT(1)
+            }
+            WM_WTSSESSION_CHANGE_MSG if wp.0 == WTS_SESSION_LOCK_CODE => {
+                LOCKED.store(true, Ordering::Release);
+                SESSION_CHANGED.store(true, Ordering::Release);
+                LRESULT(0)
+            }
+            WM_WTSSESSION_CHANGE_MSG if wp.0 == WTS_SESSION_UNLOCK_CODE => {
+                LOCKED.store(false, Ordering::Release);
+                SESSION_CHANGED.store(true, Ordering::Release);
+                VISIBILITY_DIRTY.store(true, Ordering::Release);
+                LRESULT(0)
             }
             m if m != 0 && m == TASKBAR.load(Ordering::Relaxed) => {
                 REBUILD.store(1, Ordering::Relaxed);
@@ -113,12 +197,22 @@ impl Drop for Window {
 }
 pub struct Host {
     render: Window,
-    _control: Window,
+    control: Window,
+    wts_registered: bool,
     parent: HWND,
     after: HWND,
     pub width: u32,
     pub height: u32,
     pub monitor: HMONITOR,
+}
+impl Drop for Host {
+    fn drop(&mut self) {
+        if self.wts_registered {
+            unsafe {
+                let _ = WTSUnRegisterSessionNotification(self.control.0);
+            }
+        }
+    }
 }
 impl Host {
     pub fn new() -> Result<Self> {
@@ -140,6 +234,11 @@ impl Host {
             };
             REBUILD.store(0, Ordering::Relaxed);
             SUSPEND.store(0, Ordering::Relaxed);
+            RESUMED.store(false, Ordering::Relaxed);
+            POWER_CHANGED.store(false, Ordering::Relaxed);
+            SESSION_CHANGED.store(false, Ordering::Relaxed);
+            VISIBILITY_DIRTY.store(false, Ordering::Relaxed);
+            LOCKED.store(watchdog::is_session_locked(), Ordering::Relaxed);
             if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(Error::from_thread());
             }
@@ -162,6 +261,8 @@ impl Host {
                 Some(instance),
                 None,
             )?);
+            let wts_registered =
+                WTSRegisterSessionNotification(control.0, NOTIFY_FOR_THIS_SESSION).is_ok();
             let monitor = MonitorFromPoint(POINT::default(), MONITOR_DEFAULTTOPRIMARY);
             let mut info = MONITORINFO {
                 cbSize: size_of::<MONITORINFO>() as u32,
@@ -204,13 +305,14 @@ impl Host {
                 SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
             )?;
             eprintln!(
-                "host={} hwnd={:?} desktop={width}x{height}",
+                "host={} hwnd={:?} desktop={width}x{height} wts={wts_registered}",
                 if raised { "raised" } else { "legacy" },
                 render.0
             );
             Ok(Self {
                 render,
-                _control: control,
+                control,
+                wts_registered,
                 parent,
                 after,
                 monitor,
@@ -221,6 +323,13 @@ impl Host {
     }
     pub fn hwnd(&self) -> HWND {
         self.render.0
+    }
+    pub fn is_parent_valid(&self) -> bool {
+        unsafe {
+            IsWindow(Some(self.parent)).as_bool()
+                && IsWindow(Some(self.hwnd())).as_bool()
+                && GetParent(self.hwnd()).ok() == Some(self.parent)
+        }
     }
     pub fn reveal(&self) -> Result<()> {
         unsafe {
@@ -266,10 +375,15 @@ impl Host {
                     if msg.message == WM_QUIT {
                         return false;
                     }
-                    if interruptible && msg.message == WM_APP + 1 {
+                    if interruptible
+                        && (msg.message == WM_APP + 1 || msg.message == WM_WATCHDOG_WAKE)
+                    {
                         return true;
                     }
                     DispatchMessageW(&msg);
+                    if interruptible && has_pending_system_events() {
+                        return true;
+                    }
                 }
                 if !IsWindow(Some(self.parent)).as_bool() || !IsWindow(Some(self.hwnd())).as_bool()
                 {

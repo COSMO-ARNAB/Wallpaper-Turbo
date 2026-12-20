@@ -386,6 +386,7 @@ public class WallpaperService
             File.Exists(Path.Combine(_appRunnerDir, "turbo-daemon.exe"));
         internal bool BridgeFailed => WantsSupervisor &&
             File.Exists(Path.Combine(Path.GetDirectoryName(StateFilePathProvider())!, "bridge-fault.json"));
+        internal bool IsDaemonPowerPolicyOwned { get; private set; }
 
         private string _appRunnerDir = string.Empty;
         private string _appRunnerExePath = string.Empty; // Non-readonly so test fixtures can override via reflection
@@ -727,7 +728,11 @@ public class WallpaperService
         }
 
         bool isRunning = IsAppRunnerProcessAlive();
-        if (!isRunning) IsFrameReady = false;
+        if (!isRunning)
+        {
+            IsFrameReady = false;
+            IsDaemonPowerPolicyOwned = false;
+        }
 
         if (isRunning)
         {
@@ -797,6 +802,8 @@ public class WallpaperService
                             return;
                         IsFrameReady = index > 0 && root.TryGetProperty("IsReady", out var ready) &&
                             ready.ValueKind == JsonValueKind.True;
+                        IsDaemonPowerPolicyOwned = root.TryGetProperty("PowerPolicyOwned", out var powerOwned) &&
+                            powerOwned.ValueKind == JsonValueKind.True;
                         if (IsFrameReady) _pendingFrameIndex = 0;
                         activeIndex = index;
                         if (index != _activeWallpaperIndex)
@@ -1154,7 +1161,9 @@ public class WallpaperService
 
                 string mode = pauseMode ?? ActivePauseProfile;
                 bool softDecode = softwareDecode ?? UseSoftwareDecoding;
-                bool isMuted = _settingsStore.Load().MuteAudio;
+                var launchSettings = _settingsStore.Load();
+                bool isMuted = launchSettings.MuteAudio;
+                bool batterySaverEnabled = launchSettings.BatterySaverEnabled;
 
                 // Map UI "Disabled" option to AppRunner "None" parameter
                 if (string.Equals(mode, "Disabled", StringComparison.OrdinalIgnoreCase))
@@ -1173,6 +1182,10 @@ public class WallpaperService
                         SetExplicitPipeName(launchPipe);
                         AwaitFirstFrame(index);
                         string args = BuildAppRunnerArguments(index, mode, softDecode, isMuted, currentPid, launchPipe);
+                        if (useBridge)
+                        {
+                            args += $" --battery-saver {batterySaverEnabled.ToString().ToLowerInvariant()}";
+                        }
 
                         DiagnosticsService.SetAction($"Wallpaper Service Starting process: {args}");
 
@@ -1254,6 +1267,7 @@ public class WallpaperService
         DiagnosticsService.SetAction("Wallpaper Service Stopping Playback");
         _pendingFrameIndex = 0;
         IsFrameReady = false;
+        IsDaemonPowerPolicyOwned = false;
         SetExplicitPipeName(null);
 
         if (DebugFlags.SafeDebugMode)
@@ -1507,6 +1521,20 @@ public class WallpaperService
     {
         DiagnosticsService.SetAction($"Wallpaper Service updating mute state to {isMuted} via IPC");
         return (await SendIpcCommandAsync($"mute {isMuted.ToString().ToLowerInvariant()}")) == "success";
+    }
+
+    /// <summary>
+    /// Transfers battery-saver policy ownership to the Rust daemon. Only disables WPF's
+    /// legacy <see cref="PowerManagementService"/> actions after an explicit acknowledgement.
+    /// Legacy AppRunner returns an unknown-command error, cleanly keeping legacy gating active.
+    /// </summary>
+    public async Task<bool> TransferPowerPolicyAsync(bool batterySaverEnabled)
+    {
+        DiagnosticsService.SetAction($"Wallpaper Service transferring power policy ({batterySaverEnabled}) via IPC");
+        var reply = await SendIpcCommandAsync($"power-policy {batterySaverEnabled.ToString().ToLowerInvariant()}");
+        bool owned = string.Equals(reply, "ack: power-policy", StringComparison.Ordinal);
+        IsDaemonPowerPolicyOwned = owned;
+        return owned;
     }
 
     /// <summary>

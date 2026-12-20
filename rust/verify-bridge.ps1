@@ -64,6 +64,8 @@ try {
     Test-Command ping pong
     Test-Command 'is-ready 1' 'ready 1'
     Test-Command 'is-ready 2' loading
+    Test-Command capabilities 'v1 telemetry power-policy'
+    Test-Command 'power-policy false' 'ack: power-policy'
     foreach ($line in 'pause','mem','play','swap 2','layout Fit','mute false','pause-mode None',"ui-pid $PID") {Test-Command $line}
     $memory=Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($owner.Id)"
     Write-Host "Supervisor private bytes resident $($memory.WorkingSetPrivate)"

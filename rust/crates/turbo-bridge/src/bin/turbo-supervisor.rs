@@ -7,7 +7,22 @@ use std::{
     time::{Duration, Instant},
 };
 use turbo_bridge::*;
-use windows_sys::Win32::{Foundation::*, System::Threading::*};
+use windows_sys::Win32::{
+    Foundation::*,
+    System::{Power::*, Threading::*},
+};
+
+fn is_on_battery() -> bool {
+    let mut status = SYSTEM_POWER_STATUS {
+        ACLineStatus: 1,
+        BatteryFlag: 0,
+        BatteryLifePercent: 255,
+        SystemStatusFlag: 0,
+        BatteryLifeTime: 0,
+        BatteryFullLifeTime: 0,
+    };
+    unsafe { GetSystemPowerStatus(&mut status) != 0 && status.ACLineStatus == 0 }
+}
 
 fn main() {
     if flag("--stop") {
@@ -45,6 +60,8 @@ fn run() -> Result<()> {
         value("--pause-mode").unwrap_or("Maximized".into())
     };
     let mut ui = value("--ui-pid").unwrap_or_default();
+    let mut battery_saver =
+        value("--battery-saver").is_some_and(|v| v.eq_ignore_ascii_case("true") || v == "1");
     let mut paused = false;
     let mut legacy = false;
     let mut last_failure = None;
@@ -82,14 +99,31 @@ fn run() -> Result<()> {
             ])
             .env("WT_BRIDGE_READY", name(&event))
             .env("WT_BRIDGE_PID", process::id().to_string())
-            .env("WT_BRIDGE_PAUSED", if paused { "1" } else { "0" });
+            .env(
+                "WT_BRIDGE_PAUSED",
+                if paused || (legacy && battery_saver && is_on_battery()) {
+                    "1"
+                } else {
+                    "0"
+                },
+            );
         if !ui.is_empty() {
             cmd.args(["--ui-pid", &ui]);
         }
         if legacy {
             cmd.arg("--no-detach-on-stdin-close");
-        } else if let Some(key) = &id {
-            cmd.arg("--wallpaper-id").arg(key);
+        } else {
+            cmd.args([
+                "--battery-saver",
+                if battery_saver { "true" } else { "false" },
+            ]);
+            cmd.env(
+                "WT_BRIDGE_BATTERY_SAVER",
+                if battery_saver { "1" } else { "0" },
+            );
+            if let Some(key) = &id {
+                cmd.arg("--wallpaper-id").arg(key);
+            }
         }
         if let Some(v) = &layout {
             cmd.env("WT_BRIDGE_LAYOUT", v);
@@ -175,7 +209,10 @@ fn run() -> Result<()> {
                 if let Some(p) = v["PauseMode"].as_i64() {
                     mode = p.to_string();
                 }
-                paused = v["IsPlaying"] == false;
+                if let Some(b) = v["BatterySaverEnabled"].as_bool() {
+                    battery_saver = b;
+                }
+                paused = v["HostPaused"].as_bool().unwrap_or(v["IsPlaying"] == false);
             }
         }
         let failed = Instant::now();

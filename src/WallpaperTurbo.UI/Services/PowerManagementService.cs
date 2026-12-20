@@ -25,7 +25,11 @@ public class PowerManagementService : IDisposable
     private readonly SemaphoreSlim _transitionGate = new(1, 1);
     private CancellationTokenSource? _transitionCts;
     private bool _suppressedByBatterySaver;
+    private bool? _lastSyncedDaemonPolicy;
     private bool _disposed;
+
+    /// <summary>Reads live AC/battery state; overridable for deterministic tests.</summary>
+    internal Func<bool> OnBatteryProbe { get; set; } = IsOnBatteryPower;
 
     /// <summary>0 = idle, 1 = an evaluation is in flight. int so it can be used with Interlocked.</summary>
     private int _evalInProgress;
@@ -126,12 +130,47 @@ public class PowerManagementService : IDisposable
         try
         {
             var settings = _settingsStore.Load();
-            bool onBattery = IsOnBatteryPower();
+            bool onBattery = OnBatteryProbe();
 
             // Probed once and reused: IsEngineRunning() has side effects (state-file sync,
             // active-index reset, session publish), so calling it twice per evaluation would
             // publish twice.
             bool engineRunning = _wallpaperService.IsEngineRunning();
+
+            if (engineRunning && _wallpaperService.IsDaemonPowerPolicyOwned)
+            {
+                bool needsSync;
+                lock (_stateLock)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+                    _suppressedByBatterySaver = false;
+                    needsSync = _lastSyncedDaemonPolicy != settings.BatterySaverEnabled;
+                    _lastSyncedDaemonPolicy = settings.BatterySaverEnabled;
+                }
+
+                if (needsSync)
+                {
+                    bool enabled = settings.BatterySaverEnabled;
+                    ScheduleTransition(async ct =>
+                    {
+                        if (ct.IsCancellationRequested || Volatile.Read(ref _disposed)) return;
+                        if (!await _wallpaperService.TransferPowerPolicyAsync(enabled).ConfigureAwait(false))
+                        {
+                            // Engine rolled back to legacy AppRunner; fall back to WPF legacy gating.
+                            lock (_stateLock) { _lastSyncedDaemonPolicy = null; }
+                            EvaluatePowerState(reason: "Daemon power ownership lost on rollback");
+                        }
+                    });
+                }
+                return;
+            }
+            lock (_stateLock)
+            {
+                _lastSyncedDaemonPolicy = null;
+            }
 
             bool suppressed;
             lock (_stateLock)

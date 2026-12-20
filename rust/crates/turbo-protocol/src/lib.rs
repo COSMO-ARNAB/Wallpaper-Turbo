@@ -1,5 +1,6 @@
 //! Wallpaper Turbo v1. See docs/rust-migration/COMPATIBILITY.md.
 //! One UTF-8 request per connection, with CRLF included in the reply.
+pub mod policy;
 use std::fmt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

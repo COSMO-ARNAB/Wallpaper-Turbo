@@ -134,8 +134,10 @@ The [v1 dispatcher](rust/crates/turbo-protocol/src/lib.rs) passed [transcript re
 
 ## Phase 3 — Parity and reliability
 
-- [ ] Transfer power policy from WPF's PowerManagementService to the daemon only after it acknowledges ownership. Preserve AC/DC semantics. Track manual pause, visibility, battery, lock and suspend independently. Keep legacy gating available during rollback.
-- [ ] Handle foreground, minimize, coverage and session events. Preserve Focused, Maximized and None, the UI exclusion PID and three-second grace. Test lock → unplug → unlock, Explorer restart and sleep/wake. Do not rely on flip-model occlusion status.
+Phase 3 slice 1 landed the zero-unsafe 5-reason pause policy (`turbo-protocol::policy`), acknowledged power-policy handoff (`power-policy` / `ack: power-policy`), event-driven Win32 watchdog (`SetWinEventHook`, `WTSRegisterSessionNotification`, `WM_POWERBROADCAST`, `SHQueryUserNotificationState`, `DWMWA_CLOAKED`/`DWMWA_EXTENDED_FRAME_BOUNDS`), and supervisor unattended battery gating. Physical AC/DC transitions, lock/unlock, sleep/wake, multi-monitor, WASAPI, 13-fixture Rust sweeps, 1,000 swaps, and 24-hour soak remain pending.
+
+- [ ] Transfer power policy from WPF's PowerManagementService to the daemon only after it acknowledges ownership. Preserve AC/DC semantics. Track manual pause, visibility, battery, lock and suspend independently. Keep legacy gating available during rollback. *(Core implementation + unit/bridge tests done; physical AC/DC laptop test pending.)*
+- [ ] Handle foreground, minimize, coverage and session events. Preserve Focused, Maximized and None, the UI exclusion PID and three-second grace. Test lock → unplug → unlock, Explorer restart and sleep/wake. Do not rely on flip-model occlusion status. *(Event-driven WinEvent/WTS/power hooks and pure visibility evaluator done; live lock/unplug/unlock, Explorer restart, sleep/wake, and <250 ms trace measurements pending.)*
 - [ ] Support per-monitor, duplicate and span arrangements separately from wallpaper fit. Test negative coordinates, mixed refresh rates, portrait, hot-plug, DPI changes and multiple GPUs. Validate Windows 10 and current Windows 11 shell layouts.
 - [ ] Implement WASAPI audio, mute and volume, endpoint switching, audio clock sync and concurrent-audio policy. Verify mute persists through swaps and rollback.
 - [ ] Repeat the [baseline procedure](docs/rust-migration/BASELINE.md) for all 13 sources. Extend the collector to recognize Rust and account for supervisor memory separately. Test native 4K output on suitable hardware.
