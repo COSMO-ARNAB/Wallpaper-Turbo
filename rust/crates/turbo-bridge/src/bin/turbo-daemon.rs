@@ -48,6 +48,8 @@ struct Session {
     software: bool,
     position: i64,
     monitor_count: usize,
+    has_presented_once: bool,
+    recoveries: u32,
     last_decision: &'static str,
     last_pause_latency_us: Option<u64>,
 }
@@ -263,17 +265,26 @@ fn run() -> Result<()> {
         software: flag("--software-decode"),
         position: 0,
         monitor_count: 1,
+        has_presented_once: false,
+        recoveries: 0,
         last_decision: "visible",
         last_pause_latency_us: None,
     };
     s.publish(false)?;
     let runtime = Runtime::start()?;
     let requests = pipe::serve(&s.pipe)?;
-    for delay in [0, 100, 250, 500, 1000] {
-        if delay > 0 {
+    const RETRY_DELAYS_MS: [u64; 5] = [0, 100, 250, 500, 1000];
+    let mut consecutive_failures = 0usize;
+    loop {
+        if consecutive_failures > 0 {
+            let delay = RETRY_DELAYS_MS[consecutive_failures.min(RETRY_DELAYS_MS.len() - 1)];
             std::thread::sleep(Duration::from_millis(delay));
         }
-        let result = play(&runtime, &mut s, &requests);
+        let mut reached_ready = false;
+        let result = play(&runtime, &mut s, &requests, &mut reached_ready);
+        if reached_ready {
+            consecutive_failures = 0;
+        }
         if !turbo_win::rebuild_requested()
             && result
                 .as_ref()
@@ -282,11 +293,19 @@ fn run() -> Result<()> {
         {
             return result;
         }
+        consecutive_failures += 1;
+        if consecutive_failures >= RETRY_DELAYS_MS.len() {
+            return Err("desktop recovery exhausted".into());
+        }
         s.publish(false)?;
     }
-    Err("desktop recovery exhausted".into())
 }
-fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Result<()> {
+fn play(
+    rt: &Runtime,
+    s: &mut Session,
+    requests: &Receiver<pipe::Request>,
+    reached_ready: &mut bool,
+) -> Result<()> {
     let host = MultiHost::new()?;
     let _win_events = WinEventWatcher::install();
     let descriptors: Vec<MonitorDescriptor> = host.outputs.iter().map(to_descriptor).collect();
@@ -319,6 +338,12 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
     if s.policy.is_paused() {
         trim_working_set();
     }
+    if s.has_presented_once {
+        s.recoveries = s.recoveries.saturating_add(1);
+    } else {
+        s.has_presented_once = true;
+    }
+    *reached_ready = true;
     s.publish(true)?;
     if let Ok(event) = env::var("WT_BRIDGE_READY") {
         Handle::signal(&event)?;
@@ -341,6 +366,7 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                     .map(|r| r.count())
                     .transpose()?
                     .unwrap_or(0);
+                let (vram_local_bytes, vram_shared_bytes) = gpu.video_memory_usage();
                 Some(format!(
                     "{}\r\n",
                     json!({
@@ -353,6 +379,9 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                         "arrangement": s.arrangement.as_str(),
                         "monitors": host.outputs.len(),
                         "monitors_obscured": monitor_obscured.iter().filter(|&&b| b).count(),
+                        "recoveries": s.recoveries,
+                        "vram_local_bytes": vram_local_bytes,
+                        "vram_shared_bytes": vram_shared_bytes,
                         "mute": s.mute,
                         "volume": (s.volume * 100.0).round() as u32,
                         "audio_auto_mute": s.auto_mute_concurrent,

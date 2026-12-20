@@ -2,17 +2,18 @@
 # Passive by default. Only -SweepDirectory opts into live wallpaper changes.
 [CmdletBinding()]
 param(
-    [ValidateSet('Installed','Repository')] [string]$Baseline = 'Installed',
+    [ValidateSet('Installed','Repository','Rust')] [string]$Baseline = 'Installed',
     [ValidateRange(1,3600)] [int]$Samples = 10,
     [switch]$InventoryOnly,
     [string]$SweepDirectory,
     [ValidateRange(1,13)] [int[]]$Indices = (1..13),
     [string]$OutputPath,
-    [string]$DataRoot = "$env:LOCALAPPDATA\WallpaperTurbo"
+    [string]$DataRoot = "$env:LOCALAPPDATA\WallpaperTurbo",
+    [string]$SettingsPath = "$env:LOCALAPPDATA\WallpaperTurbo\appsettings.json"
 )
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path $PSScriptRoot -Parent
-$version = if ($Baseline -eq 'Installed') { '2.1.0' } else { '2.1.5' }
+$version = switch ($Baseline) { 'Installed' { '2.1.0' } 'Repository' { '2.1.5' } 'Rust' { '0.1.0-rust' } }
 $expected = @(
     '0E79DE715315E2F3','11CA6C85FE4A3370','1E2363C52F00B2E2','472FF4835DCE5091',
     '49CFD39D798F3641','51670E33538E0FDF','5ED2E388230DA489','68D7740FC5CEF3CC',
@@ -84,7 +85,15 @@ function Set-BenchmarkWallpaper([int]$Index) {
 }
 function Measure-FixtureWindow([int]$Index, [int]$Count) {
     # Prime rate counters after the four-second warmup. Keep CIM queries out of this loop.
-    $private = [Diagnostics.PerformanceCounter]::new('Process','Working Set - Private','WallpaperTurbo.AppRunner')
+    $procCounterName = if ($Baseline -eq 'Rust') { 'turbo-daemon' } else { 'WallpaperTurbo.AppRunner' }
+    $private = [Diagnostics.PerformanceCounter]::new('Process','Working Set - Private',$procCounterName)
+    $supPrivate = $null
+    if ($Baseline -eq 'Rust' -and $supervisor -and !$supervisor.HasExited) {
+        try {
+            $supPrivate = [Diagnostics.PerformanceCounter]::new('Process','Working Set - Private','turbo-supervisor')
+            [void]$supPrivate.NextValue()
+        } catch { $supPrivate = $null }
+    }
     $category = [Diagnostics.PerformanceCounterCategory]::new('GPU Engine')
     $counters = [Collections.Generic.List[Diagnostics.PerformanceCounter]]::new()
     try {
@@ -111,7 +120,7 @@ function Measure-FixtureWindow([int]$Index, [int]$Count) {
             }
             $current = Get-BaselineState
             if ($current.ActiveWallpaperIndex -ne $Index -or !$current.IsPlaying) { throw "Playback changed on $Index" }
-            [ordered]@{
+            $row = [ordered]@{
                 utc = [datetime]::UtcNow.ToString('o')
                 elapsedMs = [int]$elapsed
                 privateWorkingSetBytes = [long]$private.NextValue()
@@ -121,17 +130,26 @@ function Measure-FixtureWindow([int]$Index, [int]$Count) {
                 gpu3DPeakPercent = $gpu['3D']
                 gpuDecodePeakPercent = $gpu['VideoDecode']
             }
+            if ($supPrivate) {
+                $supervisor.Refresh()
+                $row.supervisorPrivateWorkingSetBytes = [long]$supPrivate.NextValue()
+                $row.supervisorCommitBytes = $supervisor.PrivateMemorySize64
+                $row.supervisorHandles = $supervisor.HandleCount
+            }
+            $row
             $prev = $cpu
             $t = $elapsed
         }
     } finally {
         foreach ($counter in $counters) { $counter.Dispose() }
+        if ($supPrivate) { $supPrivate.Dispose() }
         $private.Dispose()
     }
 }
 function Invoke-FixtureSweep {
+    $allowClosedCheck = ($Baseline -ne 'Rust') -or !(Get-Process WallpaperTurbo.UI -ErrorAction SilentlyContinue)
     if ($offset -or $library.Count -ne 13 -or !$settings.PauseOnMaximized -or !$state.IsPlaying -or
-        !$settings.MuteAudio -or (Get-Process WallpaperTurbo.UI -ErrorAction SilentlyContinue)) {
+        !$settings.MuteAudio -or !$allowClosedCheck) {
         throw 'Sweep requires the 13 user fixtures only, closed UI, muted playback and pause on maximized enabled.'
     }
     if ((Invoke-BenchmarkCommand ping) -ne 'pong') { throw 'Engine ping failed.' }
@@ -154,6 +172,10 @@ function Invoke-FixtureSweep {
             Start-Sleep -Seconds 4
             $n = [int][math]::Max(90.0, [math]::Ceiling([double]$duration + 4))
             $result.observations = @(Measure-FixtureWindow $i $n)
+            if ($Baseline -eq 'Rust') {
+                $telRaw = Invoke-BenchmarkCommand telemetry
+                $result.telemetryEnd = $telRaw | ConvertFrom-Json
+            }
             $result.recordedUtc = $result.observations[0].utc
             $file = Join-Path $dir.FullName "$($fixture.key).json"
             $result | ConvertTo-Json -Depth 8 | Out-File -LiteralPath $file -Encoding utf8NoBOM -NoClobber
@@ -174,20 +196,32 @@ function Invoke-FixtureSweep {
         }
     }
 }
-if ($SweepDirectory -and ($OutputPath -or $InventoryOnly -or $PSBoundParameters.ContainsKey('Samples') -or $PSBoundParameters.ContainsKey('DataRoot'))) {
+if ($SweepDirectory -and ($OutputPath -or $InventoryOnly -or $PSBoundParameters.ContainsKey('Samples') -or ($Baseline -ne 'Rust' -and $PSBoundParameters.ContainsKey('DataRoot')))) {
     throw 'Sweep mode requires the live library and controls its own sample count and output files.'
 }
 if ($OutputPath -and (Test-Path -LiteralPath $OutputPath)) { throw 'Output already exists. Choose a new name.' }
-$settings = Read-BaselineJson appsettings.json
+$settings = Get-Content -Raw -LiteralPath $SettingsPath | ConvertFrom-Json
 if ($settings.Layout -ne 'Minimal') { throw 'Baseline requires Minimal.' }
+$supervisor = $null
 if (!$InventoryOnly) {
-    $engine = Get-Process WallpaperTurbo.AppRunner -ErrorAction SilentlyContinue
-    if (@($engine).Count -ne 1 -or !$engine) { throw 'Expected one active AppRunner.' }
-    $root = if ($Baseline -eq 'Installed') { "$env:ProgramFiles\Wallpaper Turbo" } else { $repo }
-    if ($engine.ProductVersion -ne $version -or !$engine.Path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
-        throw "Expected $Baseline $version under $root. Found $($engine.ProductVersion) at $($engine.Path)."
+    if ($Baseline -eq 'Rust') {
+        $engine = Get-Process 'turbo-daemon' -ErrorAction SilentlyContinue
+        if (@($engine).Count -ne 1 -or !$engine) { throw 'Expected one active turbo-daemon.' }
+        if (!$engine.Path.StartsWith("$repo\", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Expected Rust turbo-daemon under $repo. Found $($engine.Path)."
+        }
+        if ($engine.Path -match '\\debug\\') { throw 'Use a Release build.' }
+        $supList = @(Get-Process 'turbo-supervisor' -ErrorAction SilentlyContinue)
+        if ($supList.Count -eq 1) { $supervisor = $supList[0] }
+    } else {
+        $engine = Get-Process WallpaperTurbo.AppRunner -ErrorAction SilentlyContinue
+        if (@($engine).Count -ne 1 -or !$engine) { throw 'Expected one active AppRunner.' }
+        $root = if ($Baseline -eq 'Installed') { "$env:ProgramFiles\Wallpaper Turbo" } else { $repo }
+        if ($engine.ProductVersion -ne $version -or !$engine.Path.StartsWith("$root\", [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Expected $Baseline $version under $root. Found $($engine.ProductVersion) at $($engine.Path)."
+        }
+        if ($engine.Path -match '\\Debug\\') { throw 'Use a Release build.' }
     }
-    if ($engine.Path -match '\\Debug\\') { throw 'Use a Release build.' }
 }
 $library = @((Read-BaselineJson WallpaperManifest.json).wallpapers)
 $fixtures = @(
@@ -230,6 +264,11 @@ if (!$InventoryOnly) {
     $result.version = $version
     $result.activeKey = $fixture[0].key
     $result.engineSha256 = (Get-FileHash -LiteralPath $engine.Path).Hash
+    $result.engineBytes = (Get-Item -LiteralPath $engine.Path).Length
+    if ($supervisor) {
+        $result.supervisorSha256 = (Get-FileHash -LiteralPath $supervisor.Path).Hash
+        $result.supervisorBytes = (Get-Item -LiteralPath $supervisor.Path).Length
+    }
     $result.engineDirectoryBytes = (Get-ChildItem -LiteralPath $dir -File -Recurse | Measure-Object Length -Sum).Sum
     $installer = Join-Path $repo 'setup\Wallpaper_Turbo_Setup.exe'
     $result.installerBytes = $null
@@ -250,6 +289,7 @@ if (!$InventoryOnly) {
         $sample = [ordered]@{
             utc = [datetime]::UtcNow.ToString('o')
             engine = Get-ProcessSample $engine
+            supervisor = $(if ($supervisor -and !$supervisor.HasExited) { Get-ProcessSample $supervisor })
             ui = $(if ($ui) { Get-ProcessSample $ui })
         }
         $now = Get-BaselineState

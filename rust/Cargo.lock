@@ -95,6 +95,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "turbo-bench"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "windows-sys",
+]
+
+[[package]]
 name = "turbo-bridge"
 version = "0.1.0"
 dependencies = [

@@ -14,7 +14,16 @@ use windows::{
 };
 const VIDEO: u32 = MF_SOURCE_READER_FIRST_VIDEO_STREAM.0 as u32;
 
-pub struct Runtime(std::marker::PhantomData<*const ()>);
+struct CachedHevc {
+    device: ID3D11Device,
+    mft: IMFTransform,
+    configured_size: (u32, u32),
+}
+
+pub struct Runtime {
+    hevc: std::cell::RefCell<Option<CachedHevc>>,
+    dxgi: std::cell::RefCell<Option<(ID3D11Device, IMFDXGIDeviceManager)>>,
+}
 impl Runtime {
     pub fn start() -> Result<Self> {
         unsafe {
@@ -24,16 +33,197 @@ impl Runtime {
                 return Err(e);
             }
         }
-        Ok(Self(std::marker::PhantomData))
+        Ok(Self {
+            hevc: std::cell::RefCell::new(None),
+            dxgi: std::cell::RefCell::new(None),
+        })
+    }
+
+    fn dxgi_manager(&self, device: &ID3D11Device) -> Result<IMFDXGIDeviceManager> {
+        let mut slot = self.dxgi.borrow_mut();
+        if let Some((cached_dev, manager)) = slot.as_ref() {
+            if cached_dev == device {
+                return Ok(manager.clone());
+            }
+        }
+        unsafe {
+            let mut token = 0;
+            let mut manager = None;
+            MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
+            let manager = manager.ok_or_else(|| Error::from(E_POINTER))?;
+            manager.ResetDevice(device, token)?;
+            *slot = Some((device.clone(), manager.clone()));
+            Ok(manager)
+        }
+    }
+
+    /// Reuses a single hardware HEVC `IMFTransform` per D3D11 device to avoid the
+    /// Microsoft Store HEVC Video Extension MFT leaking a kernel Semaphore handle on
+    /// repeated `CoCreateInstance`/`SetOutputType` cycles across wallpaper swaps.
+    fn acquire_hevc(
+        &self,
+        device: &ID3D11Device,
+        manager: &IMFDXGIDeviceManager,
+        native: &IMFMediaType,
+        size: (u32, u32),
+    ) -> Result<IMFTransform> {
+        let mut slot = self.hevc.borrow_mut();
+        unsafe {
+            if let Some(cached) = slot.as_mut() {
+                if &cached.device == device {
+                    let _ = cached.mft.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+                    if cached.configured_size != size {
+                        cached.mft.SetInputType(0, native, 0)?;
+                        select_nv12_output(&cached.mft)?;
+                        let _ = cached
+                            .mft
+                            .ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
+                        cached.configured_size = size;
+                    }
+                    return Ok(cached.mft.clone());
+                }
+            }
+
+            let input_info = MFT_REGISTER_TYPE_INFO {
+                guidMajorType: MFMediaType_Video,
+                guidSubtype: MFVideoFormat_HEVC,
+            };
+            let output_info = MFT_REGISTER_TYPE_INFO {
+                guidMajorType: MFMediaType_Video,
+                guidSubtype: MFVideoFormat_NV12,
+            };
+            let mut activates: *mut Option<IMFActivate> = std::ptr::null_mut();
+            let mut count = 0u32;
+            MFTEnumEx(
+                MFT_CATEGORY_VIDEO_DECODER,
+                MFT_ENUM_FLAG_SYNCMFT
+                    | MFT_ENUM_FLAG_ASYNCMFT
+                    | MFT_ENUM_FLAG_HARDWARE
+                    | MFT_ENUM_FLAG_SORTANDFILTER,
+                Some(&input_info),
+                Some(&output_info),
+                &mut activates,
+                &mut count,
+            )?;
+            if activates.is_null() || count == 0 {
+                if !activates.is_null() {
+                    CoTaskMemFree(Some(activates.cast()));
+                }
+                return Err(Error::new(E_FAIL, "No HEVC hardware MFT available"));
+            }
+            let slice = std::slice::from_raw_parts(activates, count as usize);
+            let mft: Result<IMFTransform> = slice[0]
+                .as_ref()
+                .ok_or_else(|| Error::from(E_POINTER))
+                .and_then(|act| act.ActivateObject());
+            for a in slice.iter().flatten() {
+                let _ = a.ShutdownObject();
+            }
+            CoTaskMemFree(Some(activates.cast()));
+            let mft = mft?;
+
+            mft.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, manager.as_raw() as usize)?;
+            mft.SetInputType(0, native, 0)?;
+            select_nv12_output(&mft)?;
+            let _ = mft.ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
+            *slot = Some(CachedHevc {
+                device: device.clone(),
+                mft: mft.clone(),
+                configured_size: size,
+            });
+            Ok(mft)
+        }
     }
 }
 impl Drop for Runtime {
     fn drop(&mut self) {
+        if let Some(cached) = self.hevc.borrow_mut().take() {
+            unsafe {
+                let _ = cached.mft.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+                let _ = cached
+                    .mft
+                    .ProcessMessage(MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+                let _ = cached.mft.ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, 0);
+            }
+        }
+        self.dxgi.borrow_mut().take();
         unsafe {
             let _ = MFShutdown();
             CoUninitialize();
         }
     }
+}
+
+unsafe fn select_nv12_output(mft: &IMFTransform) -> Result<()> {
+    unsafe {
+        for idx in 0..32 {
+            let Ok(cand) = mft.GetOutputAvailableType(0, idx) else {
+                break;
+            };
+            if cand.GetGUID(&MF_MT_SUBTYPE).ok() == Some(MFVideoFormat_NV12) {
+                mft.SetOutputType(0, &cand, 0)?;
+                return Ok(());
+            }
+        }
+        Err(Error::new(E_FAIL, "HEVC MFT has no NV12 output type"))
+    }
+}
+
+unsafe fn read_sequence_header(mt: &IMFMediaType) -> Vec<u8> {
+    unsafe {
+        let mut len = 0u32;
+        if mt.GetBlobSize(&MF_MT_MPEG_SEQUENCE_HEADER).is_ok_and(|n| {
+            len = n;
+            n > 0
+        }) {
+            let mut buf = vec![0u8; len as usize];
+            if mt
+                .GetBlob(&MF_MT_MPEG_SEQUENCE_HEADER, &mut buf, None)
+                .is_ok()
+            {
+                return buf;
+            }
+        }
+        Vec::new()
+    }
+}
+
+unsafe fn prepend_header(sample: &IMFSample, header: &[u8]) -> Result<IMFSample> {
+    unsafe {
+        let orig = sample.ConvertToContiguousBuffer()?;
+        let mut ptr = std::ptr::null_mut();
+        let mut len = 0u32;
+        orig.Lock(&mut ptr, None, Some(&mut len))?;
+        let total = (header.len() as u32)
+            .checked_add(len)
+            .ok_or_else(|| Error::from(E_INVALIDARG))?;
+        let combined = MFCreateMemoryBuffer(total)?;
+        let mut dst = std::ptr::null_mut();
+        combined.Lock(&mut dst, None, None)?;
+        if !ptr.is_null() && !dst.is_null() {
+            std::ptr::copy_nonoverlapping(header.as_ptr(), dst, header.len());
+            std::ptr::copy_nonoverlapping(ptr, dst.add(header.len()), len as usize);
+        }
+        combined.Unlock()?;
+        combined.SetCurrentLength(total)?;
+        orig.Unlock()?;
+        let out = MFCreateSample()?;
+        out.AddBuffer(&combined)?;
+        if let Ok(t) = sample.GetSampleTime() {
+            let _ = out.SetSampleTime(t);
+        }
+        if let Ok(d) = sample.GetSampleDuration() {
+            let _ = out.SetSampleDuration(d);
+        }
+        Ok(out)
+    }
+}
+
+struct HevcDecoder {
+    mft: IMFTransform,
+    seq_hdr: Vec<u8>,
+    need_seq_hdr: bool,
+    draining: bool,
 }
 
 pub struct Frame {
@@ -47,7 +237,8 @@ struct Video<'a> {
     traced_surface: bool,
     storage: (u32, u32),
     pitch: u32,
-    source: IMFSourceReader,
+    source: Option<IMFSourceReader>,
+    hevc: Option<HevcDecoder>,
     _manager: Option<IMFDXGIDeviceManager>,
     device: &'a ID3D11Device,
     _runtime: &'a Runtime,
@@ -62,32 +253,13 @@ impl<'a> Video<'a> {
         software: bool,
     ) -> Result<Self> {
         unsafe {
-            let mut attrs = None;
-            MFCreateAttributes(&mut attrs, 3)?;
-            let attrs = attrs.ok_or_else(|| Error::from(E_POINTER))?;
-            let manager = if software {
-                attrs.SetUINT32(&MF_SOURCE_READER_DISABLE_DXVA, 1)?;
-                None
-            } else {
-                let mut token = 0;
-                let mut manager = None;
-                MFCreateDXGIDeviceManager(&mut token, &mut manager)?;
-                let manager = manager.ok_or_else(|| Error::from(E_POINTER))?;
-                manager.ResetDevice(device, token)?;
-                attrs.SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &manager)?;
-                Some(manager)
-            };
-            attrs.SetUINT32(
-                &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
-                u32::from(!software),
-            )?;
-            // Request less decoder buffering. Let the codec choose the safe reference
-            // pool for this stream, including B-frame reordering. Still pace by PTS.
-            attrs.SetUINT32(&MF_LOW_LATENCY, 1)?;
-            let source = MFCreateSourceReaderFromURL(&HSTRING::from(path.as_os_str()), &attrs)?;
-            source.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
-            source.SetStreamSelection(VIDEO, true)?;
-            let native = source.GetNativeMediaType(VIDEO, 0)?;
+            let url = HSTRING::from(path.as_os_str());
+            // Probe container native type cleanly with zero-attrs demuxer first so HEVC never
+            // triggers IMFSourceReader's internal decoder MFT or D3D manager negotiation.
+            let probe = MFCreateSourceReaderFromURL(&url, None)?;
+            probe.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
+            probe.SetStreamSelection(VIDEO, true)?;
+            let native = probe.GetNativeMediaType(VIDEO, 0)?;
             let subtype = native.GetGUID(&MF_MT_SUBTYPE)?;
             if subtype != MFVideoFormat_H264 && subtype != MFVideoFormat_HEVC {
                 return Err(Error::new(
@@ -95,15 +267,9 @@ impl<'a> Video<'a> {
                     "Video playback accepts H.264 and HEVC video",
                 ));
             }
-            let request = MFCreateMediaType()?;
-            request.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
-            request.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
-            source.SetCurrentMediaType(VIDEO, None, &request)?;
-            let current = source.GetCurrentMediaType(VIDEO)?;
-            // Decoders may pad 2160 to 2176 rows. Scale the visible source only.
             let packed = native.GetUINT64(&MF_MT_FRAME_SIZE)?;
             let mut size = ((packed >> 32) as u32, packed as u32);
-            for mt in [&native, &current] {
+            let apply_aperture = |mt: &IMFMediaType, size: &mut (u32, u32)| -> Result<()> {
                 for key in [MF_MT_MINIMUM_DISPLAY_APERTURE, MF_MT_GEOMETRIC_APERTURE] {
                     let mut bytes = [0u8; size_of::<MFVideoArea>()];
                     let mut len = 0;
@@ -120,11 +286,80 @@ impl<'a> Video<'a> {
                             ));
                         }
                         if w > 0 && h > 0 && w <= size.0 && h <= size.1 {
-                            size = (w, h);
+                            *size = (w, h);
                         }
                     }
                 }
-            }
+                Ok(())
+            };
+            apply_aperture(&native, &mut size)?;
+
+            let (source, manager, hevc, current) = if !software && subtype == MFVideoFormat_HEVC {
+                let mgr = runtime.dxgi_manager(device)?;
+                match runtime.acquire_hevc(device, &mgr, &native, size) {
+                    Ok(mft) => (
+                        probe,
+                        Some(mgr),
+                        Some(HevcDecoder {
+                            mft,
+                            seq_hdr: read_sequence_header(&native),
+                            need_seq_hdr: true,
+                            draining: false,
+                        }),
+                        native,
+                    ),
+                    Err(e) => {
+                        eprintln!("hevc_mft_unavailable={e}");
+                        drop(probe);
+                        let mut attrs = None;
+                        MFCreateAttributes(&mut attrs, 3)?;
+                        let attrs = attrs.ok_or_else(|| Error::from(E_POINTER))?;
+                        attrs.SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &mgr)?;
+                        attrs.SetUINT32(&MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1)?;
+                        attrs.SetUINT32(&MF_LOW_LATENCY, 1)?;
+                        let source = MFCreateSourceReaderFromURL(&url, &attrs)?;
+                        source.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
+                        source.SetStreamSelection(VIDEO, true)?;
+                        let request = MFCreateMediaType()?;
+                        request.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+                        request.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
+                        source.SetCurrentMediaType(VIDEO, None, &request)?;
+                        let current = source.GetCurrentMediaType(VIDEO)?;
+                        apply_aperture(&current, &mut size)?;
+                        (source, Some(mgr), None, current)
+                    }
+                }
+            } else {
+                drop(probe);
+                let mut attrs = None;
+                MFCreateAttributes(&mut attrs, 3)?;
+                let attrs = attrs.ok_or_else(|| Error::from(E_POINTER))?;
+                let manager = if software {
+                    attrs.SetUINT32(&MF_SOURCE_READER_DISABLE_DXVA, 1)?;
+                    None
+                } else {
+                    let mgr = runtime.dxgi_manager(device)?;
+                    attrs.SetUnknown(&MF_SOURCE_READER_D3D_MANAGER, &mgr)?;
+                    Some(mgr)
+                };
+                attrs.SetUINT32(
+                    &MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS,
+                    u32::from(!software),
+                )?;
+                // Request less decoder buffering. Let the codec choose the safe reference
+                // pool for this stream, including B-frame reordering. Still pace by PTS.
+                attrs.SetUINT32(&MF_LOW_LATENCY, 1)?;
+                let source = MFCreateSourceReaderFromURL(&url, &attrs)?;
+                source.SetStreamSelection(MF_SOURCE_READER_ALL_STREAMS.0 as u32, false)?;
+                source.SetStreamSelection(VIDEO, true)?;
+                let request = MFCreateMediaType()?;
+                request.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video)?;
+                request.SetGUID(&MF_MT_SUBTYPE, &MFVideoFormat_NV12)?;
+                source.SetCurrentMediaType(VIDEO, None, &request)?;
+                let current = source.GetCurrentMediaType(VIDEO)?;
+                apply_aperture(&current, &mut size)?;
+                (source, manager, None, current)
+            };
             let fps = current.GetUINT64(&MF_MT_FRAME_RATE)?;
             let rate = DXGI_RATIONAL {
                 Numerator: (fps >> 32) as u32,
@@ -146,7 +381,8 @@ impl<'a> Video<'a> {
                 }
             );
             Ok(Self {
-                source,
+                source: Some(source),
+                hevc,
                 _manager: manager,
                 traced_surface: false,
                 storage: {
@@ -163,17 +399,148 @@ impl<'a> Video<'a> {
             })
         }
     }
-    pub fn seek(&self, pts: i64) -> Result<()> {
+    pub fn seek(&mut self, pts: i64) -> Result<()> {
         unsafe {
             self.source
-                .SetCurrentPosition(&GUID::zeroed(), &PROPVARIANT::from(pts))
+                .as_ref()
+                .ok_or_else(|| Error::from(E_POINTER))?
+                .SetCurrentPosition(&GUID::zeroed(), &PROPVARIANT::from(pts))?;
+            if let Some(hevc) = &mut self.hevc {
+                let _ = hevc.mft.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
+                hevc.need_seq_hdr = true;
+                hevc.draining = false;
+            }
+            Ok(())
+        }
+    }
+    fn extract_dxgi_frame(&mut self, sample: IMFSample, pts: i64, duration: i64) -> Result<Frame> {
+        unsafe {
+            let buffer: IMFDXGIBuffer = sample
+                .GetBufferByIndex(0)?
+                .cast()
+                .map_err(|_| Error::new(E_FAIL, "No DXGI buffer. Hardware path unavailable"))?;
+            let mut raw = std::ptr::null_mut();
+            buffer.GetResource(&ID3D11Texture2D::IID, &mut raw)?;
+            // GetResource transfers one owned COM reference on success.
+            let texture = ID3D11Texture2D::from_raw(raw);
+            let slice = buffer.GetSubresourceIndex()?;
+            let mut desc = D3D11_TEXTURE2D_DESC::default();
+            texture.GetDesc(&mut desc);
+            if &texture.GetDevice()? != self.device
+                || desc.Format != DXGI_FORMAT_NV12
+                || desc.CPUAccessFlags != 0
+                || desc.BindFlags & D3D11_BIND_DECODER.0 as u32 == 0
+                || desc.Width < self.size.0
+                || desc.Height < self.size.1
+                || desc.MipLevels != 1
+                || slice >= desc.ArraySize
+            {
+                return Err(Error::new(
+                    E_FAIL,
+                    "Expected an NV12 GPU texture on the selected adapter",
+                ));
+            }
+            if !self.traced_surface {
+                self.traced_surface = true;
+                eprintln!(
+                    "surface=NV12 array={} slice={} bind={:#x} cpu_access={}",
+                    desc.ArraySize, slice, desc.BindFlags, desc.CPUAccessFlags
+                )
+            }
+            Ok(Frame {
+                pts,
+                duration,
+                texture,
+                slice,
+                _sample: Some(sample),
+            })
+        }
+    }
+    fn read_hevc(&mut self) -> Result<Option<Frame>> {
+        unsafe {
+            let source = self.source.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
+            loop {
+                let mut out_buf = [MFT_OUTPUT_DATA_BUFFER {
+                    dwStreamID: 0,
+                    pSample: std::mem::ManuallyDrop::new(None),
+                    dwStatus: 0,
+                    pEvents: std::mem::ManuallyDrop::new(None),
+                }];
+                let mut status = 0u32;
+                let res = self
+                    .hevc
+                    .as_ref()
+                    .ok_or_else(|| Error::from(E_POINTER))?
+                    .mft
+                    .ProcessOutput(0, &mut out_buf, &mut status);
+                let sample = std::mem::ManuallyDrop::take(&mut out_buf[0].pSample);
+                let _ = std::mem::ManuallyDrop::take(&mut out_buf[0].pEvents);
+                match res {
+                    Ok(()) => {
+                        if let Some(s) = sample {
+                            let pts = s.GetSampleTime().unwrap_or(0);
+                            let duration = s.GetSampleDuration().unwrap_or(0);
+                            return Ok(Some(self.extract_dxgi_frame(s, pts, duration)?));
+                        }
+                    }
+                    Err(e) if e.code() == MF_E_TRANSFORM_STREAM_CHANGE => {
+                        let mft = &self
+                            .hevc
+                            .as_ref()
+                            .ok_or_else(|| Error::from(E_POINTER))?
+                            .mft;
+                        select_nv12_output(mft)?;
+                    }
+                    Err(e) if e.code() == MF_E_TRANSFORM_NEED_MORE_INPUT => {
+                        let hevc = self.hevc.as_mut().ok_or_else(|| Error::from(E_POINTER))?;
+                        if hevc.draining {
+                            return Ok(None);
+                        }
+                        let (mut flags, mut sample_in) = (0u32, None);
+                        source.ReadSample(
+                            VIDEO,
+                            0,
+                            None,
+                            Some(&mut flags),
+                            None,
+                            Some(&mut sample_in),
+                        )?;
+                        if flags & MF_SOURCE_READERF_ERROR.0 as u32 != 0 {
+                            return Err(Error::new(E_FAIL, format!("Reader error: {flags:#x}")));
+                        }
+                        if let Some(in_s) = sample_in {
+                            let to_feed = if hevc.need_seq_hdr && !hevc.seq_hdr.is_empty() {
+                                hevc.need_seq_hdr = false;
+                                prepend_header(&in_s, &hevc.seq_hdr)?
+                            } else {
+                                in_s
+                            };
+                            hevc.mft.ProcessInput(0, &to_feed, 0).map_err(|e| {
+                                eprintln!("hevc_process_input_err={e}");
+                                e
+                            })?;
+                        } else if flags & MF_SOURCE_READERF_ENDOFSTREAM.0 as u32 != 0 {
+                            hevc.draining = true;
+                            let _ = hevc.mft.ProcessMessage(MFT_MESSAGE_COMMAND_DRAIN, 0);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("hevc_process_output_err={e}");
+                        return Err(e);
+                    }
+                }
+            }
         }
     }
     pub fn read(&mut self) -> Result<Option<Frame>> {
+        if self.hevc.is_some() {
+            return self.read_hevc();
+        }
         unsafe {
+            let source = self.source.as_ref().ok_or_else(|| Error::from(E_POINTER))?;
             loop {
                 let (mut flags, mut pts, mut sample) = (0, 0, None);
-                self.source.ReadSample(
+                source.ReadSample(
                     VIDEO,
                     0,
                     None,
@@ -185,7 +552,7 @@ impl<'a> Video<'a> {
                     return Err(Error::new(E_FAIL, format!("Reader error: {flags:#x}")));
                 }
                 if flags & MF_SOURCE_READERF_CURRENTMEDIATYPECHANGED.0 as u32 != 0 {
-                    let mt = self.source.GetCurrentMediaType(VIDEO)?;
+                    let mt = source.GetCurrentMediaType(VIDEO)?;
                     let packed = mt.GetUINT64(&MF_MT_FRAME_SIZE)?;
                     if mt.GetGUID(&MF_MT_SUBTYPE)? != MFVideoFormat_NV12
                         || ((packed >> 32) as u32) < self.size.0
@@ -227,45 +594,7 @@ impl<'a> Video<'a> {
                         _sample: None,
                     }));
                 }
-                let buffer: IMFDXGIBuffer = sample
-                    .GetBufferByIndex(0)?
-                    .cast()
-                    .map_err(|_| Error::new(E_FAIL, "No DXGI buffer. Hardware path unavailable"))?;
-                let mut raw = std::ptr::null_mut();
-                buffer.GetResource(&ID3D11Texture2D::IID, &mut raw)?;
-                // GetResource transfers one owned COM reference on success.
-                let texture = ID3D11Texture2D::from_raw(raw);
-                let slice = buffer.GetSubresourceIndex()?;
-                let mut desc = D3D11_TEXTURE2D_DESC::default();
-                texture.GetDesc(&mut desc);
-                if &texture.GetDevice()? != self.device
-                    || desc.Format != DXGI_FORMAT_NV12
-                    || desc.CPUAccessFlags != 0
-                    || desc.BindFlags & D3D11_BIND_DECODER.0 as u32 == 0
-                    || desc.Width < self.size.0
-                    || desc.Height < self.size.1
-                    || desc.MipLevels != 1
-                    || slice >= desc.ArraySize
-                {
-                    return Err(Error::new(
-                        E_FAIL,
-                        "Expected an NV12 GPU texture on the selected adapter",
-                    ));
-                }
-                if !self.traced_surface {
-                    self.traced_surface = true;
-                    eprintln!(
-                        "surface=NV12 array={} slice={} bind={:#x} cpu_access={}",
-                        desc.ArraySize, slice, desc.BindFlags, desc.CPUAccessFlags
-                    )
-                }
-                return Ok(Some(Frame {
-                    pts,
-                    duration,
-                    texture,
-                    slice,
-                    _sample: Some(sample),
-                }));
+                return Ok(Some(self.extract_dxgi_frame(sample, pts, duration)?));
             }
         }
     }
@@ -331,8 +660,8 @@ enum Source<'a> {
     Image(Box<images::Images<'a>>),
 }
 pub struct Movie<'a> {
-    inner: Source<'a>,
     first: Option<Frame>,
+    inner: Source<'a>,
     pub size: (u32, u32),
     pub rate: DXGI_RATIONAL,
 }
@@ -422,7 +751,48 @@ impl<'a> Movie<'a> {
 impl Drop for Video<'_> {
     fn drop(&mut self) {
         unsafe {
-            let _ = self.source.Flush(VIDEO);
+            let mut media_source: Option<IMFMediaSource> = None;
+            let mut shutdowns: Vec<IMFShutdown> = Vec::new();
+            if let Some(source) = self.source.take() {
+                let mut raw: *mut std::ffi::c_void = std::ptr::null_mut();
+                if source
+                    .GetServiceForStream(
+                        MF_SOURCE_READER_MEDIASOURCE.0 as u32,
+                        &GUID::zeroed(),
+                        &IMFMediaSource::IID,
+                        &mut raw,
+                    )
+                    .is_ok()
+                    && !raw.is_null()
+                {
+                    media_source = Some(IMFMediaSource::from_raw(raw));
+                }
+                if let Ok(reader_ex) = source.cast::<IMFSourceReaderEx>() {
+                    for idx in 0..8 {
+                        let mut cat = GUID::zeroed();
+                        let mut transform = None;
+                        if reader_ex
+                            .GetTransformForStream(VIDEO, idx, Some(&mut cat), &mut transform)
+                            .is_err()
+                        {
+                            break;
+                        }
+                        if let Some(mft) = transform {
+                            if let Ok(sd) = mft.cast::<IMFShutdown>() {
+                                shutdowns.push(sd);
+                            }
+                        }
+                    }
+                }
+                let _ = source.Flush(VIDEO);
+                drop(source);
+            }
+            if let Some(ms) = media_source {
+                let _ = ms.Shutdown();
+            }
+            for sd in shutdowns {
+                let _ = sd.Shutdown();
+            }
         }
     }
 }

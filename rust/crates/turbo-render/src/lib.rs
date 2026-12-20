@@ -183,6 +183,41 @@ impl Gpu {
             })
         }
     }
+
+    /// Queries the current process's WDDM Local (dedicated) and NonLocal (shared) video memory
+    /// usage in bytes via `IDXGIAdapter3::QueryVideoMemoryInfo`.
+    pub fn video_memory_usage(&self) -> (u64, u64) {
+        unsafe {
+            let Ok(dxgi_dev) = self.device.cast::<IDXGIDevice>() else {
+                return (0, 0);
+            };
+            let Ok(adapter) = dxgi_dev.GetAdapter() else {
+                return (0, 0);
+            };
+            let Ok(adapter3) = adapter.cast::<IDXGIAdapter3>() else {
+                return (0, 0);
+            };
+            let mut local = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            let mut shared = DXGI_QUERY_VIDEO_MEMORY_INFO::default();
+            let local_bytes = if adapter3
+                .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut local)
+                .is_ok()
+            {
+                local.CurrentUsage
+            } else {
+                0
+            };
+            let shared_bytes = if adapter3
+                .QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &mut shared)
+                .is_ok()
+            {
+                shared.CurrentUsage
+            } else {
+                0
+            };
+            (local_bytes, shared_bytes)
+        }
+    }
 }
 
 pub struct Processor {
