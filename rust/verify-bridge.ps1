@@ -64,9 +64,18 @@ try {
     Test-Command ping pong
     Test-Command 'is-ready 1' 'ready 1'
     Test-Command 'is-ready 2' loading
-    Test-Command capabilities 'v1 telemetry power-policy'
+    Test-Command capabilities 'v1 telemetry power-policy arrangement audio'
     Test-Command 'power-policy false' 'ack: power-policy'
-    foreach ($line in 'pause','mem','play','swap 2','layout Fit','mute false','pause-mode None',"ui-pid $PID") {Test-Command $line}
+    foreach ($line in 'pause','mem','play','swap 2','layout Fit','arrangement span','arrangement duplicate','volume 50','audio-auto-mute false','audio-auto-mute true','mute false','pause-mode None',"ui-pid $PID") {Test-Command $line}
+    $client=[IO.Pipes.NamedPipeClientStream]::new('.',$pipeName,'InOut','Asynchronous')
+    try {
+        $client.Connect(150)
+        $w=[IO.StreamWriter]::new($client); $w.WriteLine('telemetry'); $w.Flush()
+        $t=[IO.StreamReader]::new($client).ReadLineAsync()
+        if (!$t.Wait(1500)) {throw 'telemetry timeout'}
+        $tel=$t.Result | ConvertFrom-Json
+        if ($tel.engine -ne 'rust' -or $tel.arrangement -ne 'duplicate' -or $tel.volume -ne 50 -or !$tel.audio_auto_mute -or $tel.monitors -lt 1) {throw "bad telemetry $($t.Result)"}
+    } finally {$client.Dispose()}
     $memory=Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($owner.Id)"
     Write-Host "Supervisor private bytes resident $($memory.WorkingSetPrivate)"
     if (!$memory -or $memory.WorkingSetPrivate -gt 2MB) {throw 'Supervisor exceeds budget'}
@@ -81,7 +90,7 @@ try {
     $engine.Kill()
     $engine=Wait-BridgeEngine turbo-daemon.exe 1
     $current=Read-BridgeState
-    if ($current.WallpaperId -ne 'b' -or $current.Layout -ne 1 -or $current.Mute) {throw "Wrong recovery $current"}
+    if ($current.WallpaperId -ne 'b' -or $current.Layout -ne 1 -or $current.Mute -or $current.Volume -ne 50 -or $current.Arrangement -ne 'duplicate') {throw "Wrong recovery $current"}
     Test-Reopen
     $engine.Kill()
     $engine=Wait-BridgeEngine WallpaperTurbo.AppRunner.exe 1

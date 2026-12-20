@@ -1,5 +1,5 @@
 mod fade;
-use turbo_win::Host;
+use turbo_win::{Host, MonitorHost, MultiHost};
 use windows::{
     Win32::{
         Foundation::*,
@@ -34,6 +34,23 @@ pub enum Layout {
     Fill,
     Fit,
     Stretch,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Bounds {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+impl From<Bounds> for RECT {
+    fn from(b: Bounds) -> Self {
+        RECT {
+            left: b.left,
+            top: b.top,
+            right: b.right,
+            bottom: b.bottom,
+        }
+    }
 }
 type Size = (u32, u32);
 fn rects(input: Size, output: Size, layout: Layout) -> (RECT, RECT) {
@@ -78,6 +95,17 @@ pub struct Gpu {
 }
 impl Gpu {
     pub fn open(host: &Host, preference: &str) -> Result<Self> {
+        Self::open_for_monitor(host.monitor, preference)
+    }
+
+    pub fn open_for_multi(host: &MultiHost, preference: &str) -> Result<Self> {
+        Self::open_for_monitor(host.primary_monitor(), preference)
+    }
+
+    pub fn open_for_monitor(
+        monitor: windows::Win32::Graphics::Gdi::HMONITOR,
+        preference: &str,
+    ) -> Result<Self> {
         unsafe {
             let factory: IDXGIFactory2 = CreateDXGIFactory1()?;
             let mut candidates = Vec::new();
@@ -96,7 +124,7 @@ impl Gpu {
                 let mut owns = false;
                 while let Ok(output) = a.EnumOutputs(n) {
                     let d = output.GetDesc()?;
-                    owns |= d.Monitor == host.monitor && d.AttachedToDesktop.as_bool();
+                    owns |= d.Monitor == monitor && d.AttachedToDesktop.as_bool();
                     n += 1;
                 }
                 let luid = format!(
@@ -173,11 +201,55 @@ impl Processor {
         rate: DXGI_RATIONAL,
         mode: Layout,
     ) -> Result<Self> {
+        let out = (host.width, host.height);
+        let (src, dst) = rects(size, out, mode);
+        Self::new_for_hwnd(gpu, host.hwnd(), out, size, rate, src, dst)
+    }
+
+    pub fn new_for_output(
+        gpu: &Gpu,
+        output: &MonitorHost,
+        size: Size,
+        rate: DXGI_RATIONAL,
+        src: Bounds,
+        dst: Bounds,
+    ) -> Result<Self> {
+        Self::new_for_hwnd(
+            gpu,
+            output.hwnd(),
+            (output.target.width, output.target.height),
+            size,
+            rate,
+            src.into(),
+            dst.into(),
+        )
+    }
+
+    pub fn replacement_bounds(
+        &self,
+        gpu: &Gpu,
+        out: Size,
+        size: Size,
+        rate: DXGI_RATIONAL,
+        src: Bounds,
+        dst: Bounds,
+    ) -> Result<Self> {
+        self.replacement_rects(gpu, out, size, rate, src.into(), dst.into())
+    }
+
+    pub fn new_for_hwnd(
+        gpu: &Gpu,
+        hwnd: HWND,
+        out: Size,
+        size: Size,
+        rate: DXGI_RATIONAL,
+        src: RECT,
+        dst: RECT,
+    ) -> Result<Self> {
         unsafe {
-            let out = (host.width, host.height);
             let chain = gpu.factory.CreateSwapChainForHwnd(
                 &gpu.device,
-                host.hwnd(),
+                hwnd,
                 &DXGI_SWAP_CHAIN_DESC1 {
                     Width: out.0,
                     Height: out.1,
@@ -195,9 +267,10 @@ impl Processor {
                 None,
                 None,
             )?;
-            Self::with_chain(gpu, chain, out, size, rate, mode)
+            Self::with_chain_rects(gpu, chain, out, size, rate, src, dst)
         }
     }
+
     pub fn replacement(
         &self,
         gpu: &Gpu,
@@ -206,22 +279,31 @@ impl Processor {
         rate: DXGI_RATIONAL,
         mode: Layout,
     ) -> Result<Self> {
-        Self::with_chain(
-            gpu,
-            self.chain.clone(),
-            (host.width, host.height),
-            size,
-            rate,
-            mode,
-        )
+        let out = (host.width, host.height);
+        let (src, dst) = rects(size, out, mode);
+        self.replacement_rects(gpu, out, size, rate, src, dst)
     }
-    fn with_chain(
+
+    pub fn replacement_rects(
+        &self,
+        gpu: &Gpu,
+        out: Size,
+        size: Size,
+        rate: DXGI_RATIONAL,
+        src: RECT,
+        dst: RECT,
+    ) -> Result<Self> {
+        Self::with_chain_rects(gpu, self.chain.clone(), out, size, rate, src, dst)
+    }
+
+    fn with_chain_rects(
         gpu: &Gpu,
         chain: IDXGISwapChain1,
         out: Size,
         size: Size,
         rate: DXGI_RATIONAL,
-        mode: Layout,
+        src: RECT,
+        dst: RECT,
     ) -> Result<Self> {
         unsafe {
             let video: ID3D11VideoDevice = gpu.device.cast()?;
@@ -237,7 +319,6 @@ impl Processor {
                 Usage: D3D11_VIDEO_USAGE_PLAYBACK_NORMAL,
             })?;
             let vp = video.CreateVideoProcessor(&en, 0)?;
-            let (src, dst) = rects(size, out, mode);
             ctx.VideoProcessorSetStreamSourceRect(&vp, 0, true, Some(&src));
             ctx.VideoProcessorSetStreamDestRect(&vp, 0, true, Some(&dst));
             ctx.VideoProcessorSetStreamAutoProcessingMode(&vp, 0, false);

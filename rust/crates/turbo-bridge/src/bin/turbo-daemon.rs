@@ -8,17 +8,23 @@ use std::{
     time::{Duration, Instant},
 };
 use turbo_bridge::*;
-use turbo_media::{Frame, Movie, Runtime};
+use turbo_media::{Frame, Movie, Runtime, audio::AudioEngine};
 use turbo_protocol::{
-    Action, Failure, dispatch,
+    Action, Failure,
+    audio::{audio_sync_wait_ns, parse_audio_auto_mute_command, parse_volume_command},
+    dispatch,
+    display::{
+        Arrangement, MonitorDescriptor, Orientation, fit_rects, parse_arrangement_command,
+        span_source_crop, virtual_desktop_bounds,
+    },
     policy::{
         PlaybackPolicy, Rect, VisibilityInput, WindowCandidate, evaluate_visibility,
         is_desktop_shell_class, parse_power_policy_command,
     },
 };
-use turbo_render::{Gpu, Layout, Processor};
+use turbo_render::{Bounds, Gpu, Processor};
 use turbo_win::{
-    Host,
+    MonitorHost, MultiHost,
     watchdog::{
         RawRect, RawWindow, WinEventWatcher, capture_desktop_snapshot, is_session_locked,
         monotonic_us, sample_power_status,
@@ -33,11 +39,15 @@ struct Session {
     entry: Entry,
     pipe: String,
     layout: i32,
+    arrangement: Arrangement,
     mute: bool,
+    volume: f32,
+    auto_mute_concurrent: bool,
     policy: PlaybackPolicy,
     ui: i32,
     software: bool,
     position: i64,
+    monitor_count: usize,
     last_decision: &'static str,
     last_pause_latency_us: Option<u64>,
 }
@@ -55,7 +65,11 @@ impl Session {
                 "UpdatedAtUtc": now(),
                 "WallpaperId": self.entry.id,
                 "Layout": self.layout,
+                "Arrangement": self.arrangement.as_str(),
+                "Monitors": self.monitor_count,
                 "Mute": self.mute,
+                "Volume": (self.volume * 100.0).round() as u32,
+                "AutoMuteConcurrent": self.auto_mute_concurrent,
                 "PauseMode": self.policy.mode.as_wire(),
                 "UiPid": self.ui,
                 "SupervisorPid": env::var("WT_BRIDGE_PID").ok().and_then(|s| s.parse::<u32>().ok()),
@@ -67,19 +81,31 @@ impl Session {
         )
     }
 }
-fn layout(n: i32) -> Layout {
-    match n {
-        1 => Layout::Fit,
-        2 => Layout::Stretch,
-        _ => Layout::Fill,
-    }
-}
 fn to_rect(r: RawRect) -> Rect {
     Rect {
         left: r.left,
         top: r.top,
         right: r.right,
         bottom: r.bottom,
+    }
+}
+fn to_bounds(r: Rect) -> Bounds {
+    Bounds {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    }
+}
+fn to_descriptor(m: &MonitorHost) -> MonitorDescriptor {
+    MonitorDescriptor {
+        device_name: m.target.device_name.clone(),
+        rect: to_rect(m.target.rect),
+        work_rect: to_rect(m.target.work_rect),
+        is_primary: m.target.is_primary,
+        refresh_hz: m.target.refresh_hz,
+        orientation: Orientation::from_dm_orientation(m.target.orientation),
+        dpi: m.target.dpi,
     }
 }
 fn to_candidate(w: &RawWindow) -> WindowCandidate {
@@ -95,33 +121,59 @@ fn to_candidate(w: &RawWindow) -> WindowCandidate {
         rect: w.rect.map(to_rect),
     }
 }
+fn monitor_crop(
+    input: (u32, u32),
+    output: &MonitorHost,
+    descriptors: &[MonitorDescriptor],
+    arrangement: Arrangement,
+    fit_mode: i32,
+) -> (Bounds, Bounds) {
+    let out_size = (output.target.width, output.target.height);
+    let (src, dst) = if arrangement == Arrangement::Span && descriptors.len() > 1 {
+        virtual_desktop_bounds(descriptors)
+            .and_then(|vb| span_source_crop(input, to_rect(output.target.rect), vb, fit_mode))
+            .unwrap_or_else(|| fit_rects(input, out_size, fit_mode))
+    } else {
+        fit_rects(input, out_size, fit_mode)
+    };
+    (to_bounds(src), to_bounds(dst))
+}
 fn evaluate_and_update_visibility(
     s: &mut Session,
-    host: &Host,
+    host: &MultiHost,
+    monitor_obscured: &mut [bool],
     in_grace_period: bool,
     first_frame_ready: bool,
 ) {
-    let snap = capture_desktop_snapshot(host.monitor);
-    let fg = snap.foreground.as_ref().map(to_candidate);
-    let z_order: Vec<WindowCandidate> = snap.z_order.iter().map(to_candidate).collect();
-    let input = VisibilityInput {
-        mode: s.policy.mode,
-        in_grace_period,
-        first_frame_ready,
-        quns_fullscreen: snap.quns_fullscreen,
-        own_pid: process::id(),
-        excluded_pid: s.ui.max(0) as u32,
-        monitor_rect: to_rect(snap.monitor_rect),
-        work_rect: to_rect(snap.work_rect),
-        foreground: fg,
-        z_order: &z_order,
-    };
-    let decision = evaluate_visibility(&input);
-    s.last_decision = match decision {
-        turbo_protocol::policy::VisibilityDecision::Visible => "visible",
-        turbo_protocol::policy::VisibilityDecision::Obscured(reason) => reason,
-    };
-    s.policy.set_visibility_obscured(decision.is_obscured());
+    let mut last_decision = "visible";
+    for (idx, output) in host.outputs.iter().enumerate() {
+        let snap = capture_desktop_snapshot(output.target.monitor);
+        let fg = snap.foreground.as_ref().map(to_candidate);
+        let z_order: Vec<WindowCandidate> = snap.z_order.iter().map(to_candidate).collect();
+        let input = VisibilityInput {
+            mode: s.policy.mode,
+            in_grace_period,
+            first_frame_ready,
+            quns_fullscreen: snap.quns_fullscreen,
+            own_pid: process::id(),
+            excluded_pid: s.ui.max(0) as u32,
+            monitor_rect: to_rect(snap.monitor_rect),
+            work_rect: to_rect(snap.work_rect),
+            foreground: fg,
+            z_order: &z_order,
+        };
+        let decision = evaluate_visibility(&input);
+        let obscured = decision.is_obscured();
+        if let Some(slot) = monitor_obscured.get_mut(idx) {
+            *slot = obscured;
+        }
+        if let turbo_protocol::policy::VisibilityDecision::Obscured(reason) = decision {
+            last_decision = reason;
+        }
+    }
+    s.last_decision = last_decision;
+    let all_obscured = !monitor_obscured.is_empty() && monitor_obscured.iter().all(|&b| b);
+    s.policy.set_visibility_obscured(all_obscured);
 }
 fn trim_working_set() {
     unsafe {
@@ -172,7 +224,6 @@ fn run() -> Result<()> {
     let mut policy = PlaybackPolicy::default();
     policy.set_pause_mode(mode_wire);
     policy.set_host_paused(env::var("WT_BRIDGE_PAUSED").as_deref() == Ok("1"));
-    // Sample power and lock state before decoding so initial playback respects AC/DC and lock policy.
     let initial_power = sample_power_status();
     policy.update_power(initial_power.on_battery, initial_power.os_battery_saver);
     policy.set_locked(is_session_locked());
@@ -181,6 +232,19 @@ fn run() -> Result<()> {
         let enabled = arg.eq_ignore_ascii_case("true") || arg == "1";
         policy.set_battery_saver_enabled(enabled);
     }
+    let arrangement = value("--arrangement")
+        .or_else(|| env::var("WT_BRIDGE_ARRANGEMENT").ok())
+        .and_then(|v| Arrangement::parse(&v))
+        .unwrap_or(Arrangement::Duplicate);
+    let volume = value("--volume")
+        .or_else(|| env::var("WT_BRIDGE_VOLUME").ok())
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| v.is_finite() && (0.0..=100.0).contains(v))
+        .map(|v| v / 100.0)
+        .unwrap_or(1.0);
+    let auto_mute_concurrent = value("--audio-auto-mute")
+        .or_else(|| env::var("WT_BRIDGE_AUDIO_AUTO_MUTE").ok())
+        .is_none_or(|v| !v.eq_ignore_ascii_case("false") && v != "0");
 
     let mut s = Session {
         index,
@@ -188,13 +252,17 @@ fn run() -> Result<()> {
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(entry.layout),
+        arrangement,
         entry,
         pipe: pipe()?,
         mute: value("--mute-audio").is_none_or(|v| !v.eq_ignore_ascii_case("false")),
+        volume,
+        auto_mute_concurrent,
         policy,
         ui: value("--ui-pid").and_then(|s| s.parse().ok()).unwrap_or(0),
         software: flag("--software-decode"),
         position: 0,
+        monitor_count: 1,
         last_decision: "visible",
         last_pause_latency_us: None,
     };
@@ -219,14 +287,35 @@ fn run() -> Result<()> {
     Err("desktop recovery exhausted".into())
 }
 fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Result<()> {
-    let host = Host::new()?;
+    let host = MultiHost::new()?;
     let _win_events = WinEventWatcher::install();
-    let gpu = Gpu::open(&host, "auto")?;
+    let descriptors: Vec<MonitorDescriptor> = host.outputs.iter().map(to_descriptor).collect();
+    s.monitor_count = host.outputs.len();
+    let gpu = Gpu::open_for_multi(&host, "auto")?;
     let mut movie = Movie::open(rt, &gpu.device, &s.entry.path, s.software, s.position)?;
-    let mut renderer = Processor::new(&gpu, &host, movie.size, movie.rate, layout(s.layout))?;
+    let mut renderers: Vec<Processor> = host
+        .outputs
+        .iter()
+        .map(|output| {
+            let (src, dst) =
+                monitor_crop(movie.size, output, &descriptors, s.arrangement, s.layout);
+            Processor::new_for_output(&gpu, output, movie.size, movie.rate, src, dst)
+        })
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    let mut monitor_obscured = vec![false; renderers.len()];
     let mut visible = movie.read()?.ok_or("empty source")?;
-    renderer.present(&visible.texture, visible.slice)?;
-    host.reveal()?;
+    for renderer in &renderers {
+        renderer.present(&visible.texture, visible.slice)?;
+    }
+    host.reveal_all()?;
+    let mut audio = AudioEngine::open(
+        &s.entry.path,
+        s.mute,
+        s.volume,
+        s.policy.is_paused(),
+        s.auto_mute_concurrent,
+        visible.pts,
+    );
     if s.policy.is_paused() {
         trim_working_set();
     }
@@ -245,17 +334,32 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
             let line = request.line.trim();
             let mut rollback = None;
             let response = if line.eq_ignore_ascii_case("capabilities") {
-                Some("v1 telemetry power-policy\r\n".to_owned())
+                Some("v1 telemetry power-policy arrangement audio\r\n".to_owned())
             } else if line.eq_ignore_ascii_case("telemetry") {
+                let presented = renderers
+                    .first()
+                    .map(|r| r.count())
+                    .transpose()?
+                    .unwrap_or(0);
                 Some(format!(
                     "{}\r\n",
                     json!({
                         "engine": "rust",
-                        "presented": renderer.count()?,
+                        "presented": presented,
                         "position": s.position,
                         "paused": s.policy.is_paused(),
                         "pause_reasons": s.policy.reasons.active_names(),
                         "pause_mode": s.policy.mode.as_wire(),
+                        "arrangement": s.arrangement.as_str(),
+                        "monitors": host.outputs.len(),
+                        "monitors_obscured": monitor_obscured.iter().filter(|&&b| b).count(),
+                        "mute": s.mute,
+                        "volume": (s.volume * 100.0).round() as u32,
+                        "audio_auto_mute": s.auto_mute_concurrent,
+                        "audio_has_stream": audio.has_audio(),
+                        "audio_active": audio.is_active(),
+                        "audio_concurrent_muted": audio.concurrent_muted(),
+                        "audio_endpoint_switches": audio.endpoint_switches(),
                         "power_policy_owned": s.policy.power_policy_owned,
                         "battery_saver_enabled": s.policy.power.battery_saver_enabled,
                         "on_battery": s.policy.power.on_battery,
@@ -273,14 +377,76 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                         s.policy.update_power(pwr.on_battery, pwr.os_battery_saver);
                         if !was_paused && s.policy.is_paused() {
                             queued = None;
+                            audio.set_paused(true, s.position);
                             trim_working_set();
                         } else if was_paused && !s.policy.is_paused() {
+                            audio.set_paused(false, s.position);
                             deadline = Instant::now();
                         }
                         let _ = s.publish(true);
                         Some("ack: power-policy\r\n".to_owned())
                     }
                     Err(bad) => Some(format!("error: invalid power policy argument: {bad}\r\n")),
+                }
+            } else if let Some(parsed) = parse_volume_command(line) {
+                match parsed {
+                    Ok(vol) => {
+                        s.volume = vol;
+                        audio.set_volume(vol);
+                        let _ = s.publish(true);
+                        Some("success\r\n".to_owned())
+                    }
+                    Err(bad) => Some(format!("error: invalid volume: {bad}\r\n")),
+                }
+            } else if let Some(parsed) = parse_audio_auto_mute_command(line) {
+                match parsed {
+                    Ok(enabled) => {
+                        s.auto_mute_concurrent = enabled;
+                        audio.set_auto_mute_concurrent(enabled);
+                        let _ = s.publish(true);
+                        Some("success\r\n".to_owned())
+                    }
+                    Err(bad) => Some(format!("error: invalid audio-auto-mute: {bad}\r\n")),
+                }
+            } else if let Some(parsed) = parse_arrangement_command(line) {
+                match parsed {
+                    Ok(arr) => {
+                        let mut rebuilt = Vec::with_capacity(renderers.len());
+                        let mut err = None;
+                        for (renderer, output) in renderers.iter().zip(host.outputs.iter()) {
+                            let (src, dst) =
+                                monitor_crop(movie.size, output, &descriptors, arr, s.layout);
+                            match renderer.replacement_bounds(
+                                &gpu,
+                                (output.target.width, output.target.height),
+                                movie.size,
+                                movie.rate,
+                                src,
+                                dst,
+                            ) {
+                                Ok(next) => {
+                                    if let Err(e) = next.present(&visible.texture, visible.slice) {
+                                        err = Some(e.to_string());
+                                        break;
+                                    }
+                                    rebuilt.push(next);
+                                }
+                                Err(e) => {
+                                    err = Some(e.to_string());
+                                    break;
+                                }
+                            }
+                        }
+                        if let Some(msg) = err {
+                            Some(format!("error: {msg}\r\n"))
+                        } else {
+                            renderers = rebuilt;
+                            s.arrangement = arr;
+                            let _ = s.publish(true);
+                            Some("success\r\n".to_owned())
+                        }
+                    }
+                    Err(bad) => Some(format!("error: invalid arrangement: {bad}\r\n")),
                 }
             } else {
                 dispatch(&request.line, Some(s.index), |action| {
@@ -306,16 +472,21 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                             evaluate_and_update_visibility(
                                 s,
                                 &host,
+                                &mut monitor_obscured,
                                 Instant::now() < grace_until,
                                 true,
                             );
                         }
-                        Action::Mute(v) => s.mute = v,
+                        Action::Mute(v) => {
+                            s.mute = v;
+                            audio.set_muted(v, s.position);
+                        }
                         Action::PauseMode(v) => {
                             s.policy.set_pause_mode(v);
                             evaluate_and_update_visibility(
                                 s,
                                 &host,
+                                &mut monitor_obscured,
                                 Instant::now() < grace_until,
                                 true,
                             );
@@ -324,13 +495,31 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                             }
                         }
                         Action::Layout(v) => {
-                            let replacement = renderer
-                                .replacement(&gpu, &host, movie.size, movie.rate, layout(v))
-                                .map_err(|e| Failure::Other(e.to_string()))?;
-                            replacement
-                                .present(&visible.texture, visible.slice)
-                                .map_err(|e| Failure::Other(e.to_string()))?;
-                            renderer = replacement;
+                            let mut rebuilt = Vec::with_capacity(renderers.len());
+                            for (renderer, output) in renderers.iter().zip(host.outputs.iter()) {
+                                let (src, dst) = monitor_crop(
+                                    movie.size,
+                                    output,
+                                    &descriptors,
+                                    s.arrangement,
+                                    v,
+                                );
+                                let replacement = renderer
+                                    .replacement_bounds(
+                                        &gpu,
+                                        (output.target.width, output.target.height),
+                                        movie.size,
+                                        movie.rate,
+                                        src,
+                                        dst,
+                                    )
+                                    .map_err(|e| Failure::Other(e.to_string()))?;
+                                replacement
+                                    .present(&visible.texture, visible.slice)
+                                    .map_err(|e| Failure::Other(e.to_string()))?;
+                                rebuilt.push(replacement);
+                            }
+                            renderers = rebuilt;
                             s.layout = v;
                         }
                         Action::Swap(n) => {
@@ -352,32 +541,56 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                                 .read()
                                 .map_err(|e| Failure::Swap(e.to_string()))?
                                 .ok_or(Failure::NoSessions)?;
-                            let next = renderer
-                                .replacement(
-                                    &gpu,
-                                    &host,
+                            let mut rebuilt = Vec::with_capacity(renderers.len());
+                            for (renderer, output) in renderers.iter().zip(host.outputs.iter()) {
+                                let (src, dst) = monitor_crop(
                                     incoming.size,
-                                    incoming.rate,
-                                    layout(entry.layout),
-                                )
-                                .map_err(|e| Failure::Swap(e.to_string()))?;
-                            next.present(&first.texture, first.slice)
-                                .map_err(|e| Failure::Swap(e.to_string()))?;
+                                    output,
+                                    &descriptors,
+                                    s.arrangement,
+                                    entry.layout,
+                                );
+                                let next = renderer
+                                    .replacement_bounds(
+                                        &gpu,
+                                        (output.target.width, output.target.height),
+                                        incoming.size,
+                                        incoming.rate,
+                                        src,
+                                        dst,
+                                    )
+                                    .map_err(|e| Failure::Swap(e.to_string()))?;
+                                next.present(&first.texture, first.slice)
+                                    .map_err(|e| Failure::Swap(e.to_string()))?;
+                                rebuilt.push(next);
+                            }
                             rollback = None;
                             s.index = n;
                             s.layout = entry.layout;
                             s.entry = entry;
                             s.policy.on_swap_started();
+                            monitor_obscured.fill(false);
                             grace_until = Instant::now() + GRACE_PERIOD;
                             grace_checked = false;
                             s.position = first.pts;
                             visible = first;
                             queued = None;
                             movie = incoming;
-                            renderer = next;
+                            renderers = rebuilt;
+                            audio = AudioEngine::open(
+                                &s.entry.path,
+                                s.mute,
+                                s.volume,
+                                s.policy.is_paused(),
+                                s.auto_mute_concurrent,
+                                s.position,
+                            );
                             deadline = Instant::now();
                             sleep_at_end = false;
                         }
+                    }
+                    if was_paused != s.policy.is_paused() {
+                        audio.set_paused(s.policy.is_paused(), s.position);
                     }
                     if !was_paused && s.policy.is_paused() {
                         queued = None;
@@ -387,14 +600,12 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                 })
             };
             if let Some(id) = rollback {
-                // Preserve the last displayed frame in v1 state until the replacement takes over.
                 let mut state = json(&state_path())?;
                 state["RollbackId"] = json!(id);
                 save(&state_path(), &state)?;
                 let _ = request
                     .reply
                     .send(Some("error: legacy fallback pending\r\n".into()));
-                // Wait for the pipe worker to flush the acknowledgement before exiting.
                 let _ = request.flushed.recv_timeout(Duration::from_millis(500));
                 process::exit(42);
             }
@@ -402,7 +613,6 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
             continue;
         }
 
-        // Process OS power, WTS lock/unlock, and WinEvent visibility transitions (zero polling).
         let events = turbo_win::take_system_events();
         let grace_expired = !grace_checked && Instant::now() >= grace_until;
         if events.resumed
@@ -425,7 +635,6 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
             if events.session_changed {
                 s.policy.set_locked(events.locked);
                 if !events.locked {
-                    // Re-sample power on unlock so lock -> unplug -> unlock remains paused on battery.
                     let pwr = sample_power_status();
                     s.policy.update_power(pwr.on_battery, pwr.os_battery_saver);
                 }
@@ -441,10 +650,17 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                 if grace_expired {
                     grace_checked = true;
                 }
-                evaluate_and_update_visibility(s, &host, Instant::now() < grace_until, true);
+                evaluate_and_update_visibility(
+                    s,
+                    &host,
+                    &mut monitor_obscured,
+                    Instant::now() < grace_until,
+                    true,
+                );
             }
             let now_paused = s.policy.is_paused();
             if was_paused != now_paused {
+                audio.set_paused(now_paused, s.position);
                 if now_paused {
                     queued = None;
                     trim_working_set();
@@ -478,21 +694,39 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
                     sleep_at_end = true;
                 } else {
                     movie.rewind()?;
+                    audio.rewind();
                     next = movie.read()?;
                 }
             }
             if let Some(frame) = next {
-                let delta = if looped {
-                    visible.duration
+                if !looped && !s.mute {
+                    if let Some(wait_ns) = audio
+                        .clock_100ns()
+                        .and_then(|apts| audio_sync_wait_ns(frame.pts, apts))
+                    {
+                        deadline = Instant::now() + Duration::from_nanos(wait_ns);
+                    } else {
+                        let delta = frame.pts.saturating_sub(visible.pts);
+                        let ticks = if delta > 0 {
+                            delta.min(100_000_000) as u64
+                        } else {
+                            10_000_000 * movie.rate.Denominator as u64 / movie.rate.Numerator as u64
+                        };
+                        deadline += Duration::from_nanos(ticks * 100);
+                    }
                 } else {
-                    frame.pts.saturating_sub(visible.pts)
-                };
-                let ticks = if delta > 0 {
-                    delta.min(100_000_000) as u64
-                } else {
-                    10_000_000 * movie.rate.Denominator as u64 / movie.rate.Numerator as u64
-                };
-                deadline += Duration::from_nanos(ticks * 100);
+                    let delta = if looped {
+                        visible.duration
+                    } else {
+                        frame.pts.saturating_sub(visible.pts)
+                    };
+                    let ticks = if delta > 0 {
+                        delta.min(100_000_000) as u64
+                    } else {
+                        10_000_000 * movie.rate.Denominator as u64 / movie.rate.Numerator as u64
+                    };
+                    deadline += Duration::from_nanos(ticks * 100);
+                }
                 queued = Some(frame);
             } else if !sleep_at_end {
                 return Err("empty loop".into());
@@ -500,7 +734,11 @@ fn play(rt: &Runtime, s: &mut Session, requests: &Receiver<pipe::Request>) -> Re
         }
         if !s.policy.is_paused() && queued.is_some() && Instant::now() >= deadline {
             let f = queued.take().unwrap();
-            renderer.present(&f.texture, f.slice)?;
+            for (idx, renderer) in renderers.iter().enumerate() {
+                if !monitor_obscured.get(idx).copied().unwrap_or(false) {
+                    renderer.present(&f.texture, f.slice)?;
+                }
+            }
             s.position = f.pts;
             visible = f;
             if deadline.elapsed() > Duration::from_millis(100) {

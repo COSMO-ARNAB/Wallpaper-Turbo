@@ -1,5 +1,7 @@
 //! Wallpaper Turbo v1. See docs/rust-migration/COMPATIBILITY.md.
 //! One UTF-8 request per connection, with CRLF included in the reply.
+pub mod audio;
+pub mod display;
 pub mod policy;
 use std::fmt;
 

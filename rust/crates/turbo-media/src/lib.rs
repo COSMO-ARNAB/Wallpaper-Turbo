@@ -1,4 +1,5 @@
 //! Media Foundation and bounded image readers. The sample stays alive through VideoProcessorBlt.
+pub mod audio;
 mod images;
 use std::path::Path;
 

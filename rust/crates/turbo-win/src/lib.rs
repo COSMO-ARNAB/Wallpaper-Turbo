@@ -16,7 +16,7 @@ use windows::{
         },
         UI::{HiDpi::*, WindowsAndMessaging::*},
     },
-    core::{Error, PCWSTR, Result, w},
+    core::{BOOL, Error, PCWSTR, Result, w},
 };
 
 const WM_WTSSESSION_CHANGE_MSG: u32 = 0x02B1;
@@ -368,43 +368,347 @@ impl Host {
         self.pump(deadline, true)
     }
     fn pump(&self, deadline: Instant, interruptible: bool) -> bool {
-        unsafe {
-            loop {
-                let mut msg = MSG::default();
-                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
-                    if msg.message == WM_QUIT {
-                        return false;
-                    }
-                    if interruptible
-                        && (msg.message == WM_APP + 1 || msg.message == WM_WATCHDOG_WAKE)
-                    {
-                        return true;
-                    }
-                    DispatchMessageW(&msg);
-                    if interruptible && has_pending_system_events() {
-                        return true;
-                    }
-                }
-                if !IsWindow(Some(self.parent)).as_bool() || !IsWindow(Some(self.hwnd())).as_bool()
-                {
-                    REBUILD.store(1, Ordering::Relaxed);
+        pump_handles(self.parent, &[self.hwnd()], deadline, interruptible)
+    }
+}
+
+fn pump_handles(parent: HWND, children: &[HWND], deadline: Instant, interruptible: bool) -> bool {
+    unsafe {
+        loop {
+            let mut msg = MSG::default();
+            while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                if msg.message == WM_QUIT {
                     return false;
                 }
-                let remaining = deadline.saturating_duration_since(Instant::now());
-                if remaining.is_zero() {
+                if interruptible && (msg.message == WM_APP + 1 || msg.message == WM_WATCHDOG_WAKE) {
                     return true;
                 }
-                // Use Rust's high-resolution sleep for the last part of a frame.
-                // Never block the message pump for the length of a long PTS gap.
-                if remaining.as_millis() < 40 {
-                    std::thread::sleep(remaining);
-                    continue;
+                DispatchMessageW(&msg);
+                if interruptible && has_pending_system_events() {
+                    return true;
                 }
-                let ms = (remaining.as_millis() - 20).min(if interruptible { 60000 } else { 100 })
-                    as u32;
-                MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+            }
+            if !IsWindow(Some(parent)).as_bool()
+                || children.iter().any(|&h| !IsWindow(Some(h)).as_bool())
+            {
+                REBUILD.store(1, Ordering::Relaxed);
+                return false;
+            }
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return true;
+            }
+            // Use Rust's high-resolution sleep for the last part of a frame.
+            // Never block the message pump for the length of a long PTS gap.
+            if remaining.as_millis() < 40 {
+                std::thread::sleep(remaining);
+                continue;
+            }
+            let ms =
+                (remaining.as_millis() - 20).min(if interruptible { 60000 } else { 100 }) as u32;
+            MsgWaitForMultipleObjectsEx(None, ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MonitorTarget {
+    pub monitor: HMONITOR,
+    pub device_name: String,
+    pub rect: watchdog::RawRect,
+    pub work_rect: watchdog::RawRect,
+    pub width: u32,
+    pub height: u32,
+    pub is_primary: bool,
+    pub refresh_hz: f64,
+    pub orientation: u32,
+    pub dpi: u32,
+}
+
+unsafe extern "system" fn enum_monitor_cb(
+    monitor: HMONITOR,
+    _hdc: HDC,
+    _rect: *mut RECT,
+    data: LPARAM,
+) -> BOOL {
+    unsafe {
+        let out = &mut *(data.0 as *mut Vec<MonitorTarget>);
+        let mut info = MONITORINFOEXW::default();
+        info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
+        if !GetMonitorInfoW(monitor, (&mut info.monitorInfo) as *mut MONITORINFO).as_bool() {
+            return true.into();
+        }
+        let nul = info
+            .szDevice
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(info.szDevice.len());
+        let device_name = String::from_utf16_lossy(&info.szDevice[..nul]);
+        let r = info.monitorInfo.rcMonitor;
+        let w = info.monitorInfo.rcWork;
+        let mut dm = DEVMODEW {
+            dmSize: size_of::<DEVMODEW>() as u16,
+            ..Default::default()
+        };
+        let (refresh_hz, orientation) = if EnumDisplaySettingsExW(
+            PCWSTR(info.szDevice.as_ptr()),
+            ENUM_CURRENT_SETTINGS,
+            &mut dm,
+            ENUM_DISPLAY_SETTINGS_FLAGS(0),
+        )
+        .as_bool()
+        {
+            let hz = if dm.dmDisplayFrequency > 1 {
+                dm.dmDisplayFrequency as f64
+            } else {
+                60.0
+            };
+            let orient = dm.Anonymous1.Anonymous2.dmDisplayOrientation.0;
+            (hz, orient)
+        } else {
+            (60.0, 0)
+        };
+        let mut dpi_x = 96u32;
+        let mut dpi_y = 96u32;
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y);
+        out.push(MonitorTarget {
+            monitor,
+            device_name,
+            rect: watchdog::RawRect {
+                left: r.left,
+                top: r.top,
+                right: r.right,
+                bottom: r.bottom,
+            },
+            work_rect: watchdog::RawRect {
+                left: w.left,
+                top: w.top,
+                right: w.right,
+                bottom: w.bottom,
+            },
+            width: (r.right - r.left).max(0) as u32,
+            height: (r.bottom - r.top).max(0) as u32,
+            is_primary: (info.monitorInfo.dwFlags & MONITORINFOF_PRIMARY) != 0,
+            refresh_hz,
+            orientation,
+            dpi: dpi_x.max(96),
+        });
+        true.into()
+    }
+}
+
+/// Enumerates all attached display monitors with physical bounds (including negative origins),
+/// refresh rate, orientation, and PerMonitorV2 effective DPI. Primary monitor is sorted first.
+pub fn enumerate_monitors() -> Result<Vec<MonitorTarget>> {
+    let mut monitors: Vec<MonitorTarget> = Vec::new();
+    unsafe {
+        let ok = EnumDisplayMonitors(
+            None,
+            None,
+            Some(enum_monitor_cb),
+            LPARAM(std::ptr::from_mut(&mut monitors) as isize),
+        );
+        if !ok.as_bool() || monitors.is_empty() {
+            return Err(Error::new(E_FAIL, "No display monitors enumerated"));
+        }
+    }
+    monitors.sort_by_key(|m| !m.is_primary);
+    Ok(monitors)
+}
+
+pub struct MonitorHost {
+    render: Window,
+    pub target: MonitorTarget,
+}
+
+impl MonitorHost {
+    pub fn hwnd(&self) -> HWND {
+        self.render.0
+    }
+}
+
+/// Hosts one borderless desktop-parented render HWND per connected monitor alongside a single
+/// hidden top-level control HWND for broadcast, power, display, and WTS session events.
+pub struct MultiHost {
+    pub outputs: Vec<MonitorHost>,
+    control: Window,
+    wts_registered: bool,
+    parent: HWND,
+    after: HWND,
+}
+
+impl Drop for MultiHost {
+    fn drop(&mut self) {
+        if self.wts_registered {
+            unsafe {
+                let _ = WTSUnRegisterSessionNotification(self.control.0);
             }
         }
+    }
+}
+
+impl MultiHost {
+    pub fn new() -> Result<Self> {
+        unsafe {
+            if !AreDpiAwarenessContextsEqual(
+                GetThreadDpiAwarenessContext(),
+                DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
+            )
+            .as_bool()
+            {
+                return Err(Error::new(E_FAIL, "Expected PerMonitorV2 manifest"));
+            }
+            let instance = HINSTANCE(GetModuleHandleW(None)?.0);
+            let class = WNDCLASSW {
+                lpfnWndProc: Some(proc),
+                hInstance: instance,
+                lpszClassName: CLASS,
+                ..Default::default()
+            };
+            REBUILD.store(0, Ordering::Relaxed);
+            SUSPEND.store(0, Ordering::Relaxed);
+            RESUMED.store(false, Ordering::Relaxed);
+            POWER_CHANGED.store(false, Ordering::Relaxed);
+            SESSION_CHANGED.store(false, Ordering::Relaxed);
+            VISIBILITY_DIRTY.store(false, Ordering::Relaxed);
+            LOCKED.store(watchdog::is_session_locked(), Ordering::Relaxed);
+            if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
+                return Err(Error::from_thread());
+            }
+            let notification = RegisterWindowMessageW(w!("TaskbarCreated"));
+            if notification == 0 {
+                return Err(Error::from_thread());
+            }
+            TASKBAR.store(notification, Ordering::Relaxed);
+            let control = Window(CreateWindowExW(
+                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
+                CLASS,
+                w!("Turbo control"),
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                None,
+                None,
+                Some(instance),
+                None,
+            )?);
+            let wts_registered =
+                WTSRegisterSessionNotification(control.0, NOTIFY_FOR_THIS_SESSION).is_ok();
+            let monitors = enumerate_monitors()?;
+            let (parent, after, raised) = desktop()?;
+            let mut outputs = Vec::with_capacity(monitors.len());
+            for target in monitors {
+                if target.width == 0 || target.height == 0 {
+                    continue;
+                }
+                let mut origin = [POINT {
+                    x: target.rect.left,
+                    y: target.rect.top,
+                }];
+                MapWindowPoints(None, Some(parent), &mut origin);
+                let render = Window(CreateWindowExW(
+                    WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_LAYERED,
+                    CLASS,
+                    w!("Turbo video"),
+                    WS_CHILD,
+                    origin[0].x,
+                    origin[0].y,
+                    target.width as i32,
+                    target.height as i32,
+                    Some(parent),
+                    None,
+                    Some(instance),
+                    None,
+                )?);
+                SetLayeredWindowAttributes(render.0, COLORREF(0), 255, LWA_ALPHA)?;
+                SetWindowPos(
+                    render.0,
+                    Some(after),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                )?;
+                eprintln!(
+                    "host={} monitor={} hwnd={:?} rect={}x{}@{},{} hz={} dpi={} wts={wts_registered}",
+                    if raised { "raised" } else { "legacy" },
+                    target.device_name,
+                    render.0,
+                    target.width,
+                    target.height,
+                    target.rect.left,
+                    target.rect.top,
+                    target.refresh_hz,
+                    target.dpi
+                );
+                outputs.push(MonitorHost { render, target });
+            }
+            if outputs.is_empty() {
+                return Err(Error::new(E_FAIL, "No active monitor outputs created"));
+            }
+            Ok(Self {
+                outputs,
+                control,
+                wts_registered,
+                parent,
+                after,
+            })
+        }
+    }
+
+    pub fn primary_monitor(&self) -> HMONITOR {
+        self.outputs[0].target.monitor
+    }
+
+    pub fn reveal_all(&self) -> Result<()> {
+        unsafe {
+            let foreground = GetForegroundWindow();
+            for output in &self.outputs {
+                let hwnd = output.hwnd();
+                SetWindowPos(
+                    hwnd,
+                    Some(self.after),
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_SHOWWINDOW | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+                )?;
+                if !IsWindowVisible(hwnd).as_bool()
+                    || GetParent(hwnd)? != self.parent
+                    || GetForegroundWindow() == hwnd
+                {
+                    return Err(Error::new(
+                        E_FAIL,
+                        "Desktop visibility or focus check failed",
+                    ));
+                }
+            }
+            eprintln!(
+                "visible=true outputs={} foreground_unchanged={}",
+                self.outputs.len(),
+                GetForegroundWindow() == foreground
+            );
+            Ok(())
+        }
+    }
+
+    pub fn is_parent_valid(&self) -> bool {
+        unsafe {
+            IsWindow(Some(self.parent)).as_bool()
+                && self.outputs.iter().all(|o| {
+                    IsWindow(Some(o.hwnd())).as_bool()
+                        && GetParent(o.hwnd()).ok() == Some(self.parent)
+                })
+        }
+    }
+
+    pub fn wait_for_command(&self, deadline: Instant) -> bool {
+        let hwnds: Vec<HWND> = self.outputs.iter().map(|o| o.hwnd()).collect();
+        pump_handles(self.parent, &hwnds, deadline, true)
     }
 }
 
@@ -468,5 +772,17 @@ mod tests {
             assert!(IsWindow(Some(front.0)).as_bool());
             Ok(())
         }
+    }
+
+    #[test]
+    fn enumerates_primary_monitor_with_valid_metrics() -> Result<()> {
+        let monitors = enumerate_monitors()?;
+        assert!(!monitors.is_empty());
+        assert!(monitors[0].is_primary);
+        assert!(monitors[0].width > 0 && monitors[0].height > 0);
+        assert!(monitors[0].refresh_hz >= 1.0);
+        assert!(monitors[0].dpi >= 96);
+        assert!(!monitors[0].device_name.is_empty());
+        Ok(())
     }
 }

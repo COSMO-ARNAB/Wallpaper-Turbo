@@ -53,7 +53,10 @@ fn run() -> Result<()> {
         .unwrap_or(1);
     let mut id = value("--wallpaper-id");
     let mut mute = value("--mute-audio").unwrap_or("true".into());
+    let mut volume = value("--volume");
+    let mut audio_auto_mute = value("--audio-auto-mute");
     let mut layout = value("--layout");
+    let mut arrangement = value("--arrangement");
     let mut mode = if flag("--pause-on-focus") {
         "Focused".into()
     } else {
@@ -128,6 +131,17 @@ fn run() -> Result<()> {
         if let Some(v) = &layout {
             cmd.env("WT_BRIDGE_LAYOUT", v);
         }
+        if !legacy {
+            if let Some(arr) = &arrangement {
+                cmd.env("WT_BRIDGE_ARRANGEMENT", arr);
+            }
+            if let Some(vol) = &volume {
+                cmd.env("WT_BRIDGE_VOLUME", vol);
+            }
+            if let Some(am) = &audio_auto_mute {
+                cmd.env("WT_BRIDGE_AUDIO_AUTO_MUTE", am);
+            }
+        }
         if flag("--software-decode") {
             cmd.arg("--software-decode");
         }
@@ -200,8 +214,17 @@ fn run() -> Result<()> {
                     .map(str::to_owned)
                     .or(id);
                 layout = v["Layout"].as_i64().map(|x| x.to_string()).or(layout);
+                if let Some(a) = v["Arrangement"].as_str() {
+                    arrangement = Some(a.to_owned());
+                }
                 if let Some(b) = v["Mute"].as_bool() {
                     mute = b.to_string();
+                }
+                if let Some(vol) = v["Volume"].as_u64() {
+                    volume = Some(vol.to_string());
+                }
+                if let Some(am) = v["AutoMuteConcurrent"].as_bool() {
+                    audio_auto_mute = Some(am.to_string());
                 }
                 if let Some(p) = v["UiPid"].as_i64() {
                     ui = p.to_string();
