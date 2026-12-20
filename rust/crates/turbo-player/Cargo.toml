@@ -1,0 +1,13 @@
+[package]
+name = "turbo-player"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish = false
+
+[dependencies]
+windows.workspace = true
+turbo-win = { path = "../turbo-win" }
+turbo-render = { path = "../turbo-render" }
+turbo-media = { path = "../turbo-media" }
+turbo-telemetry = { path = "../turbo-telemetry" }

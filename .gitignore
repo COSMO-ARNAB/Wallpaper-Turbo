@@ -96,6 +96,7 @@ skills-lock.json
 # ─────────────────────────────────────────────
 docs/architecture/
 *.md
+!/plan.md
 !README.md
 !/docs/PUBLISHING_GUIDE.md
 !/docs/rust-migration/*.md
