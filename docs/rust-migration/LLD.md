@@ -1,0 +1,38 @@
+# Wallpaper Turbo migration design
+
+Phase 0 freezes two Minimal baselines and the behavior the Rust engine must preserve. Installed 2.1.0 and a Release build from repository 2.1.5 each owe 13 playback results. See [measurement and setup](BASELINE.md), [wire and state contracts](COMPATIBILITY.md) and [rendering and power](RENDERING.md). Treat sizes and latencies as targets until measured.
+
+## Process ownership
+
+Today the per-user Run value WallpaperTurbo starts the UI. DashboardViewModel registers it. WallpaperStartupCoordinator adopts or starts AppRunner, which owns desktop rendering and ForegroundWindowWatcher. WPF owns PowerManagementService, library changes and settings. Do not assume a tray owner exists. Preserve the Run entry during the bridge.
+
+```text
+Phases 2–4, one interactive user session
+WPF Minimal ── launch / intentional stop ──► turbo-supervisor.exe
+     │                                         │ wait on handles
+     └── v1 pipe ───► one engine ◄─────────────┘
+                      turbo-daemon.exe OR WallpaperTurbo.AppRunner.exe
+                            │
+                       active_state.json
+```
+
+**Temporary supervisor.** Target ≤2 MiB private working set after warm-up, measured separately from engine memory. One instance per session holds a supervisor mutex. Both engines honor the existing WallpaperTurbo_AppRunner_Mutex. Start neither if another owner is live. Reconcile state with actual PID, executable path, pipe and first frame before adopting. A second UI launch reconnects. UI exit leaves playback running.
+
+**Zero polling.** Wait on the real engine process, control and stop events and one-shot startup deadlines. Account for the legacy detached child and never supervise only the bootstrap process. The UI's existing readiness probes and the engine's state heartbeat are separate from the supervisor. Use a launch notification for readiness without the UI. Never trim memory to pass the supervisor target.
+
+**One recovery owner.** WPF also runs [WallpaperVisibilityWatchdog](../../src/WallpaperTurbo.Core/Services/Watchdog/WallpaperVisibilityWatchdog.cs) every second. Three consecutive losses can invoke MainViewModel.OnWallpaperLost. Before handing off, disarm SetEngineExpected, cancel pending retries and reject queued loss callbacks from the prior generation. The daemon repairs its own HWNDs. The supervisor alone handles process failure, including during legacy rollback. Rearm the WPF watchdog only after explicit return to unsupervised legacy mode. Test a queued loss during both rollback and intentional shutdown.
+
+**Recovery policy for the bridge.** Keep the last confirmed wallpaper identity, mute, layout and pause reasons. Start the readiness deadline at spawn. Allow 10 s for a matching first frame. On timeout or unsupported media, select legacy playback. On unexpected exit, retry Rust once, then fall back after two failures within 60 s. Record reason and version. Resolve the ID against the current library before restarting. Do not retry a failing legacy engine forever. Preserve static wallpaper and report the failure on UI reopen.
+
+**Exclusive handoff.** Stop the outgoing engine and confirm process exit and mutex release before starting the other. Reject stale pipe replies and stale state from the old PID. If exit is unconfirmed, block replacement. An explicit stop, uninstall, upgrade or battery shutdown must disarm restart before terminating playback. Extend [updater process management](../../src/WallpaperTurbo.Updater/Services/WindowsProcessManager.cs), installer mutex checks, signing and adoption probes to cover all three executables. Keep the C# updater and both engines in the hybrid package. Do not claim final installer size there.
+
+## Component boundaries and sequence
+
+1. **Phase 0** uses PowerShell for preflight and measurement. Freeze v1 transcripts and data fixtures. Track missing measurements explicitly.
+2. **Phase 1** proves a single D3D11/MF video behind icons, then a second stream, software fallback and device recovery. Isolate Win32 and COM in turbo-win, turbo-render and turbo-media. Media borrows the renderer's device manager. The daemon coordinates them. Protocol and telemetry data types stay independent of Windows handles.
+3. **Phases 2–4** introduce the supervisor, opt-in daemon, v1 parity, power handoff and unattended rollback before hybrid distribution. Keep view models behind the existing service interfaces. Migrate Techie selections to Minimal when removing Techie. Test a crash with WPF closed, an intentional stop, a supervisor restart, Explorer loss and an upgrade with no duplicate engine.
+4. **Phase 5** keeps the bridge while comparing frontends on identical workloads. See [frontend criteria](RENDERING.md#phase-5).
+5. **Phase 6** retires the supervisor with the bundled legacy engine once native recovery, startup, tray, updater, optional codec fallback and upgrade tests pass. Switch logon to the daemon and retest UI adoption. Target ≤3 MiB daemon and ≤5 MiB core installer. Remove .NET from the core package.
+6. **Phase 7** validates distribution and publishes reproducible results. Widgets and taskbar changes stay outside core migration scope.
+
+The repository version is a baseline identifier. This plan authorizes no release, installer changes or application migration during Phase 0.

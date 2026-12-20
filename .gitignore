@@ -33,6 +33,12 @@ TestResults/
 node_modules/
 package-lock.json
 package.json
+!/rust/ui-prototypes/**/package.json
+!/rust/ui-prototypes/**/package-lock.json
+
+# Rust workspace and standalone frontend prototypes
+/rust/**/target/
+!/rust/**/src/bin/
 
 # ─────────────────────────────────────────────
 # Publish / Build Outputs
@@ -92,3 +98,4 @@ docs/architecture/
 *.md
 !README.md
 !/docs/PUBLISHING_GUIDE.md
+!/docs/rust-migration/*.md
