@@ -1,10 +1,10 @@
 //! One worker per slot. Only D3D textures cross the MTA boundary.
+use crate::{Movie, Runtime};
 use std::{
     path::PathBuf,
     sync::mpsc::{self, Receiver, Sender},
     thread,
 };
-use turbo_media::{Movie, Runtime};
 use windows::Win32::Graphics::{
     Direct3D11::{ID3D11Device, ID3D11Texture2D},
     Dxgi::Common::DXGI_RATIONAL,
@@ -13,6 +13,7 @@ use windows::Win32::Graphics::{
 pub struct Ready {
     pub texture: ID3D11Texture2D,
     pub slice: u32,
+    pub still: bool,
     pub pts: i64,
     pub duration: i64,
     pub size: (u32, u32),
@@ -38,6 +39,7 @@ impl Slot {
 struct Job {
     path: PathBuf,
     position: i64,
+    notify: Option<Box<dyn FnOnce() + Send>>,
     reply: Sender<Reply>,
     commands: Receiver<Command>,
 }
@@ -63,11 +65,12 @@ impl Worker {
             for Job {
                 path: file,
                 position,
+                mut notify,
                 reply: tx,
                 commands: rx,
             } in queue
             {
-                let decode = || -> Result<(), Box<dyn std::error::Error>> {
+                let mut decode = || -> Result<(), Box<dyn std::error::Error>> {
                     let runtime = runtime.as_ref().map_err(|e| e.to_string())?;
                     let temp = if file
                         .extension()
@@ -89,6 +92,7 @@ impl Worker {
                         let ready = sample.as_ref().map(|f| Ready {
                             texture: f.texture.clone(),
                             slice: f.slice,
+                            still: movie.is_still(),
                             pts: f.pts,
                             duration: f.duration,
                             size: movie.size,
@@ -96,6 +100,9 @@ impl Worker {
                         });
                         if tx.send(Ok(ready)).is_err() {
                             break;
+                        }
+                        if let Some(wake) = notify.take() {
+                            wake();
                         }
                         match rx.recv() {
                             Ok(Command::Presented) => _displayed = sample,
@@ -108,6 +115,9 @@ impl Worker {
                 };
                 if let Err(e) = decode() {
                     let _ = tx.send(Err(e.to_string()));
+                    if let Some(wake) = notify.take() {
+                        wake();
+                    }
                 }
             }
         });
@@ -117,18 +127,28 @@ impl Worker {
         }
     }
     pub fn open(&self, index: usize, path: PathBuf, position: i64) -> Result<Slot, &'static str> {
+        self.open_notified(index, path, position, None)
+    }
+    pub fn open_notified(
+        &self,
+        index: usize,
+        path: PathBuf,
+        position: i64,
+        notify: Option<Box<dyn FnOnce() + Send>>,
+    ) -> Result<Slot, &'static str> {
         let (reply, frames) = mpsc::channel();
         let (commands, rx) = mpsc::channel();
         self.jobs
             .as_ref()
             .unwrap()
-            .send(Job {
+            .try_send(Job {
+                notify,
                 path: path.clone(),
                 position,
                 reply,
                 commands: rx,
             })
-            .map_err(|_| "worker stopped")?;
+            .map_err(|_| "decoder unavailable or busy")?;
         Ok(Slot {
             path,
             frames,

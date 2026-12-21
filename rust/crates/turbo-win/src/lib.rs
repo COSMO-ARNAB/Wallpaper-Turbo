@@ -82,6 +82,21 @@ pub fn request_rebuild() {
 unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> LRESULT {
     unsafe {
         match msg {
+            WM_WINDOWPOSCHANGING
+                if lp.0 != 0 && GetWindowLongW(hwnd, GWL_STYLE) as u32 & WS_CHILD.0 != 0 =>
+            {
+                let pos = &mut *(lp.0 as *mut WINDOWPOS);
+                pos.flags |= SWP_NOACTIVATE;
+                if let Ok(parent) = GetParent(hwnd) {
+                    if let Ok(icons) =
+                        FindWindowExW(Some(parent), None, w!("SHELLDLL_DefView"), None)
+                    {
+                        pos.hwndInsertAfter = icons;
+                        pos.flags &= !SWP_NOZORDER;
+                    }
+                }
+                DefWindowProcW(hwnd, msg, wp, lp)
+            }
             WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
             WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
             WM_DISPLAYCHANGE => {

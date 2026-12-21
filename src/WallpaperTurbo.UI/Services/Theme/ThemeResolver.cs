@@ -10,7 +10,7 @@ public sealed class ThemeResolver : IThemeResolver
 
         if (visible)
         {
-            string setting = inputs.BackdropPreference ?? "Mica";
+            string setting = inputs.BackdropPreference ?? Models.AppSettings.DefaultGlassBackdrop;
 
             WindowBackdropMode backdropMode;
 
@@ -33,7 +33,7 @@ public sealed class ThemeResolver : IThemeResolver
             }
             else
             {
-                backdropMode = WindowBackdropMode.Tabbed;
+                backdropMode = WindowBackdropMode.None;
             }
 
             return new ThemeResult(

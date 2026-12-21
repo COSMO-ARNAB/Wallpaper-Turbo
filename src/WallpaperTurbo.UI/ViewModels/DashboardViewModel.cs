@@ -724,8 +724,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                     {
                         mainVm.SetActiveWallpaperInfo(target.Title, $"{target.Resolution} • {target.Fps}");
                         mainVm.UpdateEngineStatus();
-                        mainVm.IsPlaying = true;
-                        IsPlaying = true;
+                        // A ready daemon may already be paused by its power policy.
+                        IsPlaying = mainVm.IsPlaying = _wallpaperService.ActiveSession?.IsPlaying ?? false;
                         ActiveWallpaper = target;
                         await _wallpaperService.PersistLastActiveWallpaperIdAsync(target.Id);
                         return true;
@@ -749,9 +749,15 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 {
                     if (previousIndex > 0 && previousWallpaper != null)
                     {
-                        restored = await LaunchAndConfirmAsync(previousIndex);
-                        if (restored && !wasPlaying)
-                            restored = await _wallpaperService.PausePlaybackAsync();
+                        // Rejected Rust preloads keep the old slot and its pause reasons intact.
+                        restored = _wallpaperService.IsSupervised &&
+                            await _wallpaperService.IsReadyIpcAsync(previousIndex);
+                        if (!restored)
+                        {
+                            restored = await LaunchAndConfirmAsync(previousIndex);
+                            if (restored && !wasPlaying)
+                                restored = await _wallpaperService.PausePlaybackAsync();
+                        }
                     }
                     else if (!engineWasRunning)
                     {
@@ -780,7 +786,8 @@ public partial class DashboardViewModel : ObservableObject, IDisposable
                 }
 
                 mainVm.UpdateEngineStatus();
-                mainVm.IsPlaying = restored && mainVm.IsEngineRunning && wasPlaying;
+                mainVm.IsPlaying = restored && mainVm.IsEngineRunning && wasPlaying &&
+                    (_wallpaperService.ActiveSession?.IsPlaying ?? true);
                 IsPlaying = mainVm.IsPlaying;
             }
 

@@ -1,4 +1,3 @@
-mod preload;
 use preload::{Command, Ready, Slot};
 use std::{
     env,
@@ -10,6 +9,7 @@ use std::{
     sync::{Arc, Mutex, mpsc::TryRecvError},
     thread,
 };
+use turbo_media::preload;
 use turbo_render::{Gpu, Layout, Processor, device_error};
 use turbo_telemetry::Clock;
 use turbo_win::Host;

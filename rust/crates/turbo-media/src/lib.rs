@@ -1,6 +1,7 @@
 //! Media Foundation and bounded image readers. The sample stays alive through VideoProcessorBlt.
 pub mod audio;
 mod images;
+pub mod preload;
 use std::path::Path;
 
 use windows::{
@@ -18,6 +19,7 @@ struct CachedHevc {
     device: ID3D11Device,
     mft: IMFTransform,
     configured_size: (u32, u32),
+    input: IMFMediaType,
 }
 
 pub struct Runtime {
@@ -72,12 +74,23 @@ impl Runtime {
             if let Some(cached) = slot.as_mut() {
                 if &cached.device == device {
                     let _ = cached.mft.ProcessMessage(MFT_MESSAGE_COMMAND_FLUSH, 0);
-                    if cached.configured_size != size {
+                    if cached.configured_size != size
+                        || !cached
+                            .input
+                            .Compare(native, MF_ATTRIBUTES_MATCH_ALL_ITEMS)?
+                            .as_bool()
+                        || !native
+                            .Compare(&cached.input, MF_ATTRIBUTES_MATCH_ALL_ITEMS)?
+                            .as_bool()
+                    {
+                        // Invalidate before configuring so a failed output negotiation is retried.
+                        cached.configured_size = (0, 0);
                         cached.mft.SetInputType(0, native, 0)?;
                         select_nv12_output(&cached.mft)?;
                         let _ = cached
                             .mft
                             .ProcessMessage(MFT_MESSAGE_NOTIFY_BEGIN_STREAMING, 0);
+                        cached.input = native.clone();
                         cached.configured_size = size;
                     }
                     return Ok(cached.mft.clone());
@@ -130,6 +143,7 @@ impl Runtime {
                 device: device.clone(),
                 mft: mft.clone(),
                 configured_size: size,
+                input: native.clone(),
             });
             Ok(mft)
         }

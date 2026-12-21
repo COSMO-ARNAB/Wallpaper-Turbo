@@ -148,17 +148,26 @@ begin
   end;
 end;
 
-function InitializeUninstall: Boolean;
+function ConfirmEngineStopped: Boolean;
 begin
   Result := StopSupervisor;
+  if not Result then
+  begin
+    Log('Wallpaper Turbo supervisor shutdown failed.');
+    SuppressibleMsgBox('Wallpaper Turbo could not stop its background engine. Close Wallpaper Turbo or restart Windows, then try again.', mbError, MB_OK, IDOK);
+  end;
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := ConfirmEngineStopped;
 end;
 
 function InitializeSetup: Boolean;
 var
   Attempt: Integer;
 begin
-  Result := True;
-  Result := StopSupervisor;
+  Result := ConfirmEngineStopped;
   if not Result or not IsAppUpdate then Exit;
   for Attempt := 1 to 150 do
   begin

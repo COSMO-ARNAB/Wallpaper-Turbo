@@ -76,6 +76,7 @@ public class PresentationManagerTests
     public void MicaGlowChangesHueAndKeepsItsDarkGradientAcrossWallpaperSwitches()
     {
         var store = new FakeSettingsStore();
+        store.Save(new AppSettings { GlassBackdrop = "Mica" });
         var service = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
         using var presentation = new PresentationManager(service, store);
         string bluePath = Path.GetTempFileName();
@@ -365,7 +366,7 @@ public class PresentationManagerTests
         SimulateSessionStateChange(wallpaperService, activeSession);
 
         Assert.True(presentationManager.IsWallpaperVisible);
-        Assert.Equal(WindowBackdropMode.Tabbed, presentationManager.BackdropMode);
+        Assert.Equal(WindowBackdropMode.None, presentationManager.BackdropMode);
         Assert.Equal(UIMaterialMode.Glass, presentationManager.MaterialMode);
         Assert.True(propertyChangedCount >= 0);
 

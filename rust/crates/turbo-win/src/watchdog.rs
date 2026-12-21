@@ -119,10 +119,20 @@ unsafe extern "system" fn win_event_proc(
     _event_thread: u32,
     _event_time: u32,
 ) {
+    // Destroyed HWNDs may already be invalid. Only filter by event metadata.
+    if matches!(
+        event,
+        EVENT_OBJECT_LOCATIONCHANGE
+            | EVENT_OBJECT_DESTROY
+            | EVENT_OBJECT_HIDE
+            | EVENT_OBJECT_SHOW
+            | EVENT_OBJECT_CLOAKED
+            | EVENT_OBJECT_UNCLOAKED
+    ) && (id_object != OBJID_WINDOW.0 || hwnd.0.is_null())
+    {
+        return;
+    }
     if event == EVENT_OBJECT_LOCATIONCHANGE {
-        if id_object != OBJID_WINDOW.0 || hwnd.0.is_null() {
-            return;
-        }
         let fg = unsafe { GetForegroundWindow() };
         if fg != hwnd {
             return;
@@ -160,6 +170,8 @@ impl WinEventWatcher {
             (EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND),
             (EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_MOVESIZEEND),
             (EVENT_SYSTEM_MINIMIZESTART, EVENT_SYSTEM_MINIMIZEEND),
+            (EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE), // includes SHOW
+            (EVENT_OBJECT_CLOAKED, EVENT_OBJECT_UNCLOAKED),
             (EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_LOCATIONCHANGE),
         ];
         let mut hooks = Vec::with_capacity(ranges.len());

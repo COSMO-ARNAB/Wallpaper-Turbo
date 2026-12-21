@@ -40,13 +40,19 @@ impl Drop for Handle {
 }
 impl Handle {
     pub fn unique(key: &str, mutex: bool) -> Result<Self> {
+        Self::create(key, mutex, true)
+    }
+    pub fn auto_event(key: &str) -> Result<Self> {
+        Self::create(key, false, false)
+    }
+    fn create(key: &str, mutex: bool, manual: bool) -> Result<Self> {
         let s = wide(&name(key));
         unsafe {
             SetLastError(0);
             let raw = if mutex {
                 CreateMutexW(null(), 1, s.as_ptr())
             } else {
-                CreateEventW(null(), 1, 0, s.as_ptr())
+                CreateEventW(null(), manual.into(), 0, s.as_ptr())
             };
             let err = GetLastError();
             if raw.is_null() {

@@ -6,22 +6,29 @@ namespace WallpaperTurbo.Tests;
 
 public class ThemeResolverTests
 {
+    [Fact]
+    public void FreshSettingsAndMissingBackdropUseSolid()
+    {
+        Assert.Equal("None", new WallpaperTurbo.UI.Models.AppSettings().GlassBackdrop);
+        Assert.Equal(WindowBackdropMode.None, _sut.Resolve(new ThemeInputs(true, true)).BackdropMode);
+    }
+
     private readonly ThemeResolver _sut = new();
     private readonly IThemeResolver _sutViaInterface = new ThemeResolver();
 
     // -----------------------------------------------------------------
     // Mica -> Tabbed (4), Glass -> Transient (3), None -> None (1),
-    // Tabbed -> Tabbed, unknown -> Tabbed fallback (when visible)
+    // Tabbed -> Tabbed, unknown -> Solid fallback (when visible)
     // -----------------------------------------------------------------
     [Theory]
     [InlineData("Mica", WindowBackdropMode.Tabbed)]
     [InlineData("Glass", WindowBackdropMode.Transient)]
     [InlineData("None", WindowBackdropMode.None)]
     [InlineData("Tabbed", WindowBackdropMode.Tabbed)]
-    [InlineData("unknown", WindowBackdropMode.Tabbed)]
-    [InlineData("RandomValue", WindowBackdropMode.Tabbed)]
-    [InlineData("", WindowBackdropMode.Tabbed)]
-    [InlineData(" ", WindowBackdropMode.Tabbed)]
+    [InlineData("unknown", WindowBackdropMode.None)]
+    [InlineData("RandomValue", WindowBackdropMode.None)]
+    [InlineData("", WindowBackdropMode.None)]
+    [InlineData(" ", WindowBackdropMode.None)]
     public void Resolve_Visible_Maps_BackdropPreference_To_Expected_Mode(string preference, WindowBackdropMode expected)
     {
         var inputs = new ThemeInputs(IsActive: true, IsPlaying: true, BackdropPreference: preference, GlassOpacity: 0.40);
@@ -39,7 +46,7 @@ public class ThemeResolverTests
     }
 
     // -----------------------------------------------------------------
-    // Case insensitivity (mica/MICA) and null -> Mica default
+    // Case insensitivity (mica/MICA) and null -> Solid default
     // -----------------------------------------------------------------
     [Theory]
     [InlineData("mica", WindowBackdropMode.Tabbed)]
@@ -63,27 +70,27 @@ public class ThemeResolverTests
     }
 
     [Fact]
-    public void Resolve_Null_BackdropPreference_Defaults_To_Mica_Tabbed()
+    public void Resolve_Null_BackdropPreference_Defaults_To_Solid()
     {
         var inputs = new ThemeInputs(IsActive: true, IsPlaying: true, BackdropPreference: null!, GlassOpacity: 0.40);
 
         var result = _sut.Resolve(inputs);
 
-        Assert.Equal(WindowBackdropMode.Tabbed, result.BackdropMode);
-        Assert.Equal(4, (int)result.BackdropMode);
+        Assert.Equal(WindowBackdropMode.None, result.BackdropMode);
+        Assert.Equal(1, (int)result.BackdropMode);
         Assert.True(result.IsWallpaperVisible);
         Assert.Equal(UIMaterialMode.Glass, result.MaterialMode);
         Assert.Equal(0.40, result.OverlayOpacity);
     }
 
     [Fact]
-    public void Resolve_Null_BackdropPreference_Via_Interface_Defaults_To_Tabbed()
+    public void Resolve_Null_BackdropPreference_Via_Interface_Defaults_To_Solid()
     {
         var inputs = new ThemeInputs(true, true, null!, 0.40);
 
         var result = _sutViaInterface.Resolve(inputs);
 
-        Assert.Equal(WindowBackdropMode.Tabbed, result.BackdropMode);
+        Assert.Equal(WindowBackdropMode.None, result.BackdropMode);
     }
 
     // -----------------------------------------------------------------

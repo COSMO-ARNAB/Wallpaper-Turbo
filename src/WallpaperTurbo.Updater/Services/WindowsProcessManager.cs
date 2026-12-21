@@ -18,8 +18,7 @@ public sealed class WindowsProcessManager : IProcessManager
 
     public async Task<bool> ShutdownOtherProcessesGracefullyAsync(int timeoutMilliseconds)
     {
-        if (!await Task.Run(() => WallpaperTurbo.Core.Services.EngineLifetime.DisarmAndWait(timeoutMilliseconds)))
-            return false;
+        bool disarmed = await Task.Run(() => WallpaperTurbo.Core.Services.EngineLifetime.DisarmAndWait(timeoutMilliseconds));
 
         // The engine is headless. Use its existing --stop protocol first.
         try
@@ -35,7 +34,7 @@ public sealed class WindowsProcessManager : IProcessManager
         {
             using var current = Process.GetCurrentProcess();
             var success = true;
-            foreach (var name in new[] { "WallpaperTurbo.AppRunner", "turbo-daemon" })
+            foreach (var name in new[] { "turbo-supervisor", "WallpaperTurbo.AppRunner", "turbo-daemon" })
             foreach (var process in Process.GetProcessesByName(name))
             {
                 using (process)
@@ -45,6 +44,9 @@ public sealed class WindowsProcessManager : IProcessManager
                         if (process.HasExited || process.SessionId != current.SessionId)
                             continue;
 
+                        // Stop the owner first so a child termination cannot trigger rollback.
+                        if (name == "turbo-supervisor" && !disarmed)
+                            Debug.WriteLine("Graceful supervisor stop timed out.");
                         process.Kill();
                         process.WaitForExit(2000);
                         process.Refresh();
@@ -58,7 +60,7 @@ public sealed class WindowsProcessManager : IProcessManager
                     }
                 }
             }
-            return success;
+            return success && !WallpaperTurbo.Core.Services.EngineLifetime.Supervised;
         });
     }
 

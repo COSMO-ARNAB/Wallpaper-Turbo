@@ -274,7 +274,7 @@ pub fn evaluate_visibility(input: &VisibilityInput<'_>) -> VisibilityDecision {
     // Maximized mode — Fast path: foreground window.
     if let Some(fg) = input.foreground {
         if is_candidate_active(&fg, input.own_pid) {
-            if fg.is_zoomed {
+            if fg.is_zoomed && fg.on_target_monitor {
                 return VisibilityDecision::Obscured("fast-zoomed");
             }
             if fg.pid != input.excluded_pid {

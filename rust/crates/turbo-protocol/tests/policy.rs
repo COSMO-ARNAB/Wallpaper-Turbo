@@ -238,6 +238,26 @@ fn visibility_maximized_distinguishes_zoomed_excluded_pid_and_z_order() {
         VisibilityDecision::Visible
     );
 
+    // Foreground zoom on another output must still allow the local Z-order walk.
+    let mut local = normal_window(41);
+    local.is_zoomed = true;
+    for (windows, expected) in [
+        (&[bg_max][..], VisibilityDecision::Visible),
+        (
+            &[bg_max, local][..],
+            VisibilityDecision::Obscured("slow-zoomed"),
+        ),
+    ] {
+        assert_eq!(
+            evaluate_visibility(&VisibilityInput {
+                foreground: Some(bg_max),
+                z_order: windows,
+                ..input
+            }),
+            expected
+        );
+    }
+
     // Cloaked or transparent overlay covering full screen -> ignored.
     let mut overlay = normal_window(50);
     overlay.rect = Some(screen());

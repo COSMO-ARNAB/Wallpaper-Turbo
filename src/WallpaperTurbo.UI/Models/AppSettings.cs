@@ -30,6 +30,8 @@ public class AppSettings
         set => _arrangement = value is "span" or "per-monitor" ? value : "duplicate";
     }
 
+    public System.Collections.Generic.Dictionary<string, string> MonitorWallpapers { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     [JsonExtensionData]
     public System.Collections.Generic.Dictionary<string, JsonElement>? ExtraSettings { get; set; }
     public bool MuteAudio { get; set; } = true;
@@ -47,7 +49,8 @@ public class AppSettings
 
     public bool RememberLastWallpaper { get; set; } = true;
 
-    public string GlassBackdrop { get; set; } = "Mica";
+    public const string DefaultGlassBackdrop = "None"; // Solid in the settings UI.
+    public string GlassBackdrop { get; set; } = DefaultGlassBackdrop;
     [JsonIgnore]
     public double GlassOpacity
     {

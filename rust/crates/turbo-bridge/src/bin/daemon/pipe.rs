@@ -17,7 +17,6 @@ use windows_sys::Win32::{
 pub struct Request {
     pub line: String,
     pub reply: Sender<Option<String>>,
-    pub flushed: Receiver<()>,
 }
 fn create(name: &str) -> Result<File> {
     unsafe {
@@ -103,22 +102,13 @@ pub fn serve(name: &str) -> Result<Receiver<Request>> {
                 && !line.is_empty()
             {
                 let (reply, answer) = mpsc::channel();
-                let (done, flushed) = mpsc::channel();
-                if tx
-                    .send(Request {
-                        line,
-                        reply,
-                        flushed,
-                    })
-                    .is_err()
-                {
+                if tx.send(Request { line, reply }).is_err() {
                     break;
                 }
                 PostThreadMessageW(tid, WM_APP + 1, 0, 0);
                 if let Ok(Some(out)) = answer.recv() {
                     if pipe.write_all(out.as_bytes()).is_ok() {
                         FlushFileBuffers(h);
-                        let _ = done.send(());
                     }
                 }
             }

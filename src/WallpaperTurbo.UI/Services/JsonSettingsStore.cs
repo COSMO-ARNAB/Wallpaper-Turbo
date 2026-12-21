@@ -128,6 +128,7 @@ public class JsonSettingsStore : ISettingsStore
             ExtraSettings = source.ExtraSettings == null ? null : new(source.ExtraSettings),
             WallpaperVolume = source.WallpaperVolume,
             DisplayArrangement = source.DisplayArrangement,
+            MonitorWallpapers = new(source.MonitorWallpapers ?? new(), StringComparer.OrdinalIgnoreCase),
             AutoMuteConcurrent = source.AutoMuteConcurrent,
             Language = source.Language,
             PerformanceMode = source.PerformanceMode,

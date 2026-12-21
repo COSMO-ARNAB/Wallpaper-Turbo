@@ -481,6 +481,32 @@
                                             <ComboBoxItem Tag="per-monitor" Content="Per monitor"/>
                                         </ComboBox>
                                     </HeaderedContentControl>
+                                    <StackPanel IsVisibleChanged="MonitorChoicesVisibilityChanged">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Setter Property="Visibility" Value="Collapsed"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DisplayArrangement}" Value="per-monitor">
+                                                        <Setter Property="Visibility" Value="Visible"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <ItemsControl ItemsSource="{Binding MonitorRows}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <HeaderedContentControl Header="{Binding Label}" Style="{StaticResource PlaybackRow}" BorderThickness="0,1,0,0">
+                                                        <ComboBox Style="{StaticResource SettingsCombo}" Width="184"
+                                                                  AutomationProperties.Name="{Binding Label}" ItemsSource="{Binding Choices}"
+                                                                  DisplayMemberPath="Title" SelectedValuePath="Id"
+                                                                  SelectedValue="{Binding Selected, Mode=TwoWay}"/>
+                                                    </HeaderedContentControl>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Style="{StaticResource SettingsDetail}" Margin="16,0,16,8" TextWrapping="Wrap"
+                                                   Text="Only the main wallpaper plays audio. Choose Follow main wallpaper to remove an assignment."/>
+                                    </StackPanel>
                                     <HeaderedContentControl Header="Wallpaper volume" Style="{StaticResource PlaybackRow}" BorderThickness="0,1,0,0">
                                         <StackPanel Orientation="Horizontal">
                                             <Slider x:Name="WallpaperVolume" Width="126" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"

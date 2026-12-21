@@ -42,7 +42,7 @@ public partial class PresentationManager : ObservableObject, IDisposable
     private bool _useHyperGlass;
 
     [ObservableProperty]
-    private WindowBackdropMode _backdropMode = WindowBackdropMode.Mica;
+    private WindowBackdropMode _backdropMode = WindowBackdropMode.None;
 
     [ObservableProperty]
     private UIMaterialMode _materialMode = UIMaterialMode.Solid;
@@ -109,7 +109,7 @@ public partial class PresentationManager : ObservableObject, IDisposable
         var inputs = new ThemeInputs(
             IsActive: session?.IsActive ?? false,
             IsPlaying: session?.IsPlaying ?? false,
-            BackdropPreference: settings.GlassBackdrop ?? "Mica",
+            BackdropPreference: settings.GlassBackdrop ?? AppSettings.DefaultGlassBackdrop,
             GlassOpacity: settings.GlassOpacity / 100.0);
 
         ThemeResult result = _themeResolver.Resolve(inputs);

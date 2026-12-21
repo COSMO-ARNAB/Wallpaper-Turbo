@@ -43,7 +43,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private string _selectedTheme = "System";
     [ObservableProperty] private string _selectedLayout = "Minimal";
-    [ObservableProperty] private string _selectedGlassBackdrop = "Mica";
+    [ObservableProperty] private string _selectedGlassBackdrop = AppSettings.DefaultGlassBackdrop;
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PreviewTintOpacity))]
     private int _selectedGlassOpacityPercent = 40;
@@ -183,7 +183,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
 
     private static string NormalizeGlassBackdrop(string? backdrop)
     {
-        if (string.IsNullOrWhiteSpace(backdrop)) return "Mica";
+        if (string.IsNullOrWhiteSpace(backdrop)) return AppSettings.DefaultGlassBackdrop;
         if (string.Equals(backdrop, "Glass", StringComparison.OrdinalIgnoreCase)) return "Acrylic";
         return string.Equals(backdrop, "HyperGlass", StringComparison.OrdinalIgnoreCase)
             ? "Glass"
@@ -196,6 +196,66 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     partial void OnDisplayArrangementChanged(string value)
     {
         if (!string.IsNullOrEmpty(value)) SavePlaybackOptions(nameof(AppSettings.DisplayArrangement));
+    }
+
+    public sealed record WallpaperChoice(string Id, string Title);
+
+    public sealed class MonitorRow : ObservableObject
+    {
+        public string Label { get; }
+        public WallpaperChoice[] Choices { get; }
+        private readonly Action<string> _save;
+        private string _selected;
+
+        public MonitorRow(string label, WallpaperChoice[] choices, string selected, Action<string> save)
+        {
+            Label = label;
+            Choices = choices;
+            _selected = selected;
+            _save = save;
+        }
+
+        public string Selected
+        {
+            get => _selected;
+            set
+            {
+                if (value != null && SetProperty(ref _selected, value)) _save(value);
+            }
+        }
+    }
+
+    public ObservableCollection<MonitorRow> MonitorRows { get; } = new();
+    private int _monitorGeneration;
+
+    internal async Task LoadMonitorRowsAsync()
+    {
+        int generation = ++_monitorGeneration;
+        if (_disposed || DisplayArrangement != "per-monitor") return;
+        var entries = await _wallpaperService.GetWallpapersAsync();
+        if (_disposed || generation != _monitorGeneration || DisplayArrangement != "per-monitor") return;
+        var choices = entries.Where(w => !string.IsNullOrWhiteSpace(w.Id))
+            .Select(w => new WallpaperChoice(w.Id, w.Title))
+            .Prepend(new WallpaperChoice("", "Follow main wallpaper")).ToArray();
+        var saved = _settingsStore.Load().MonitorWallpapers;
+        MonitorRows.Clear();
+        foreach (var monitor in WallpaperTurbo.Core.Display.MonitorManager.GetMonitors())
+        {
+            string device = monitor.DeviceName;
+            string label = $"{device.Split('\\').Last()} · {monitor.Width} × {monitor.Height}";
+            string id = saved != null && saved.TryGetValue(device, out var pin) ? pin : "";
+            var current = choices.FirstOrDefault(c => string.Equals(c.Id, id, StringComparison.OrdinalIgnoreCase)) ?? choices[0];
+            MonitorRows.Add(new MonitorRow(label, choices, current.Id, value =>
+            {
+                if (_disposed || _isSyncing || generation != _monitorGeneration) return;
+                var settings = _settingsStore.Load();
+                settings.MonitorWallpapers ??= new(StringComparer.OrdinalIgnoreCase);
+                if (value.Length == 0) settings.MonitorWallpapers.Remove(device);
+                else settings.MonitorWallpapers[device] = value;
+                _settingsStore.Save(settings);
+                if (UseRustEngine) _ = _wallpaperService.SyncBridgeOptionsAsync(settings, nameof(AppSettings.DisplayArrangement));
+            }));
+        }
     }
 
     private void SavePlaybackOptions(string? changed = null)
@@ -506,24 +566,39 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             string logDir = overrideLogDir ?? Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "WallpaperTurbo", "Logs");
-            string localLog = Path.Combine(logDir, "wallpaper.log");
-
-            if (File.Exists(localLog))
+            var root = Directory.GetParent(Path.TrimEndingDirectorySeparator(logDir))?.FullName ?? logDir;
+            var sections = new System.Collections.Generic.List<string>();
+            foreach (var path in new[] {
+                Path.Combine(logDir, "wallpaper.log"),
+                Path.Combine(root, "daemon-error.log"),
+                Path.Combine(root, "bridge-fault.json")
+            })
             {
-                var lines = new System.Collections.Generic.List<string>();
-                using (var fs = new FileStream(localLog, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                using (var sr = new StreamReader(fs))
+                if (!File.Exists(path)) continue;
+                var name = Path.GetFileName(path);
+                try
                 {
-                    string? line;
-                    while ((line = sr.ReadLine()) != null)
+                    using var stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                        FileShare.ReadWrite | FileShare.Delete);
+                    using var reader = new StreamReader(stream);
+                    var tail = new System.Collections.Generic.Queue<string>(15);
+                    while (reader.ReadLine() is { } line)
                     {
-                        lines.Add(line);
+                        if (tail.Count == 15) tail.Dequeue();
+                        tail.Enqueue(line);
                     }
+                    var text = string.Join(Environment.NewLine, tail);
+                    sections.Add(name == "wallpaper.log" ? text : $"[{name}]{Environment.NewLine}{text}");
                 }
-                return string.Join(Environment.NewLine, lines.TakeLast(15));
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    sections.Add($"Error reading log file [{name}]: {ex.Message}");
+                }
             }
 
-            return "AppRunner engine log file (wallpaper.log) not generated yet. Start wallpaper to dump logs.";
+            return sections.Count > 0
+                ? string.Join(Environment.NewLine, sections)
+                : "AppRunner engine log file (wallpaper.log) not generated yet. Start wallpaper to dump logs.";
         }
         catch (Exception ex)
         {
@@ -541,7 +616,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private async Task ResetAllSettingsAsync()
     {
         // Reset via settings store
-        var defaultSettings = new AppSettings(); // Theme: Dark, Layout: Minimal, GlassBackdrop: Mica, PauseOnMaximized: true, MuteAudio: true
+        var defaultSettings = new AppSettings();
 
         _isSyncing = true;
         try

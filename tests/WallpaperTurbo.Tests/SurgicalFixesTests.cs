@@ -421,7 +421,7 @@ public class SurgicalFixesTests
 
         Assert.True(vm.UseHardwareAcceleration);
         Assert.False(wallpaperService.UseSoftwareDecoding);
-        Assert.Equal("Mica", vm.SelectedGlassBackdrop);
+        Assert.Equal("None", vm.SelectedGlassBackdrop);
         Assert.Equal("Minimal", vm.SelectedLayout);
         Assert.Equal(LayoutMode.Minimal, layoutHostVm.CurrentLayout);
         Assert.Equal(LayoutMode.Minimal, layoutStore.SavedLayout);

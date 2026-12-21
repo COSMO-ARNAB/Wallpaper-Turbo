@@ -1075,26 +1075,11 @@ public partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            var list = await _wallpaperService.GetWallpapersAsync();
-            int index = list.FindIndex(x => x.Id == wp.Id) + 1;
-            if (index > 0)
+            // Use the same first-frame confirmation and rollback as a library selection.
+            if (await _dashboardViewModel.ApplyWallpaperAsync(wp, forceFreshLaunch: true))
             {
-                var settings = _settingsStore.Load();
-                bool pause = settings.PauseOnMaximized;
-
-                // Stop any current playback first for clean transition
-                if (IsEngineRunning && !await _wallpaperService.StopPlaybackAsync())
-                    return;
-
-                if (!await _wallpaperService.LaunchWallpaperAsync(index, pause ? "Maximized" : "None", forceFreshLaunch: true))
-                    return;
-
-                // Refresh library selections in view models
                 await _dashboardViewModel.LoadLibraryAsync();
                 await _libraryViewModel.LoadLibraryAsync();
-
-                UpdateEngineStatus();
-                SetActiveWallpaperInfo(wp.Title, $"{wp.Resolution} • {wp.Fps}");
             }
         }
         catch (Exception ex)

@@ -137,6 +137,26 @@ public class HybridEngineTests
     }
 
     [Fact]
+    public void MonitorAssignmentsPersistByDeviceWithoutSharingMutableSettings()
+    {
+        var path = Path.GetTempFileName();
+        try
+        {
+            var store = new JsonSettingsStore(path);
+            var settings = store.Load();
+            settings.DisplayArrangement = "per-monitor";
+            settings.MonitorWallpapers[@"\\.\DISPLAY2"] = "wallpaper-b";
+            store.Save(settings);
+            settings.MonitorWallpapers.Clear();
+            Assert.Equal("wallpaper-b", store.Load().MonitorWallpapers[@"\\.\display2"]);
+            var saved = new JsonSettingsStore(path).Load();
+            Assert.Equal("per-monitor", saved.DisplayArrangement);
+            Assert.Equal("wallpaper-b", saved.MonitorWallpapers[@"\\.\DISPLAY2"]);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void RustRequiresExplicitOptInAndSurvivesStoreCloning()
     {
         var path = Path.GetTempFileName();

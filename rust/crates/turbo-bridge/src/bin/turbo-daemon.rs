@@ -1,4 +1,6 @@
 #![windows_subsystem = "windows"]
+#[path = "daemon/outputs.rs"]
+mod outputs;
 #[path = "daemon/pipe.rs"]
 mod pipe;
 use serde_json::json;
@@ -8,7 +10,11 @@ use std::{
     time::{Duration, Instant},
 };
 use turbo_bridge::*;
-use turbo_media::{Frame, Movie, Runtime, audio::AudioEngine};
+use turbo_media::{
+    Runtime,
+    audio::AudioEngine,
+    preload::{Command, Ready as Frame, Slot, Worker},
+};
 use turbo_protocol::{
     Action, Failure,
     audio::{audio_sync_wait_ns, parse_audio_auto_mute_command, parse_volume_command},
@@ -34,6 +40,7 @@ use windows_sys::Win32::System::{ProcessStatus::EmptyWorkingSet, Threading::GetC
 
 const GRACE_PERIOD: Duration = Duration::from_secs(3);
 
+#[derive(Clone)]
 struct Session {
     index: i32,
     entry: Entry,
@@ -183,6 +190,17 @@ fn trim_working_set() {
     }
 }
 fn main() {
+    // The remux child must never own a desktop window, engine mutex or active state.
+    let mut args = env::args_os().skip(1);
+    if args.next().as_deref() == Some(std::ffi::OsStr::new("--internal-remux")) {
+        let (Some(input), Some(output), None) = (args.next(), args.next(), args.next()) else {
+            process::exit(2)
+        };
+        if turbo_media::remux(input.as_ref(), output.as_ref()).is_err() {
+            process::exit(42)
+        }
+        return;
+    }
     if flag("--stop") {
         if Handle::signal(&name(STOP)).is_err() {
             process::exit(1);
@@ -191,11 +209,15 @@ fn main() {
     }
     if let Err(e) = run() {
         let _ = fs::write(root().join("daemon-error.log"), format!("{} {e}", now()));
-        process::exit(if e.is::<turbo_media::UnsupportedMedia>() {
-            42
-        } else {
-            1
-        });
+        process::exit(
+            if e.is::<turbo_media::UnsupportedMedia>()
+                || e.to_string().starts_with("unsupported_media:")
+            {
+                42
+            } else {
+                1
+            },
+        );
     }
 }
 fn run() -> Result<()> {
@@ -300,8 +322,74 @@ fn run() -> Result<()> {
         s.publish(false)?;
     }
 }
+fn transition(
+    host: &MultiHost,
+    gpu: &Gpu,
+    old: &[Processor],
+    new: &[Processor],
+    frames: (&Frame, &Frame),
+    tracks: &outputs::Tracks,
+    animate: bool,
+) -> Result<()> {
+    let (a, b) = frames;
+    let pixels = host
+        .outputs
+        .iter()
+        .map(|o| u64::from(o.target.width) * u64::from(o.target.height))
+        .sum();
+    if animate && gpu.can_fade_pixels(pixels) {
+        let layers = old
+            .iter()
+            .zip(new)
+            .zip(tracks)
+            .filter_map(|(pair, track)| track.is_none().then_some(pair))
+            .map(|(prev, next)| {
+                next.prepare_fade(gpu, (prev, &a.texture, a.slice), (&b.texture, b.slice))
+            })
+            .collect::<std::result::Result<Vec<_>, _>>();
+        // Shader or allocation failure falls back to a cut, never to a dead daemon.
+        if let Ok(layers) = layers {
+            let start = Instant::now();
+            let duration = Duration::from_millis(300);
+            while start.elapsed() < duration {
+                let elapsed = start.elapsed();
+                let alpha = elapsed.as_secs_f32() / duration.as_secs_f32();
+                for layer in &layers {
+                    layer.draw(gpu, alpha)?;
+                }
+                if !host.wait_for_command(
+                    start + (elapsed + Duration::from_micros(16667)).min(duration),
+                ) {
+                    turbo_win::request_rebuild();
+                    return Err("desktop interrupted during fade".into());
+                }
+                if turbo_win::has_pending_system_events() {
+                    break;
+                }
+            }
+        }
+    }
+    for (next, track) in new.iter().zip(tracks) {
+        if track.is_none() {
+            next.present(&b.texture, b.slice)?;
+        }
+    }
+    Ok(())
+}
+
+fn receive(slot: &Slot) -> Result<Option<Frame>> {
+    Ok(slot.frames.recv_timeout(Duration::from_secs(8))??)
+}
+
+struct Pending {
+    slot: Slot,
+    entry: Entry,
+    request: pipe::Request,
+    expires: Instant,
+}
+
 fn play(
-    rt: &Runtime,
+    _rt: &Runtime,
     s: &mut Session,
     requests: &Receiver<pipe::Request>,
     reached_ready: &mut bool,
@@ -317,22 +405,32 @@ fn play(
     let _win_events = WinEventWatcher::install();
     let descriptors: Vec<MonitorDescriptor> = host.outputs.iter().map(to_descriptor).collect();
     s.monitor_count = host.outputs.len();
-    let gpu = Gpu::open_for_multi(&host, "auto")?;
-    let mut movie = Movie::open(rt, &gpu.device, &s.entry.path, s.software, s.position)?;
+    let preference = value("--gpu")
+        .or_else(|| env::var("WT_BRIDGE_GPU").ok())
+        .unwrap_or_else(|| "auto".into())
+        .to_ascii_lowercase();
+    let gpu = Gpu::open_for_multi(&host, &preference)?;
+    let workers = [
+        Worker::start(gpu.device.clone(), s.software),
+        Worker::start(gpu.device.clone(), s.software),
+    ];
+    let mut active = 0;
+    let mut movie = workers[active].open(s.index as usize, s.entry.path.clone(), s.position)?;
+    let mut visible = receive(&movie)?.ok_or("unsupported_media: empty source")?;
     let mut renderers: Vec<Processor> = host
         .outputs
         .iter()
         .map(|output| {
             let (src, dst) =
-                monitor_crop(movie.size, output, &descriptors, s.arrangement, s.layout);
-            Processor::new_for_output(&gpu, output, movie.size, movie.rate, src, dst)
+                monitor_crop(visible.size, output, &descriptors, s.arrangement, s.layout);
+            Processor::new_for_output(&gpu, output, visible.size, visible.rate, src, dst)
         })
         .collect::<std::result::Result<Vec<_>, _>>()?;
     let mut monitor_obscured = vec![false; renderers.len()];
-    let mut visible = movie.read()?.ok_or("empty source")?;
-    for renderer in &renderers {
-        renderer.present(&visible.texture, visible.slice)?;
-    }
+
+    let mut tracks = outputs::prepare(&gpu, &host, &descriptors, &renderers, s, s.arrangement)?;
+    outputs::present(&renderers, &tracks, &visible)?;
+    movie.request(Command::Presented)?;
     host.reveal_all()?;
     let mut audio = AudioEngine::open(
         &s.entry.path,
@@ -361,23 +459,55 @@ fn play(
     let mut grace_checked = false;
     let mut queued: Option<Frame> = None;
     let mut sleep_at_end = false;
+    let mut pending: Option<Pending> = None;
     loop {
-        if let Ok(request) = requests.try_recv() {
+        // The pipe holds one reply open. Keep pumping A and system events while B decodes.
+        let mut prepared = None;
+        let request = if let Some(job) = pending.as_ref() {
+            match job.slot.frames.try_recv() {
+                Err(std::sync::mpsc::TryRecvError::Empty) if Instant::now() < job.expires => None,
+                result => {
+                    let job = pending.take().unwrap();
+                    match result {
+                        Ok(Ok(Some(first))) if Instant::now() < job.expires => {
+                            prepared = Some((job.slot, job.entry, first));
+                            Some(job.request)
+                        }
+                        _ => {
+                            let _ = job
+                                .request
+                                .reply
+                                .send(Some("error: failed to preload wallpaper\r\n".into()));
+                            None
+                        }
+                    }
+                }
+            }
+        } else {
+            requests.try_recv().ok()
+        };
+        if let Some(request) = request {
             let line = request.line.trim();
-            let mut rollback = None;
+            let mut loading = None;
             let response = if line.eq_ignore_ascii_case("capabilities") {
                 Some("v1 telemetry power-policy arrangement audio\r\n".to_owned())
             } else if line.eq_ignore_ascii_case("telemetry") {
                 let presented = renderers
-                    .first()
+                    .iter()
                     .map(|r| r.count())
-                    .transpose()?
+                    .collect::<std::result::Result<Vec<_>, _>>()?
+                    .into_iter()
+                    .max()
                     .unwrap_or(0);
                 let (vram_local_bytes, vram_shared_bytes) = gpu.video_memory_usage();
                 Some(format!(
                     "{}\r\n",
                     json!({
                         "engine": "rust",
+                        "pid": process::id(),
+                        "adapter_luid":gpu.luid,
+                        "unified_memory":gpu.unified_memory,
+                        "attached": host.is_parent_valid() && env::var_os("WT_PHASE5_PREVIEW").is_none(),
                         "presented": presented,
                         "position": s.position,
                         "paused": s.policy.is_paused(),
@@ -385,6 +515,7 @@ fn play(
                         "pause_mode": s.policy.mode.as_wire(),
                         "arrangement": s.arrangement.as_str(),
                         "monitors": host.outputs.len(),
+                        "assignments": descriptors.iter().zip(&tracks).map(|(out,track)|json!({"device":out.device_name,"id":track.as_ref().map_or(&s.entry.id,|t|&t.id)})).collect::<Vec<_>>(),
                         "monitors_obscured": monitor_obscured.iter().filter(|&&b| b).count(),
                         "recoveries": s.recoveries,
                         "vram_local_bytes": vram_local_bytes,
@@ -412,7 +543,6 @@ fn play(
                         s.policy.set_battery_saver_enabled(enabled);
                         s.policy.update_power(pwr.on_battery, pwr.os_battery_saver);
                         if !was_paused && s.policy.is_paused() {
-                            queued = None;
                             audio.set_paused(true, s.position);
                             trim_working_set();
                         } else if was_paused && !s.policy.is_paused() {
@@ -447,40 +577,35 @@ fn play(
             } else if let Some(parsed) = parse_arrangement_command(line) {
                 match parsed {
                     Ok(arr) => {
-                        let mut rebuilt = Vec::with_capacity(renderers.len());
-                        let mut err = None;
-                        for (renderer, output) in renderers.iter().zip(host.outputs.iter()) {
-                            let (src, dst) =
-                                monitor_crop(movie.size, output, &descriptors, arr, s.layout);
-                            match renderer.replacement_bounds(
-                                &gpu,
-                                (output.target.width, output.target.height),
-                                movie.size,
-                                movie.rate,
-                                src,
-                                dst,
-                            ) {
-                                Ok(next) => {
-                                    if let Err(e) = next.present(&visible.texture, visible.slice) {
-                                        err = Some(e.to_string());
-                                        break;
-                                    }
-                                    rebuilt.push(next);
-                                }
-                                Err(e) => {
-                                    err = Some(e.to_string());
-                                    break;
-                                }
+                        let result = (|| -> Result<()> {
+                            let mut rebuilt = Vec::with_capacity(renderers.len());
+                            for (renderer, output) in renderers.iter().zip(&host.outputs) {
+                                let (src, dst) =
+                                    monitor_crop(visible.size, output, &descriptors, arr, s.layout);
+                                rebuilt.push(renderer.replacement_bounds(
+                                    &gpu,
+                                    (output.target.width, output.target.height),
+                                    visible.size,
+                                    visible.rate,
+                                    src,
+                                    dst,
+                                )?);
                             }
-                        }
-                        if let Some(msg) = err {
-                            Some(format!("error: {msg}\r\n"))
-                        } else {
+                            let next =
+                                outputs::prepare(&gpu, &host, &descriptors, &rebuilt, s, arr)?;
+                            if let Err(e) = outputs::present(&rebuilt, &next, &visible) {
+                                let _ = outputs::present(&renderers, &tracks, &visible);
+                                return Err(e);
+                            }
+                            tracks = next;
                             renderers = rebuilt;
                             s.arrangement = arr;
-                            let _ = s.publish(true);
-                            Some("success\r\n".to_owned())
-                        }
+                            s.publish(true)
+                        })();
+                        Some(match result {
+                            Ok(()) => "success\r\n".to_owned(),
+                            Err(e) => format!("error: {e}\r\n"),
+                        })
                     }
                     Err(bad) => Some(format!("error: invalid arrangement: {bad}\r\n")),
                 }
@@ -494,7 +619,7 @@ fn play(
                         }
                         Action::Pause => {
                             s.policy.set_host_paused(true);
-                            queued = None;
+
                             trim_working_set();
                         }
                         Action::Play => {
@@ -534,7 +659,7 @@ fn play(
                             let mut rebuilt = Vec::with_capacity(renderers.len());
                             for (renderer, output) in renderers.iter().zip(host.outputs.iter()) {
                                 let (src, dst) = monitor_crop(
-                                    movie.size,
+                                    visible.size,
                                     output,
                                     &descriptors,
                                     s.arrangement,
@@ -544,43 +669,48 @@ fn play(
                                     .replacement_bounds(
                                         &gpu,
                                         (output.target.width, output.target.height),
-                                        movie.size,
-                                        movie.rate,
+                                        visible.size,
+                                        visible.rate,
                                         src,
                                         dst,
                                     )
                                     .map_err(|e| Failure::Other(e.to_string()))?;
-                                replacement
-                                    .present(&visible.texture, visible.slice)
-                                    .map_err(|e| Failure::Other(e.to_string()))?;
                                 rebuilt.push(replacement);
                             }
+                            outputs::present(&rebuilt, &tracks, &visible)
+                                .map_err(|e| Failure::Other(e.to_string()))?;
                             renderers = rebuilt;
                             s.layout = v;
                         }
                         Action::Swap(n) => {
-                            let list = library().map_err(|_| Failure::ManifestReload)?;
-                            if n < 1 || n as usize > list.len() {
-                                return Err(Failure::IndexRange(list.len()));
-                            }
-                            let entry = list.into_iter().nth(n as usize - 1).unwrap();
-                            if !entry.path.is_file() {
-                                return Err(Failure::MissingVideo(
-                                    entry.path.display().to_string(),
-                                ));
-                            }
-                            rollback = Some(entry.id.clone());
-                            let mut incoming =
-                                Movie::open(rt, &gpu.device, &entry.path, s.software, 0)
-                                    .map_err(|e| Failure::Swap(e.to_string()))?;
-                            let first = incoming
-                                .read()
-                                .map_err(|e| Failure::Swap(e.to_string()))?
-                                .ok_or(Failure::NoSessions)?;
+                            let Some((incoming, entry, first)) = prepared.take() else {
+                                let list = library().map_err(|_| Failure::ManifestReload)?;
+                                if n < 1 || n as usize > list.len() {
+                                    return Err(Failure::IndexRange(list.len()));
+                                }
+                                let entry = list.into_iter().nth(n as usize - 1).unwrap();
+                                if !entry.path.is_file() {
+                                    return Err(Failure::MissingVideo(
+                                        entry.path.display().to_string(),
+                                    ));
+                                }
+                                let tid = unsafe {
+                                    windows_sys::Win32::System::Threading::GetCurrentThreadId()
+                                };
+                                let wake = Box::new(move || unsafe {
+                                    use windows_sys::Win32::UI::WindowsAndMessaging::*;
+                                    PostThreadMessageW(tid, WM_APP + 1, 0, 0);
+                                });
+                                let slot = workers[1 - active]
+                                    .open_notified(n as usize, entry.path.clone(), 0, Some(wake))
+                                    .map_err(|e| Failure::Swap(e.into()))?;
+                                loading = Some((slot, entry));
+                                return Ok(());
+                            };
                             let mut rebuilt = Vec::with_capacity(renderers.len());
                             for (renderer, output) in renderers.iter().zip(host.outputs.iter()) {
                                 let (src, dst) = monitor_crop(
-                                    incoming.size,
+                                    first.size,
                                     output,
                                     &descriptors,
                                     s.arrangement,
@@ -590,26 +720,43 @@ fn play(
                                     .replacement_bounds(
                                         &gpu,
                                         (output.target.width, output.target.height),
-                                        incoming.size,
-                                        incoming.rate,
+                                        first.size,
+                                        first.rate,
                                         src,
                                         dst,
                                     )
                                     .map_err(|e| Failure::Swap(e.to_string()))?;
-                                next.present(&first.texture, first.slice)
-                                    .map_err(|e| Failure::Swap(e.to_string()))?;
                                 rebuilt.push(next);
                             }
-                            rollback = None;
-                            s.index = n;
-                            s.layout = entry.layout;
-                            s.entry = entry;
-                            s.policy.on_swap_started();
+                            let mut candidate = s.clone();
+                            candidate.index = n;
+                            candidate.entry = entry;
+                            candidate.layout = candidate.entry.layout;
+                            candidate.policy.on_swap_started();
+                            candidate.position = first.pts;
+                            if let Err(err) = transition(
+                                &host,
+                                &gpu,
+                                &renderers,
+                                &rebuilt,
+                                (&visible, &first),
+                                &tracks,
+                                !s.policy.is_paused(),
+                            )
+                            .and_then(|_| {
+                                incoming.request(Command::Presented)?;
+                                candidate.publish(true)
+                            }) {
+                                let _ = outputs::present(&renderers, &tracks, &visible);
+                                return Err(Failure::Swap(err.to_string()));
+                            }
+                            active = 1 - active;
+                            *s = candidate;
                             monitor_obscured.fill(false);
                             grace_until = Instant::now() + GRACE_PERIOD;
                             grace_checked = false;
-                            s.position = first.pts;
                             visible = first;
+
                             queued = None;
                             movie = incoming;
                             renderers = rebuilt;
@@ -623,27 +770,26 @@ fn play(
                             );
                             deadline = Instant::now();
                             sleep_at_end = false;
+                            return Ok(());
                         }
                     }
                     if was_paused != s.policy.is_paused() {
                         audio.set_paused(s.policy.is_paused(), s.position);
                     }
                     if !was_paused && s.policy.is_paused() {
-                        queued = None;
                         trim_working_set();
                     }
                     s.publish(true).map_err(|e| Failure::Other(e.to_string()))
                 })
             };
-            if let Some(id) = rollback {
-                let mut state = json(&state_path())?;
-                state["RollbackId"] = json!(id);
-                save(&state_path(), &state)?;
-                let _ = request
-                    .reply
-                    .send(Some("error: legacy fallback pending\r\n".into()));
-                let _ = request.flushed.recv_timeout(Duration::from_millis(500));
-                process::exit(42);
+            if let Some((slot, entry)) = loading {
+                pending = Some(Pending {
+                    slot,
+                    entry,
+                    request,
+                    expires: Instant::now() + Duration::from_secs(8),
+                });
+                continue;
             }
             let _ = request.reply.send(response);
             continue;
@@ -698,7 +844,6 @@ fn play(
             if was_paused != now_paused {
                 audio.set_paused(now_paused, s.position);
                 if now_paused {
-                    queued = None;
                     trim_working_set();
                     if events.event_timestamp_us > 0 {
                         s.last_pause_latency_us =
@@ -722,16 +867,28 @@ fn play(
             s.publish(true)?;
             heartbeat = Instant::now() + Duration::from_secs(60);
         }
+        let mut extra_due = heartbeat;
+        if !s.policy.is_paused() {
+            for (idx, track) in tracks.iter_mut().enumerate() {
+                if !monitor_obscured[idx] {
+                    if let Some(track) = track {
+                        if let Some(due) = track.advance()? {
+                            extra_due = extra_due.min(due);
+                        }
+                    }
+                }
+            }
+        }
         if !s.policy.is_paused() && !sleep_at_end && queued.is_none() {
-            let mut next = movie.read()?;
+            let mut next = receive(&movie)?;
             let looped = next.is_none();
             if looped {
-                if movie.is_still() {
+                if visible.still {
                     sleep_at_end = true;
                 } else {
-                    movie.rewind()?;
+                    movie.request(Command::Rewind)?;
                     audio.rewind();
-                    next = movie.read()?;
+                    next = receive(&movie)?;
                 }
             }
             if let Some(frame) = next {
@@ -746,7 +903,8 @@ fn play(
                         let ticks = if delta > 0 {
                             delta.min(100_000_000) as u64
                         } else {
-                            10_000_000 * movie.rate.Denominator as u64 / movie.rate.Numerator as u64
+                            10_000_000 * visible.rate.Denominator as u64
+                                / visible.rate.Numerator as u64
                         };
                         deadline += Duration::from_nanos(ticks * 100);
                     }
@@ -759,7 +917,7 @@ fn play(
                     let ticks = if delta > 0 {
                         delta.min(100_000_000) as u64
                     } else {
-                        10_000_000 * movie.rate.Denominator as u64 / movie.rate.Numerator as u64
+                        10_000_000 * visible.rate.Denominator as u64 / visible.rate.Numerator as u64
                     };
                     deadline += Duration::from_nanos(ticks * 100);
                 }
@@ -771,11 +929,12 @@ fn play(
         if !s.policy.is_paused() && queued.is_some() && Instant::now() >= deadline {
             let f = queued.take().unwrap();
             for (idx, renderer) in renderers.iter().enumerate() {
-                if !monitor_obscured.get(idx).copied().unwrap_or(false) {
+                if tracks[idx].is_none() && !monitor_obscured[idx] {
                     renderer.present(&f.texture, f.slice)?;
                 }
             }
             s.position = f.pts;
+            movie.request(Command::Presented)?;
             visible = f;
             if deadline.elapsed() > Duration::from_millis(100) {
                 deadline = Instant::now();
@@ -790,7 +949,11 @@ fn play(
         if !grace_checked && !s.policy.is_paused() {
             until = until.min(grace_until);
         }
-        if !host.wait_for_command(until) {
+        if let Some(job) = &pending {
+            until = until.min(job.expires);
+        }
+        until = until.min(extra_due);
+        if turbo_win::rebuild_requested() || !host.wait_for_command(until) {
             return Err("window interrupted".into());
         }
     }

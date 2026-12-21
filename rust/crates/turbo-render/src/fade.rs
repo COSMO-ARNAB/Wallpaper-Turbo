@@ -20,6 +20,9 @@ impl Drop for Pipeline<'_> {
 }
 impl Gpu {
     pub fn fade_budget(&self, host: &Host) -> bool {
+        self.can_fade_pixels(u64::from(host.width) * u64::from(host.height))
+    }
+    pub fn can_fade_pixels(&self, pixels: u64) -> bool {
         unsafe {
             let budget = (|| -> Result<_> {
                 let device: IDXGIDevice = self.device.cast()?;
@@ -28,9 +31,7 @@ impl Gpu {
                 adapter.QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &mut info)?;
                 Ok(info.Budget.saturating_sub(info.CurrentUsage))
             })();
-            budget.map_or(true, |free| {
-                free >= u64::from(host.width) * u64::from(host.height) * 8 + 32 * 1024 * 1024
-            })
+            budget.is_ok_and(|free| free >= pixels.saturating_mul(8) + 32 * 1024 * 1024)
         }
     }
 }
@@ -44,6 +45,25 @@ impl Processor {
         ms: u32,
         superseded: impl Fn() -> bool,
     ) -> Result<()> {
+        let layer = self.prepare_fade(gpu, from, to)?;
+        let start = Instant::now();
+        let duration = Duration::from_millis(ms.into());
+        while start.elapsed() < duration && !superseded() {
+            let elapsed = start.elapsed();
+            layer.draw(gpu, elapsed.as_secs_f32() / duration.as_secs_f32())?;
+            if !host.wait_until(start + (elapsed + Duration::from_micros(16667)).min(duration)) {
+                return Err(Error::from(E_ABORT));
+            }
+        }
+        Ok(())
+    }
+
+    pub fn prepare_fade(
+        &self,
+        gpu: &Gpu,
+        from: (&Self, &ID3D11Texture2D, u32),
+        to: (&ID3D11Texture2D, u32),
+    ) -> Result<FadeLayer> {
         unsafe {
             let device = &gpu.device;
             let ctx = &gpu.context;
@@ -84,47 +104,46 @@ impl Processor {
 
                 let _ = gpu.shaders.set(Shaders { vs, ps, constants });
             }
+            Ok(FadeLayer {
+                views,
+                rtv,
+                chain: self.chain.clone(),
+                width: desc.Width,
+                height: desc.Height,
+            })
+        }
+    }
+}
+pub struct FadeLayer {
+    views: [Option<ID3D11ShaderResourceView>; 2],
+    rtv: Option<ID3D11RenderTargetView>,
+    chain: IDXGISwapChain1,
+    width: u32,
+    height: u32,
+}
+impl FadeLayer {
+    pub fn draw(&self, gpu: &Gpu, alpha: f32) -> Result<()> {
+        unsafe {
+            let ctx = &gpu.context;
             let Shaders { vs, ps, constants } =
                 gpu.shaders.get().ok_or_else(|| Error::from(E_POINTER))?;
             let _pipeline = Pipeline(ctx);
             ctx.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
             ctx.RSSetViewports(Some(&[D3D11_VIEWPORT {
-                Width: desc.Width as f32,
-                Height: desc.Height as f32,
+                Width: self.width as f32,
+                Height: self.height as f32,
                 MaxDepth: 1.,
                 ..Default::default()
             }]));
             ctx.VSSetShader(vs.as_ref(), None);
             ctx.PSSetShader(ps.as_ref(), None);
-            ctx.PSSetShaderResources(0, Some(&views));
+            ctx.PSSetShaderResources(0, Some(&self.views));
             ctx.PSSetConstantBuffers(0, Some(&[Some(constants.clone())]));
-            let start = Instant::now();
-            let duration = Duration::from_millis(ms.into());
-            let mut draws = 0;
-            loop {
-                let elapsed = start.elapsed();
-                if superseded() {
-                    return Ok(());
-                }
-                if elapsed >= duration {
-                    break;
-                }
-                let data = [elapsed.as_secs_f32() / duration.as_secs_f32(), 0., 0., 0.];
-                ctx.UpdateSubresource(constants, 0, None, data.as_ptr().cast(), 0, 0);
-                ctx.OMSetRenderTargets(Some(std::slice::from_ref(&rtv)), None);
-                ctx.Draw(3, 0);
-                self.chain.Present(1, DXGI_PRESENT(0)).ok()?;
-                draws += 1;
-                if !host.wait_until(start + (elapsed + Duration::from_micros(16667)).min(duration))
-                {
-                    return Err(Error::from(E_ABORT));
-                }
-            }
-            eprintln!(
-                "fade_ms={ms} draws={draws} texture_bytes={}",
-                desc.Width as u64 * desc.Height as u64 * 8
-            );
-            Ok(())
+            let data = [alpha.clamp(0., 1.), 0., 0., 0.];
+            ctx.UpdateSubresource(constants, 0, None, data.as_ptr().cast(), 0, 0);
+            ctx.OMSetRenderTargets(Some(std::slice::from_ref(&self.rtv)), None);
+            ctx.Draw(3, 0);
+            self.chain.Present(1, DXGI_PRESENT(0)).ok()
         }
     }
 }

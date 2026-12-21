@@ -55,15 +55,50 @@ public class TelemetryService
 
     // Win32 Helpers for WorkerW & DWM
     [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr FindWindow(string lpClassName, string? lpWindowName);
+    private static extern bool EnumChildWindows(IntPtr parent, WindowCallback callback, IntPtr data);
+    private delegate bool WindowCallback(IntPtr hwnd, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(WindowCallback callback, IntPtr data);
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hwnd, System.Text.StringBuilder name, int capacity);
+
+    private static bool HasDesktopChild(int pid)
+    {
+        var name = new System.Text.StringBuilder(256);
+        bool found = false;
+        EnumWindows((parent, data) =>
+        {
+            if (GetClassName(parent, name, name.Capacity) == 0 ||
+                name.ToString() is not ("WorkerW" or "Progman")) return true;
+            EnumChildWindows(parent, (child, _) =>
+            {
+                GetWindowThreadProcessId(child, out var owner);
+                if (owner == pid && GetClassName(child, name, name.Capacity) > 0)
+                {
+                    string cls = name.ToString();
+                    found = cls == "WallpaperTurbo.Phase1A" ||
+                        cls.StartsWith("WallpaperTurbo_RenderWindow_Class_", StringComparison.Ordinal);
+                }
+                return !found;
+            }, data);
+            return !found;
+        }, IntPtr.Zero);
+        return found;
+    }
+
+    private readonly WallpaperService? _wallpaper;
+    private (int Pid, long Frames, long Time)? _lastPresentation;
 
     [DllImport("dwmapi.dll", PreserveSig = false)]
     private static extern void DwmIsCompositionEnabled(out bool pfEnabled);
 
     public event Action<TelemetryMetrics>? MetricsUpdated;
 
-    public TelemetryService()
+    public TelemetryService(WallpaperService? wallpaper = null)
     {
+        _wallpaper = wallpaper;
         // Fetch total physical memory once
         try
         {
@@ -174,7 +209,11 @@ public class TelemetryService
             // 1. Detect if AppRunner process is active and retrieve its uptime
             runnerProcesses = Process.GetProcessesByName("WallpaperTurbo.AppRunner")
                 .Concat(Process.GetProcessesByName("turbo-daemon")).ToArray();
-            Process? runner = runnerProcesses.FirstOrDefault(p => !p.HasExited);
+            var sample = _wallpaper == null ? null : await _wallpaper.ReadDaemonTelemetryAsync();
+            int pid = sample?.GetProperty("pid").GetInt32() ?? 0;
+            using var current = Process.GetCurrentProcess();
+            Process? runner = runnerProcesses.FirstOrDefault(p => !p.HasExited && p.SessionId == current.SessionId
+                && (pid == 0 || p.Id == pid));
 
             bool isRunning = runner != null;
             if (isRunning && runner != null)
@@ -334,10 +373,23 @@ public class TelemetryService
                 // 3. WorkerW desktop attachment check
                 try
                 {
-                    IntPtr renderWindow = FindWindow("WallpaperTurbo_RenderWindow_Class", null);
+                    bool attached = sample?.GetProperty("attached").GetBoolean()
+                        ?? (runner != null && HasDesktopChild(runner.Id));
                     lock (_metricsLock)
                     {
-                        _metrics.IsWorkerWAttached = renderWindow != IntPtr.Zero;
+                        _metrics.IsWorkerWAttached = attached;
+                        if (sample is { } snapshot && runner != null)
+                        {
+                            long frames = snapshot.GetProperty("presented").GetInt64();
+                            long now = Stopwatch.GetTimestamp();
+                            if (_lastPresentation is { } last && last.Pid == pid && frames >= last.Frames && now > last.Time)
+                            {
+                                _metrics.Fps = (int)Math.Round((frames - last.Frames) / Stopwatch.GetElapsedTime(last.Time, now).TotalSeconds);
+                                _metrics.IsFpsAvailable = true;
+                            }
+                            _lastPresentation = (pid, frames, now);
+                        }
+                        else _lastPresentation = null;
                     }
                 }
                 catch

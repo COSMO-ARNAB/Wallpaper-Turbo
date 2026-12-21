@@ -76,6 +76,36 @@ internal static class Program
     /// UI's back. Volatile because the watcher raises its events off a thread of its own.
     /// </remarks>
     private static volatile bool _pausedByHost;
+    private static volatile bool _pausedByBattery;
+    private static volatile bool _desktopObscured;
+    private static EventWaitHandle? _batteryState;
+    private static EventWaitHandle? _batteryChanged;
+    private static RegisteredWaitHandle? _powerRegistration;
+
+    private static void ObserveSupervisorPower()
+    {
+        var key = Environment.GetEnvironmentVariable("WT_BRIDGE_POWER_EVENT");
+        if (string.IsNullOrEmpty(key)) return;
+        _batteryState = EventWaitHandle.OpenExisting(key);
+        _batteryChanged = EventWaitHandle.OpenExisting(key + "_changed");
+        _pausedByBattery = _batteryState.WaitOne(0);
+        _powerRegistration = ThreadPool.RegisterWaitForSingleObject(_batteryChanged, async (_, _) =>
+        {
+            await _ipcLock.WaitAsync();
+            try
+            {
+                bool battery = _batteryState.WaitOne(0);
+                if (battery == _pausedByBattery) return;
+                _pausedByBattery = battery;
+                if (battery) _activePipeline?.Pause();
+                else if (!_pausedByHost && !_desktopObscured) _activePipeline?.Play();
+                UpdateActiveStateFile(_finalWallpaperIndex, _lastStateTitle,
+                    !(_pausedByHost || _pausedByBattery || _desktopObscured), _lastStateIsReady);
+            }
+            catch (Exception ex) { Console.Error.WriteLine(ex.Message); }
+            finally { _ipcLock.Release(); }
+        }, null, Timeout.Infinite, false);
+    }
 
     // Snapshot of a wallpaper session's state, captured before teardown so
     // recovery can restore per-monitor wallpaper assignments after shell restart.
@@ -1275,6 +1305,7 @@ internal static class Program
             LogMemory("watchers.started");
             _foregroundWatcher.VisibilityChanged += (isObscured) =>
             {
+                _desktopObscured = isObscured && _pauseMode != PauseMode.None;
                 if (isObscured)
                 {
                     if (_pauseMode == PauseMode.None)
@@ -1307,7 +1338,7 @@ internal static class Program
                 {
                     // A host freeze outranks the watcher: while battery saver (or the user) holds
                     // playback down, the desktop becoming visible must not start decoding again.
-                    if (_pausedByHost)
+                    if (_pausedByHost || _pausedByBattery)
                     {
                         Console.WriteLine("[Performance] Desktop is now visible, but playback is frozen by the app. Staying paused.");
                         return;
@@ -1807,6 +1838,7 @@ internal static class Program
                 if (sessionManager != null)
                 {
                     _pausedByHost = false;
+                    if (_pausedByBattery) return "success";
                     foreach (var s in sessionManager.Sessions)
                     {
                         s.Play();
@@ -1856,7 +1888,7 @@ internal static class Program
                         _foregroundWatcher.PauseMode = newMode;
                         Console.WriteLine($"[IPC] Performance pause mode updated in real-time to: {newMode}");
                     }
-                    if (newMode == PauseMode.None && !_pausedByHost && sessionManager != null)
+                    if (newMode == PauseMode.None && !_pausedByHost && !_pausedByBattery && sessionManager != null)
                     {
                         foreach (var s in sessionManager.Sessions)
                         {
@@ -1933,13 +1965,14 @@ internal static class Program
                 _bridgeLayout = layout;
                 _activePipeline?.ApplyLayoutMode(layout);
             }
-            if (Environment.GetEnvironmentVariable("WT_BRIDGE_PAUSED") == "1")
+            _pausedByHost = Environment.GetEnvironmentVariable("WT_BRIDGE_PAUSED") == "1";
+            ObserveSupervisorPower();
+            if (_pausedByHost || _pausedByBattery)
             {
-                _pausedByHost = true;
                 _activePipeline?.Pause();
             }
         }
-        UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, isPlaying: !_pausedByHost, isReady: true);
+        UpdateActiveStateFile(_finalWallpaperIndex, activeTitle, isPlaying: !_pausedByHost && !_pausedByBattery, isReady: true);
         NotifySupervisor();
         Console.WriteLine($"[State] First frame displayed by the desktop-hosted video output for wallpaper #{_finalWallpaperIndex}.");
     }
@@ -2021,6 +2054,7 @@ internal static class Program
             UpdateActiveStateFile(newIndex, newWallpaper.Title, isPlaying: true, isReady: false);
             newSession.Play();
             _pausedByHost = false;
+            if (_pausedByBattery) newSession.Pause();
 
             // Run post-swap transparency and trimming in background without blocking IPC acknowledgement response
             _ = Task.Run(async () =>

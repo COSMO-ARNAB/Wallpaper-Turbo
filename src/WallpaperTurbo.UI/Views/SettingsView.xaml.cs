@@ -21,6 +21,27 @@ public partial class SettingsView : UserControl
     {
         InitializeComponent();
         Loaded += OnLoaded;
+        Unloaded += (_, _) => Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
+    }
+
+    private void OnDisplaysChanged(object? sender, System.EventArgs args) =>
+        Dispatcher.InvokeAsync(RefreshMonitorChoices);
+
+    private void MonitorChoicesVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged -= OnDisplaysChanged;
+        if (e.NewValue is not true) return;
+        Microsoft.Win32.SystemEvents.DisplaySettingsChanged += OnDisplaysChanged;
+        RefreshMonitorChoices();
+    }
+
+    private async void RefreshMonitorChoices()
+    {
+        if (IsVisible && DataContext is ViewModels.SettingsViewModel settings)
+        {
+            try { await settings.LoadMonitorRowsAsync(); }
+            catch (System.Exception ex) { System.Diagnostics.Debug.WriteLine(ex); }
+        }
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)

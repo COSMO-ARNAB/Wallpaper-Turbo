@@ -1,4 +1,5 @@
 mod fade;
+pub use fade::FadeLayer;
 use turbo_win::{Host, MonitorHost, MultiHost};
 use windows::{
     Win32::{
@@ -89,6 +90,8 @@ fn eligible(name: &str, flags: u32, owns: bool) -> bool {
 
 pub struct Gpu {
     pub device: ID3D11Device,
+    pub luid: String,
+    pub unified_memory: bool,
     context: ID3D11DeviceContext,
     factory: IDXGIFactory2,
     shaders: std::cell::OnceCell<fade::Shaders>,
@@ -134,7 +137,7 @@ impl Gpu {
                 eprintln!("adapter={name:?} luid={luid} primary={owns}");
                 if eligible(name, desc.Flags, owns)
                     && (preference == "auto"
-                        || preference == "integrated"
+                        || matches!(preference, "integrated" | "dedicated")
                         || preference.eq_ignore_ascii_case(&luid))
                 {
                     candidates.push((luid, a));
@@ -160,7 +163,22 @@ impl Gpu {
             let context = context.ok_or_else(|| Error::from(E_POINTER))?;
             let protection: ID3D11Multithread = context.cast()?;
             let _ = protection.SetMultithreadProtected(true);
-            let _: ID3D11VideoDevice = device.cast()?;
+            let video: ID3D11VideoDevice = device.cast()?;
+            let can_decode = (0..video.GetVideoDecoderProfileCount()).any(|index| {
+                video.GetVideoDecoderProfile(index).is_ok_and(|profile| {
+                    (profile == D3D11_DECODER_PROFILE_H264_VLD_NOFGT
+                        || profile == D3D11_DECODER_PROFILE_HEVC_VLD_MAIN)
+                        && video
+                            .CheckVideoDecoderFormat(&profile, DXGI_FORMAT_NV12)
+                            .is_ok_and(|ok| ok.as_bool())
+                })
+            });
+            if !can_decode {
+                return Err(Error::new(
+                    E_FAIL,
+                    "Output owner has no H.264 or HEVC NV12 hardware profile",
+                ));
+            }
             let mut options = D3D11_FEATURE_DATA_D3D11_OPTIONS2::default();
             device.CheckFeatureSupport(
                 D3D11_FEATURE_D3D11_OPTIONS2,
@@ -168,6 +186,12 @@ impl Gpu {
                 size_of_val(&options) as u32,
             )?;
             let uma = options.UnifiedMemoryArchitecture.as_bool();
+            if preference == "dedicated" && uma {
+                return Err(Error::new(
+                    E_FAIL,
+                    "Primary output is not on a dedicated GPU",
+                ));
+            }
             if preference == "integrated" && !uma {
                 return Err(Error::new(
                     E_FAIL,
@@ -176,6 +200,8 @@ impl Gpu {
             }
             eprintln!("selected={luid} unified_memory={uma}");
             Ok(Self {
+                luid,
+                unified_memory: uma,
                 device,
                 context,
                 factory,

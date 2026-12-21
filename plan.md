@@ -171,6 +171,16 @@ Compare startup to first interactive frame, complete process-tree memory, exit b
 
 **Exit check:** publish the matched results and a written decision. Choose the frontend only after reviewing performance, usability and maintenance tradeoffs. Retain the working WPF bridge throughout this comparison.
 
+## Pre-Phase 6 review follow-up
+
+21 December 2026 · Implementation updated locally. Phase 3 and 4 execution remains on hold. Earlier benchmark values describe earlier builds. Repeat the relevant measurements before treating them as current.
+
+- [x] Share the Phase 1B decoder workers, isolated MKV import and offline GPU shaders with the daemon. Preserve the active wallpaper on failed preload. Apply GPU preference and check the output owner and decoder profile. Compare HEVC input media types before reuse.
+- [x] Add per-display wallpaper choices in Settings, independent silent playback clocks, monitor-scoped zoom checks, window lifecycle notifications and shell Z-order protection.
+- [x] Add event-driven power gating to supervised legacy fallback. Pair restart notifications, validate readiness on import, expose Rust diagnostics, read validated telemetry and report installer shutdown failures.
+- [x] Pin release Rust, enforce frontend Clippy, lock the glass build and keep preview commands off the UI thread. Use Solid as the default backdrop.
+- [ ] After the hold lifts, verify failures and recovery on real hardware, battery fallback, display changes, per-monitor assignments, HEVC format switches, PTS pacing, swap stress and memory, telemetry, WPF settings and update/uninstall. Keep the existing physical and long-duration gates open.
+
 ## Phase 6 — Native engine and replacement UI
 
 - [ ] Gate native UI expansion on accessible controls, keyboard traversal, Narrator and mixed-DPI checks. Keep Tauri as a fallback if the native controls fail.

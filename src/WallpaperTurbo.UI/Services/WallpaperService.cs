@@ -1075,11 +1075,13 @@ public class WallpaperService
             // Single-flight gate: only one launch/swap at a time
             var generation = Interlocked.Increment(ref _launchGeneration);
             await _launchGate.WaitAsync();
+            bool restarting = false;
             try
             {
                 bool supervised = IsSupervised;
                 bool useBridge = WantsSupervisor;
-                if (useBridge || supervised) EngineRestarting?.Invoke(this, EventArgs.Empty);
+                restarting = useBridge || supervised;
+                if (restarting) EngineRestarting?.Invoke(this, EventArgs.Empty);
                 if ((supervised && (!useBridge || forceFreshLaunch)) ||
                     (!supervised && useBridge && AppRunnerProcessProbe()))
                 {
@@ -1113,7 +1115,7 @@ public class WallpaperService
                 {
                     AwaitFirstFrame(index);
                     string targetPauseMode = pauseMode ?? ActivePauseProfile;
-                    _ = UpdatePauseProfileAsync(targetPauseMode);
+                    if (reply == "success") _ = UpdatePauseProfileAsync(targetPauseMode);
 
                     string? launchedId = null;
                     lock (_wallpaperLock)
@@ -1193,7 +1195,11 @@ public class WallpaperService
 
                         var psi = CreateAppRunnerStartInfo(args);
 
-                        if (useBridge) psi.FileName = Path.Combine(_appRunnerDir, "turbo-supervisor.exe");
+                        if (useBridge)
+                        {
+                            psi.FileName = Path.Combine(_appRunnerDir, "turbo-supervisor.exe");
+                            psi.Environment["WT_BRIDGE_GPU"] = launchSettings.GpuPreference.ToString().ToLowerInvariant();
+                        }
                         using var p = Process.Start(psi);
                         return p != null;
                     }
@@ -1217,6 +1223,7 @@ public class WallpaperService
             finally
             {
                 _launchGate.Release();
+                if (restarting) EngineRestartCompleted?.Invoke(this, EventArgs.Empty);
             }
         }
 
@@ -1256,12 +1263,18 @@ public class WallpaperService
     {
         Interlocked.Increment(ref _launchGeneration);
         await _launchGate.WaitAsync();
+        bool restarting = false;
         try
         {
-            if (IsSupervised) EngineRestarting?.Invoke(this, EventArgs.Empty);
+            restarting = IsSupervised;
+            if (restarting) EngineRestarting?.Invoke(this, EventArgs.Empty);
             return await StopCoreAsync();
         }
-        finally { _launchGate.Release(); }
+        finally
+        {
+            _launchGate.Release();
+            if (restarting) EngineRestartCompleted?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private async Task<bool> StopCoreAsync()
@@ -1634,6 +1647,25 @@ public class WallpaperService
     /// </summary>
     internal Func<string, Task<string>>? IpcCommandOverride { get; set; }
 
+    internal async Task<JsonElement?> ReadDaemonTelemetryAsync()
+    {
+        if (!IsSupervised || _pendingFrameIndex > 0) return null;
+        string reply = await SendIpcCommandAsync("telemetry");
+        if (!reply.StartsWith('{')) return null;
+        try
+        {
+            using var doc = JsonDocument.Parse(reply);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("engine", out var engine) && engine.GetString() == "rust" &&
+                root.TryGetProperty("pid", out var owner) && owner.TryGetInt32(out var pid) && pid > 0 &&
+                root.TryGetProperty("presented", out var frames) && frames.TryGetInt64(out var count) && count >= 0 &&
+                root.TryGetProperty("attached", out var attached) && attached.ValueKind is JsonValueKind.True or JsonValueKind.False)
+                return root.Clone();
+        }
+        catch (Exception e) when (e is JsonException or InvalidOperationException) { }
+        return null;
+    }
+
     private async Task<string> SendIpcCommandAsync(string command)
     {
         if (IpcCommandOverride != null)
@@ -1654,7 +1686,9 @@ public class WallpaperService
             await writer.WriteLineAsync(command);
 
             var reader = new StreamReader(client);
-            using var cts = new CancellationTokenSource(1500); // 1.5s timeout for confirmed response
+            using var cts = new CancellationTokenSource(IsSupervised &&
+                (command.StartsWith("swap ", StringComparison.Ordinal) || command.StartsWith("arrangement ", StringComparison.Ordinal))
+                ? 10000 : 1500);
             string? response = await reader.ReadLineAsync(cts.Token);
             return response ?? "error: timeout";
         }

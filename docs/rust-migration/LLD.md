@@ -20,6 +20,20 @@ Keep both candidates under a separate ui-prototypes workspace. The first slice c
 
 For live comparisons the sandbox daemon can parent a 640 × 360 render surface to its own offscreen control window. Both shells use DWM thumbnails of that HWND and the same isolated v1 pipe. Only allow numbered fixture swaps and playback commands. Never write production settings. Keep WPF available. Record cold and warm results independently, including descendant memory. Treat native keyboard navigation and screen-reader access as separate criteria.
 
+### Preview control and hybrid fixes
+
+Keep HWND and DWM ownership in each shell. An isolated worker owns the sandbox pipe and serializes the latest requested fixture, layout and play state. Bound each exchange including reads, verify the server PID before writing and close the preview on failure. Only the benchmark host supplies a pipe. A dropped sender ends the worker. Keep the initial benchmark fixture muted, playing and Fill.
+
+Import delegates to DashboardViewModel.ApplyWallpaperAsync, which already owns rollback and calls MainViewModel.RunWallpaperTransitionAsync for readiness. Use the active session when updating both playback indicators. Settings reads diagnostics from the same app data root as the bridge. The visibility watcher invalidates on window lifecycle events, while policy evaluates zoom per target output. No change to Focused mode or system presentation override.
+
+### Completion work before Phase 6
+
+- Share the Phase 1B MTA workers between player and daemon. Keep media samples on their owning worker, send leased textures to the compositor and acknowledge only displayed frames. Run MKV stream copy in a bounded helper before opening the decoder. A pending swap keeps the outgoing clock running. Prepare all replacement processors before presenting, restore the old surfaces on failure and publish the new ID only after commit. Use the offline shaders on output-sized textures within budget.
+- Carry the saved GPU class to the daemon and verify physical output ownership, decode capability and UMA classification. Keep the native media type in the device-local HEVC cache. Use explicit device-name to wallpaper-ID overrides in per-monitor mode, defaulting unassigned outputs to the active wallpaper. Additional decoders are silent.
+- The WPF per-monitor selector stores MonitorWallpapers in appsettings.json, keyed by the Windows display device name and valued by stable wallpaper ID. Re-read it on arrangement changes or topology rebuild. A disconnected display retains its assignment. Missing IDs revert to the main slot. A display name can change when Windows re-enumerates hardware. The main wallpaper remains the only audio source.
+- The supervisor owns a hidden broadcast HWND during legacy fallback. A named change event wakes AppRunner to resample power. Keep battery pause independent of manual pause. Never poll on the idle path. Shutdown disarms the owner before terminating engines.
+- WPF reads daemon telemetry via the existing validated IPC endpoint. Match attachment to the engine PID and actual child HWND. Scope restart notifications to balanced operations. The installer reports a failed shutdown to the user.
+
 ## Phase 4 hybrid candidate
 
 Minimal owns the only WPF shell. Retire the alternate XAML, preview and style dictionary. Normalize saved layout choices at the JSON boundary before view models initialize. Preserve unknown JSON, backdrop opacity, history and wallpaper IDs. Keep a pre-migration backup and use atomic writes. No wallpaper assets or manifests move.
