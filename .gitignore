@@ -33,8 +33,10 @@ TestResults/
 node_modules/
 package-lock.json
 package.json
-!/rust/ui-prototypes/**/package.json
-!/rust/ui-prototypes/**/package-lock.json
+!/ui-prototypes/**/package.json
+!/ui-prototypes/**/package-lock.json
+/ui-prototypes/target/
+/ui-prototypes/tauri/gen/
 
 # Rust workspace and standalone frontend prototypes
 /rust/**/target/

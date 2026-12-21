@@ -161,7 +161,7 @@ The self-contained x64 publish is 461.33 MiB across 432 files. AppRunner and ext
 ## Phase 5 — Frontend comparison
 
 - [x] Isolate the [frontend prototypes](ui-prototypes/README.md) from the engine workspace. Implement a shared 52-thumbnail input, four-column grid, still preview, keyboard selection and session-only title control in both candidates.
-- [ ] Generate the fixture set and verify matching UI behavior when testing resumes.
+- [x] Generate the shared 52-frame fixture set and launch both release candidates against an isolated preview host.
 - [ ] Add daemon-backed live preview, matched playback and display settings, accessible controls and all four backdrop modes.
 - [ ] Compare release builds and document the decision. Keep WPF available throughout.
 

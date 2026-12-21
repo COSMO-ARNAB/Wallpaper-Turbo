@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["library", "native", "tauri"]
+
+[profile.dev]
+debug = 0
+incremental = false

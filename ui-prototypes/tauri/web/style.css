@@ -1,0 +1,19 @@
+:root { color-scheme: dark; font: 15px "Segoe UI", sans-serif; background: #1c1f26; color: #eef1f7; }
+.wash {background:#1c1f26af}
+aside button + button {margin-top:0}
+body, h1, h2 { margin: 0; }
+h1, h2 { font-size: 26px; font-weight: 600; }
+header { display: flex; justify-content: space-between; align-items: center; height: 80px; padding: 0 24px; }
+main { display: grid; grid-template-columns: minmax(0,1fr) 272px; gap: 32px; padding: 0 24px 0 20px; }
+section { height: calc(100vh - 80px); overflow: auto; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 16px; align-content: start; padding: 4px; box-sizing: border-box; }
+button { display: block; font: inherit; border: 0; padding: 0; background: transparent; color: #9dd7fc; cursor: pointer; }
+button:focus-visible { outline: 2px dotted white; outline-offset: 2px; }
+header button { width: 112px; height: 40px; }
+section button { color: inherit; text-align: left; }
+img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+button[aria-pressed=true] img { outline: 2px solid #9dd7fc; outline-offset: 1px; }
+span { display: block; line-height: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.compact span { display: none; }
+aside { padding-top: 4px; }
+aside img { margin-bottom: 18px; }
+aside button { margin-top: 16px; min-height: 44px; }
