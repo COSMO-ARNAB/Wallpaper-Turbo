@@ -132,6 +132,14 @@ unsafe extern "system" fn win_event_proc(
     {
         return;
     }
+    // Skip child controls (buttons, tooltips, list items) to avoid waking the daemon on UI noise.
+    if matches!(
+        event,
+        EVENT_OBJECT_HIDE | EVENT_OBJECT_SHOW | EVENT_OBJECT_CLOAKED | EVENT_OBJECT_UNCLOAKED
+    ) && (unsafe { GetWindowLongW(hwnd, GWL_STYLE) } as u32 & WS_CHILD.0) != 0
+    {
+        return;
+    }
     if event == EVENT_OBJECT_LOCATIONCHANGE {
         let fg = unsafe { GetForegroundWindow() };
         if fg != hwnd {
@@ -146,11 +154,12 @@ unsafe extern "system" fn win_event_proc(
     }
 
     LAST_EVENT_US.store(monotonic_us(), Ordering::Release);
-    VISIBILITY_DIRTY.store(true, Ordering::Release);
-    let tid = HOOK_THREAD_ID.load(Ordering::Acquire);
-    if tid != 0 {
-        unsafe {
-            let _ = PostThreadMessageW(tid, WM_WATCHDOG_WAKE, WPARAM(0), LPARAM(0));
+    if !VISIBILITY_DIRTY.swap(true, Ordering::AcqRel) {
+        let tid = HOOK_THREAD_ID.load(Ordering::Acquire);
+        if tid != 0 {
+            unsafe {
+                let _ = PostThreadMessageW(tid, WM_WATCHDOG_WAKE, WPARAM(0), LPARAM(0));
+            }
         }
     }
 }
@@ -346,7 +355,7 @@ mod tests {
     fn power_status_and_win_event_watcher_install_cleanly() {
         let _power = sample_power_status();
         let watcher = WinEventWatcher::install();
-        assert_eq!(watcher.installed_count(), 4);
+        assert_eq!(watcher.installed_count(), 6);
         drop(watcher);
     }
 }

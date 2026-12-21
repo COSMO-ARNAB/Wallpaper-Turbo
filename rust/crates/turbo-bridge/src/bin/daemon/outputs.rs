@@ -86,9 +86,9 @@ pub(super) fn prepare(
         .iter()
         .filter_map(|(device, id)| {
             let id = id.as_str()?;
-            let index = list
-                .iter()
-                .position(|e| !id.is_empty() && e.id.eq_ignore_ascii_case(id))?;
+            let index = list.iter().position(|e| {
+                !id.is_empty() && e.id.eq_ignore_ascii_case(id) && e.path.is_file()
+            })?;
             Some((device.clone(), (index + 1) as i32))
         })
         .collect();

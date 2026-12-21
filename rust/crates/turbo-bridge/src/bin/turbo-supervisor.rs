@@ -62,7 +62,7 @@ impl PowerWindow {
                 lpszClassName: class_name.as_ptr(),
                 ..Default::default()
             };
-            if RegisterClassW(&class) == 0 {
+            if RegisterClassW(&class) == 0 && GetLastError() != ERROR_CLASS_ALREADY_EXISTS {
                 return Err(io::Error::last_os_error().into());
             }
             let hwnd = CreateWindowExW(

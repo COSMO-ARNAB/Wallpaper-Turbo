@@ -11,7 +11,6 @@ use std::{
 };
 use turbo_bridge::*;
 use turbo_media::{
-    Runtime,
     audio::AudioEngine,
     preload::{Command, Ready as Frame, Slot, Worker},
 };
@@ -293,7 +292,6 @@ fn run() -> Result<()> {
         last_pause_latency_us: None,
     };
     s.publish(false)?;
-    let runtime = Runtime::start()?;
     let requests = pipe::serve(&s.pipe)?;
     const RETRY_DELAYS_MS: [u64; 5] = [0, 100, 250, 500, 1000];
     let mut consecutive_failures = 0usize;
@@ -303,7 +301,7 @@ fn run() -> Result<()> {
             std::thread::sleep(Duration::from_millis(delay));
         }
         let mut reached_ready = false;
-        let result = play(&runtime, &mut s, &requests, &mut reached_ready);
+        let result = play(&mut s, &requests, &mut reached_ready);
         if reached_ready {
             consecutive_failures = 0;
         }
@@ -360,7 +358,6 @@ fn transition(
                 if !host.wait_for_command(
                     start + (elapsed + Duration::from_micros(16667)).min(duration),
                 ) {
-                    turbo_win::request_rebuild();
                     return Err("desktop interrupted during fade".into());
                 }
                 if turbo_win::has_pending_system_events() {
@@ -389,7 +386,6 @@ struct Pending {
 }
 
 fn play(
-    _rt: &Runtime,
     s: &mut Session,
     requests: &Receiver<pipe::Request>,
     reached_ready: &mut bool,
