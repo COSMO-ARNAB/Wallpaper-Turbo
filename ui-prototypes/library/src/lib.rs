@@ -14,10 +14,11 @@ pub fn cards() -> impl Iterator<Item = (String, PathBuf)> {
     })
 }
 
-use std::{
-    env,
-    io::{BufRead, BufReader, Write},
-    os::windows::io::AsRawHandle,
+use std::{env, os::windows::io::AsRawHandle, time::Duration};
+use tokio::{
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
+    net::windows::named_pipe::ClientOptions,
+    sync::watch,
 };
 use windows_sys::Win32::{
     Foundation::RECT,
@@ -37,12 +38,10 @@ fn validate_pipe(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-fn command(pid: u32, line: &str) -> Result<(), String> {
+async fn command(pid: u32, line: &str) -> Result<(), String> {
     let name = env::var("WT_PHASE5_PIPE").map_err(|_| "Missing sandbox pipe")?;
     validate_pipe(&name)?;
-    let mut pipe = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
+    let mut pipe = ClientOptions::new()
         .open(format!(r"\\.\pipe\{name}"))
         .map_err(|e| e.to_string())?;
     let mut owner = 0;
@@ -50,16 +49,85 @@ fn command(pid: u32, line: &str) -> Result<(), String> {
     {
         return Err("Wrong pipe owner".into());
     }
-    writeln!(pipe, "{line}").map_err(|e| e.to_string())?;
+    pipe.write_all(format!("{line}\n").as_bytes())
+        .await
+        .map_err(|e| e.to_string())?;
     let mut answer = String::new();
-    BufReader::new(pipe)
+    BufReader::new(pipe.take(1024))
         .read_line(&mut answer)
+        .await
         .map_err(|e| e.to_string())?;
     if answer.trim() == "success" {
         Ok(())
     } else {
         Err(format!("Rejected {line}: {answer}"))
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Playback {
+    id: usize,
+    layout: &'static str,
+    paused: bool,
+}
+
+impl Playback {
+    const INITIAL: Self = Self {
+        id: 1,
+        layout: "Fill",
+        paused: false,
+    };
+
+    fn changes(self, next: Self) -> Vec<String> {
+        let mut lines = Vec::new();
+        if self.id != next.id {
+            lines.push(format!("swap {}", next.id));
+        }
+        if self.id != next.id || self.layout != next.layout {
+            lines.push(format!("layout {}", next.layout));
+        }
+        if self.paused != next.paused {
+            lines.push(if next.paused { "pause" } else { "play" }.into());
+        }
+        lines
+    }
+}
+
+fn controller(pid: u32, hwnd: isize) -> Result<watch::Sender<Playback>, String> {
+    let (tx, mut rx) = watch::channel(Playback::INITIAL);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| e.to_string())?;
+    std::thread::Builder::new()
+        .name("sandbox-preview".into())
+        .spawn(move || {
+            runtime.block_on(async move {
+                let mut applied = Playback::INITIAL;
+                while rx.changed().await.is_ok() {
+                    let next = *rx.borrow_and_update();
+                    for line in applied.changes(next) {
+                        let result =
+                            tokio::time::timeout(Duration::from_secs(3), command(pid, &line)).await;
+                        if !matches!(result, Ok(Ok(()))) {
+                            eprintln!("Sandbox preview failed on {line}: {result:?}");
+                            // Never close a recycled handle owned by another process.
+                            unsafe {
+                                let mut owner = 0;
+                                GetWindowThreadProcessId(hwnd as _, &mut owner);
+                                if owner == std::process::id() {
+                                    PostMessageW(hwnd as _, WM_CLOSE, 0, 0);
+                                }
+                            }
+                            return;
+                        }
+                    }
+                    applied = next;
+                }
+            });
+        })
+        .map_err(|e| e.to_string())?;
+    Ok(tx)
 }
 
 fn fixture(index: usize) -> Result<usize, String> {
@@ -73,10 +141,7 @@ fn fixture(index: usize) -> Result<usize, String> {
 pub struct Preview {
     hwnd: isize,
     thumb: isize,
-    pid: u32,
-    current: usize,
-    paused: bool,
-    layout: usize,
+    controller: Option<watch::Sender<Playback>>,
     ready: bool,
     glass: Option<&'static libloading::Library>,
 }
@@ -122,19 +187,19 @@ impl Preview {
             self.hwnd = hwnd;
             if let Ok(source) = env::var("WT_PHASE5_SOURCE") {
                 let src = source.parse::<isize>().map_err(|_| "Bad source")? as _;
-                self.pid = env::var("WT_PHASE5_PID")
+                let pid: u32 = env::var("WT_PHASE5_PID")
                     .unwrap_or_default()
                     .parse()
                     .map_err(|_| "Bad pid")?;
                 let mut owner = 0;
                 GetWindowThreadProcessId(src, &mut owner);
                 if owner == 0
-                    || owner != self.pid
+                    || owner != pid
                     || DwmRegisterThumbnail(dest, src, &mut self.thumb) < 0
                 {
                     return Err("Preview unavailable".into());
                 }
-                self.current = 1;
+                self.controller = Some(controller(pid, hwnd)?);
             }
         }
         Ok(())
@@ -157,19 +222,19 @@ impl Preview {
         if self.thumb == 0 {
             return Ok(());
         }
-        if id != self.current {
-            command(self.pid, &format!("swap {id}"))?;
-            self.current = id;
-            self.layout = usize::MAX
-        }
-        if self.layout != layout {
-            command(self.pid, &format!("layout {fit}"))?;
-            self.layout = layout
-        }
-        if self.paused != paused {
-            command(self.pid, if paused { "pause" } else { "play" })?;
-            self.paused = paused
-        }
+        let tx = self.controller.as_ref().ok_or("Missing sandbox worker")?;
+        let next = Playback {
+            id,
+            layout: fit,
+            paused,
+        };
+        tx.send_if_modified(|current| {
+            if *current == next {
+                return false;
+            }
+            *current = next;
+            true
+        });
         unsafe {
             let mut rect = RECT::default();
             GetClientRect(hwnd as _, &mut rect);
@@ -222,13 +287,30 @@ impl Drop for Preview {
             if self.thumb != 0 {
                 DwmUnregisterThumbnail(self.thumb);
             }
-            if let Some(lib) = self.glass {
-                if let Ok(f) = lib.get::<unsafe extern "C" fn(isize)>(b"detach") {
-                    f(self.hwnd)
-                }
+            if let Some(lib) = self.glass
+                && let Ok(f) = lib.get::<unsafe extern "C" fn(isize)>(b"detach")
+            {
+                f(self.hwnd)
             }
         }
     }
+}
+
+#[test]
+fn preview_routing() {
+    let initial = Playback::INITIAL;
+    let other = Playback {
+        id: 2,
+        layout: "Fit",
+        paused: true,
+    };
+    assert!(initial.changes(initial).is_empty());
+    assert_eq!(initial.changes(other), ["swap 2", "layout Fit", "pause"]);
+    assert_eq!(other.changes(initial), ["swap 1", "layout Fill", "play"]);
+    assert_eq!(
+        initial.changes(Playback { id: 3, ..initial }),
+        ["swap 3", "layout Fill"]
+    );
 }
 
 #[test]

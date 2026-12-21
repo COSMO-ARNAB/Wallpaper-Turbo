@@ -53,7 +53,7 @@ impl View {
             }
             WM_MOUSEWHEEL => self.offset -= (key >> 16) as i16 as f32 * 0.7,
             WM_KEYDOWN => match key {
-                37 | 38 | 39 | 40 => {
+                37..=40 => {
                     let delta = match key {
                         37 => -1,
                         38 => -4,

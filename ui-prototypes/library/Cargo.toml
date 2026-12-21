@@ -5,5 +5,6 @@ edition = "2024"
 publish = false
 
 [dependencies]
+tokio = { version = "1", features = ["rt","sync","time","net","io-util"] }
 libloading = "0.8"
 windows-sys = { version = "0.61", features = ["Win32_Foundation","Win32_Graphics_Dwm","Win32_UI_WindowsAndMessaging","Win32_UI_HiDpi","Win32_UI_Controls","Win32_System_Pipes"] }

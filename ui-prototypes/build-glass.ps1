@@ -23,7 +23,8 @@ rf-glass = { path = "../p5-glass/crates/rf-glass" }
 [profile.release]
 strip = "symbols"
 '@ | Set-Content "$build/Cargo.toml"
-cargo build --manifest-path "$build/Cargo.toml" --release -j 2
+Copy-Item "$PSScriptRoot/glass/Cargo.lock" "$build/Cargo.lock" -Force
+cargo build --locked --manifest-path "$build/Cargo.toml" --release -j 2
 if ($LASTEXITCODE) {throw 'Direct glass build failed'}
 New-Item -ItemType Directory -Force "$PSScriptRoot/target/release" | Out-Null
 Copy-Item "$build/target/release/direct_glass.dll","$repo/src/HyperGlass/rustyfiles-LICENSE.txt" "$PSScriptRoot/target/release"

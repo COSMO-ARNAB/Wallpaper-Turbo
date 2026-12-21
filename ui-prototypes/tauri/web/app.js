@@ -69,9 +69,10 @@ async function start() {
     if (event.ctrlKey || event.altKey || event.metaKey) return;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -4, ArrowDown: 4 }[event.key];
     if (step) { event.preventDefault(); select(selected + step); }
-    if(event.key==="p"){paused=!paused;renderPanel();}
-    if(event.key==="f"){layout=(layout+1)%3;renderPanel();}
-    if (event.key === "s") settings.click();
+    const shortcut = event.key.toLowerCase();
+    if(shortcut==="p"){paused=!paused;renderPanel();}
+    if(shortcut==="f"){layout=(layout+1)%3;renderPanel();}
+    if (shortcut === "s") settings.click();
     if (event.key === "Escape" && preferences) settings.click();
     if (event.key === " " && preferences && grid.contains(event.target)) {
       event.preventDefault();
