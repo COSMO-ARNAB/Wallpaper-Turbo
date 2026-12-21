@@ -14,6 +14,12 @@ On display or device invalidation release the worker, renderer and host before r
 
 Repeated Windows MKV source creation retained two process handles per open on the test host, even with explicit shutdown. For MKV only, a short-lived mode of the same executable copies the compressed video stream into a unique temporary MP4 with Media Foundation. It exits before playback. The slot owns the temporary file through reader teardown and removes it on drop. The original file stays intact. Unsupported streams fail before switching. The CLI is silent, so the temporary copy omits audio. The parent owns cancellation and limits import time. No persistent service or external codec tool is required.
 
+## Phase 5 frontend comparison
+
+Keep both candidates under a separate ui-prototypes workspace. The first slice compares a four-column library with a selected still, scrolling and a local settings panel. A shared crate reads a fixed set of 52 JPEGs, four time offsets for each of the 13 Phase 0 videos. Use opaque numbered labels and identical ordering. Generate files locally outside Git. Never expose source paths to WebView2. Native owns HWND events, DirectWrite and Direct2D drawing. Tauri owns a local webview with one read-only command for fixture data. Neither shell writes production settings or starts an engine.
+
+For live comparisons the sandbox daemon can parent a 640 × 360 render surface to its own offscreen control window. Both shells use DWM thumbnails of that HWND and the same isolated v1 pipe. Only allow numbered fixture swaps and playback commands. Never write production settings. Keep WPF available. Record cold and warm results independently, including descendant memory. Treat native keyboard navigation and screen-reader access as separate criteria.
+
 ## Phase 4 hybrid candidate
 
 Minimal owns the only WPF shell. Retire the alternate XAML, preview and style dictionary. Normalize saved layout choices at the JSON boundary before view models initialize. Preserve unknown JSON, backdrop opacity, history and wallpaper IDs. Keep a pre-migration backup and use atomic writes. No wallpaper assets or manifests move.

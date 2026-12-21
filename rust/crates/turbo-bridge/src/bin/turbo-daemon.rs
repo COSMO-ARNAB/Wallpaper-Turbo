@@ -307,6 +307,13 @@ fn play(
     reached_ready: &mut bool,
 ) -> Result<()> {
     let host = MultiHost::new()?;
+    #[cfg(feature = "sandbox")]
+    if env::var("WT_PHASE5_PREVIEW").as_deref() == Ok("1") {
+        std::fs::write(
+            root().join("preview-hwnd"),
+            host.control_handle().to_string(),
+        )?;
+    }
     let _win_events = WinEventWatcher::install();
     let descriptors: Vec<MonitorDescriptor> = host.outputs.iter().map(to_descriptor).collect();
     s.monitor_count = host.outputs.len();

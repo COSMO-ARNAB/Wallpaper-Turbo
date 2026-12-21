@@ -14,4 +14,4 @@ turbo-media = {path="../turbo-media"}
 turbo-render = {path="../turbo-render"}
 
 [features]
-sandbox = []
+sandbox = ["turbo-win/preview-host"]

@@ -1,6 +1,6 @@
 # Wallpaper Turbo — Rust migration plan
 
-**21 December 2026 · Branch `rustyturbo` · Phase 0–2 complete · Phase 3 hardware and endurance checks pending · Phase 4 in progress**
+**21 December 2026 · Branch `rustyturbo` · Phase 0–2 complete · Phase 3–4 remaining validation on hold · Phase 5 started**
 
 Move Windows wallpaper playback from .NET 8 and LibVLC to a native Rust engine while keeping existing libraries, settings and startup behavior intact. Keep WPF operational until the Rust engine proves itself. Then choose the replacement for Minimal using two measured prototypes.
 
@@ -159,6 +159,11 @@ The self-contained x64 publish is 461.33 MiB across 432 files. AppRunner and ext
 **Exit check:** repeat unattended recovery with the installed package. Confirm the UI exits within two seconds, the desktop remains live and the updater can replace files safely. Report the size of the entire hybrid install, including fallback costs.
 
 ## Phase 5 — Frontend comparison
+
+- [x] Isolate the [frontend prototypes](ui-prototypes/README.md) from the engine workspace. Implement a shared 52-thumbnail input, four-column grid, still preview, keyboard selection and session-only title control in both candidates.
+- [ ] Generate the fixture set and verify matching UI behavior when testing resumes.
+- [ ] Add daemon-backed live preview, matched playback and display settings, accessible controls and all four backdrop modes.
+- [ ] Compare release builds and document the decision. Keep WPF available throughout.
 
 Build the same Minimal library grid, preview and settings in native Direct2D/DirectWrite and Tauri v2. Use the same daemon, 50+ thumbnails and display conditions. Keep prototype workspaces outside engine Cargo flag inheritance. Evaluate windows-rs 0.101.0 focused crates. `windows-canvas` and `windows-window` require Rust 1.95+, while `windows-text` requires 1.85.
 

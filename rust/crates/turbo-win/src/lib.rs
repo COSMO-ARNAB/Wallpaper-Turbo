@@ -597,9 +597,38 @@ impl MultiHost {
             let wts_registered =
                 WTSRegisterSessionNotification(control.0, NOTIFY_FOR_THIS_SESSION).is_ok();
             let monitors = enumerate_monitors()?;
-            let (parent, after, raised) = desktop()?;
+            let preview = cfg!(feature = "preview-host")
+                && std::env::var("WT_PHASE5_PREVIEW").as_deref() == Ok("1");
+            let (parent, after, raised) = if preview {
+                // Keep the live source outside the desktop and never activate it.
+                SetWindowPos(
+                    control.0,
+                    Some(HWND_BOTTOM),
+                    -30000,
+                    -30000,
+                    640,
+                    360,
+                    SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )?;
+                (control.0, HWND_TOP, false)
+            } else {
+                desktop()?
+            };
             let mut outputs = Vec::with_capacity(monitors.len());
-            for target in monitors {
+            for mut target in monitors {
+                if preview {
+                    if !outputs.is_empty() {
+                        break;
+                    }
+                    target.width = 640;
+                    target.height = 360;
+                    target.rect = watchdog::RawRect {
+                        left: 0,
+                        top: 0,
+                        right: 640,
+                        bottom: 360,
+                    };
+                }
                 if target.width == 0 || target.height == 0 {
                     continue;
                 }
@@ -607,7 +636,9 @@ impl MultiHost {
                     x: target.rect.left,
                     y: target.rect.top,
                 }];
-                MapWindowPoints(None, Some(parent), &mut origin);
+                if !preview {
+                    MapWindowPoints(None, Some(parent), &mut origin);
+                }
                 let render = Window(CreateWindowExW(
                     WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_LAYERED,
                     CLASS,
@@ -659,6 +690,9 @@ impl MultiHost {
         }
     }
 
+    pub fn control_handle(&self) -> isize {
+        self.control.0.0 as isize
+    }
     pub fn primary_monitor(&self) -> HMONITOR {
         self.outputs[0].target.monitor
     }
