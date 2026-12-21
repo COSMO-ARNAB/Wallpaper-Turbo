@@ -38,12 +38,20 @@ fn validate_pipe(name: &str) -> Result<(), String> {
     }
     Ok(())
 }
-async fn command(pid: u32, line: &str) -> Result<(), String> {
+async fn pipe_exchange(pid: u32, line: &str) -> Result<String, String> {
     let name = env::var("WT_PHASE5_PIPE").map_err(|_| "Missing sandbox pipe")?;
     validate_pipe(&name)?;
-    let mut pipe = ClientOptions::new()
-        .open(format!(r"\\.\pipe\{name}"))
-        .map_err(|e| e.to_string())?;
+    let path = format!(r"\\.\pipe\{name}");
+    // Single-instance named pipe briefly disconnects between sequential commands.
+    let mut pipe = loop {
+        match ClientOptions::new().open(&path) {
+            Ok(pipe) => break pipe,
+            Err(e) if matches!(e.raw_os_error(), Some(231 | 233)) => {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    };
     let mut owner = 0;
     if unsafe { GetNamedPipeServerProcessId(pipe.as_raw_handle(), &mut owner) } == 0 || owner != pid
     {
@@ -57,6 +65,10 @@ async fn command(pid: u32, line: &str) -> Result<(), String> {
         .read_line(&mut answer)
         .await
         .map_err(|e| e.to_string())?;
+    Ok(answer)
+}
+async fn command(pid: u32, line: &str) -> Result<(), String> {
+    let answer = pipe_exchange(pid, line).await?;
     if answer.trim() == "success" {
         Ok(())
     } else {
@@ -72,11 +84,15 @@ struct Playback {
 }
 
 impl Playback {
-    const INITIAL: Self = Self {
-        id: 1,
-        layout: "Fill",
-        paused: false,
-    };
+    fn initial_changes(next: Self, already_on_id: bool) -> Vec<String> {
+        let mut lines = Vec::new();
+        if !already_on_id {
+            lines.push(format!("swap {}", next.id));
+        }
+        lines.push(format!("layout {}", next.layout));
+        lines.push(if next.paused { "pause" } else { "play" }.into());
+        lines
+    }
 
     fn changes(self, next: Self) -> Vec<String> {
         let mut lines = Vec::new();
@@ -86,15 +102,27 @@ impl Playback {
         if self.id != next.id || self.layout != next.layout {
             lines.push(format!("layout {}", next.layout));
         }
-        if self.paused != next.paused {
+        // The daemon clears HostPaused on swap, so re-apply pause when switching while paused.
+        if self.paused != next.paused || (self.id != next.id && next.paused) {
             lines.push(if next.paused { "pause" } else { "play" }.into());
         }
         lines
     }
 }
 
-fn controller(pid: u32, hwnd: isize) -> Result<watch::Sender<Playback>, String> {
-    let (tx, mut rx) = watch::channel(Playback::INITIAL);
+fn close_own_window(hwnd: isize) {
+    // Never close a recycled handle owned by another process.
+    unsafe {
+        let mut owner = 0;
+        GetWindowThreadProcessId(hwnd as _, &mut owner);
+        if owner == std::process::id() {
+            PostMessageW(hwnd as _, WM_CLOSE, 0, 0);
+        }
+    }
+}
+
+fn controller(pid: u32, hwnd: isize) -> Result<watch::Sender<Option<Playback>>, String> {
+    let (tx, mut rx) = watch::channel(None::<Playback>);
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
@@ -103,26 +131,41 @@ fn controller(pid: u32, hwnd: isize) -> Result<watch::Sender<Playback>, String> 
         .name("sandbox-preview".into())
         .spawn(move || {
             runtime.block_on(async move {
-                let mut applied = Playback::INITIAL;
+                let mut applied: Option<Playback> = None;
                 while rx.changed().await.is_ok() {
-                    let next = *rx.borrow_and_update();
-                    for line in applied.changes(next) {
+                    let Some(next) = *rx.borrow_and_update() else {
+                        continue;
+                    };
+                    let lines = match applied {
+                        Some(prev) => prev.changes(next),
+                        None => {
+                            let probe = format!("is-ready {}", next.id);
+                            let result = tokio::time::timeout(
+                                Duration::from_secs(3),
+                                pipe_exchange(pid, &probe),
+                            )
+                            .await;
+                            let Ok(Ok(answer)) = result else {
+                                eprintln!("Sandbox preview failed on {probe}: {result:?}");
+                                close_own_window(hwnd);
+                                return;
+                            };
+                            Playback::initial_changes(
+                                next,
+                                answer.trim() == format!("ready {}", next.id),
+                            )
+                        }
+                    };
+                    for line in lines {
                         let result =
                             tokio::time::timeout(Duration::from_secs(3), command(pid, &line)).await;
                         if !matches!(result, Ok(Ok(()))) {
                             eprintln!("Sandbox preview failed on {line}: {result:?}");
-                            // Never close a recycled handle owned by another process.
-                            unsafe {
-                                let mut owner = 0;
-                                GetWindowThreadProcessId(hwnd as _, &mut owner);
-                                if owner == std::process::id() {
-                                    PostMessageW(hwnd as _, WM_CLOSE, 0, 0);
-                                }
-                            }
+                            close_own_window(hwnd);
                             return;
                         }
                     }
-                    applied = next;
+                    applied = Some(next);
                 }
             });
         })
@@ -141,7 +184,7 @@ fn fixture(index: usize) -> Result<usize, String> {
 pub struct Preview {
     hwnd: isize,
     thumb: isize,
-    controller: Option<watch::Sender<Playback>>,
+    controller: Option<watch::Sender<Option<Playback>>>,
     ready: bool,
     glass: Option<&'static libloading::Library>,
 }
@@ -223,11 +266,11 @@ impl Preview {
             return Ok(());
         }
         let tx = self.controller.as_ref().ok_or("Missing sandbox worker")?;
-        let next = Playback {
+        let next = Some(Playback {
             id,
             layout: fit,
             paused,
-        };
+        });
         tx.send_if_modified(|current| {
             if *current == next {
                 return false;
@@ -298,7 +341,11 @@ impl Drop for Preview {
 
 #[test]
 fn preview_routing() {
-    let initial = Playback::INITIAL;
+    let initial = Playback {
+        id: 1,
+        layout: "Fill",
+        paused: false,
+    };
     let other = Playback {
         id: 2,
         layout: "Fit",
@@ -310,6 +357,22 @@ fn preview_routing() {
     assert_eq!(
         initial.changes(Playback { id: 3, ..initial }),
         ["swap 3", "layout Fill"]
+    );
+    assert_eq!(
+        other.changes(Playback { id: 3, ..other }),
+        ["swap 3", "layout Fit", "pause"]
+    );
+    assert_eq!(
+        Playback::initial_changes(initial, true),
+        ["layout Fill", "play"]
+    );
+    assert_eq!(
+        Playback::initial_changes(initial, false),
+        ["swap 1", "layout Fill", "play"]
+    );
+    assert_eq!(
+        Playback::initial_changes(other, false),
+        ["swap 2", "layout Fit", "pause"]
     );
 }
 
