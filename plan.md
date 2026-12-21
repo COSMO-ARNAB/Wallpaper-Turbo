@@ -1,6 +1,6 @@
-# Wallpaper Turbo â€” Rust migration plan
+# Wallpaper Turbo — Rust migration plan
 
-**21 December 2026 Â· Branch `rustyturbo` Â· Phase 0â€“2 complete Â· Phase 3â€“4 remaining validation on hold Â· Phase 5 comparison complete**
+**21 December 2026 · Branch `rustyturbo` · Phase 0–2 complete · Phase 3–4 remaining validation on hold · Phase 5 comparison complete**
 
 Move Windows wallpaper playback from .NET 8 and LibVLC to a native Rust engine while keeping existing libraries, settings and startup behavior intact. Keep WPF operational until the Rust engine proves itself. Then choose the replacement for Minimal using two measured prototypes.
 
@@ -29,7 +29,7 @@ Each phase depends on the preceding exit checks. The proposed hybrid and final v
 - Preserve stable wallpaper IDs, imported media, thumbnails, history, audio preferences and update trust through every upgrade. Closing the UI must leave the intended wallpaper running.
 - Keep taskbar customization, desktop widgets, launchers and other shell extensions outside the core migration. Reconsider them separately after the engine ships.
 
-## Phase 0 â€” Baseline and contracts
+## Phase 0 — Baseline and contracts
 
 The [Phase 0 commit](https://github.com/COSMO-ARNAB/Wallpaper-Turbo/commit/bbc70ed64fcb0e3ddcbba27e17c16cc586e3e8bf) records the starting point. Use the [runbook](docs/rust-migration/BASELINE.md) and [paired measurements](docs/rust-migration/measurements.csv) for subsequent comparisons.
 
@@ -59,13 +59,13 @@ The laptop decoded 4K sources on a 1080p 144 Hz Intel UHD output. It also has an
 During the bridge, the UI controls playback over the existing named pipe. A temporary supervisor owns process restarts. Exactly one playback engine may own the desktop in a user session.
 
 ```text
-WPF Minimal â”€â”€ launch / stop â”€â”€â–º turbo-supervisor.exe
-    â”‚                                    â”‚
-    â”‚ v1 pipe                     waits on handles
-    â–¼                                    â–¼
-active engine â—„â”€â”€â”€â”€ turbo-daemon.exe OR WallpaperTurbo.AppRunner.exe
-    â”‚
-    â””â”€â”€ active_state.json â”€â”€â–º UI adoption and readiness
+WPF Minimal ── launch / stop ──► turbo-supervisor.exe
+    │                                    │
+    │ v1 pipe                     waits on handles
+    ▼                                    ▼
+active engine ◄──── turbo-daemon.exe OR WallpaperTurbo.AppRunner.exe
+    │
+    └── active_state.json ──► UI adoption and readiness
 ```
 
 Create the workspace incrementally under `rust/`. Keep existing C# projects under `src/` during the bridge. Build only the components needed for the current phase.
@@ -78,14 +78,14 @@ Create the workspace incrementally under `rust/`. Keep existing C# projects unde
 | `turbo-telemetry` | Bounded diagnostics, timing and resource counters | 1A |
 | `turbo-protocol` | Legacy commands, launch arguments and persistence schemas | 2 |
 | `turbo-daemon` | Playback state, pipe server, desktop recovery and power decisions | 2 |
-| `turbo-supervisor` | Temporary process ownership and rollback | 2â€“4, retained through comparison |
+| `turbo-supervisor` | Temporary process ownership and rollback | 2–4, retained through comparison |
 | `turbo-bench` | Automated transition, soak and trace measurements | 3 |
 | `ui-prototypes/` | Isolated frontend experiments | 5 |
 | `turbo-updater` | Trusted update verification, installation and recovery | 6 |
 
 Keep protocol types and policy logic independent of HWNDs and GPU handles. Isolate unsafe Win32 and COM calls at the platform boundaries. The daemon coordinates the pipeline. Media borrows the renderer's device manager. The renderer never depends on the media reader. Keep the supervisor independent of media and graphics libraries.
 
-## Phase 1A â€” Single-monitor playback
+## Phase 1A — Single-monitor playback
 
 [Build instructions and measured results](rust/README.md) cover the local prototype. A D3D11 trace covered 423 H.264 frames. Explorer selected and deselected an icon during automated mouse input. A hidden Win32 fixture verified legacy WorkerW discovery and cleanup. A physical click and a live legacy Explorer session remain unconfirmed. The Windows workflow runs on pushes that change Rust code.
 
@@ -99,18 +99,18 @@ Keep protocol types and policy logic independent of HWNDs and GPU handles. Isola
 
 **Exit check:** play the 1080p25, 4K30 H.264, 4K30 HEVC and 4K60 HEVC cases through a loop. Confirm a 30 fps source produces about 30 new presents per second on the 144 Hz panel. Verify GPU surfaces and no CPU frame readback by tracing. Confirm icons work and shutdown leaves no orphan window. Record unsupported hardware explicitly.
 
-## Phase 1B â€” Transitions, fallback and recovery
+## Phase 1B — Transitions, fallback and recovery
 
 The [standalone prototype](rust/README.md) supports live requests via `--listen` and a prepared switch via `--next`. The [hardware suite](rust/verify-phase1b.ps1) and [compositor check](rust/verify-colors.ps1) cover Phase 1B. The player import table was checked locally. Repeat the import check on the daemon when it exists.
 
 - [x] Keep slot A visible while slot B opens and decodes its first frame. Cancel outdated requests. A failed incoming file leaves A playing.
-- [x] Allocate two output-sized BGRA textures only during a transition. Blend with HLSL over configurable 300â€“1,000 ms. Compile the shader offline to .cso and embed its bytecode. Verify the prototype has no d3dcompiler import. Budget about 15.82 MiB at 1080p or 63.28 MiB at 4K for those textures alone. Include decoder surfaces and output buffers in the full budget. Use a prepared direct cut under pressure.
+- [x] Allocate two output-sized BGRA textures only during a transition. Blend with HLSL over configurable 300–1,000 ms. Compile the shader offline to .cso and embed its bytecode. Verify the prototype has no d3dcompiler import. Budget about 15.82 MiB at 1080p or 63.28 MiB at 4K for those textures alone. Include decoder surfaces and output buffers in the full budget. Use a prepared direct cut under pressure.
 - [x] Implement hardware MF, software MF with explicit upload, then a typed unsupported-media result. Add WIC static images and bounded GIF decoding. Test missing codecs, MKV imports, malformed files and unsupported profiles.
 - [x] Recover from device removal, driver resets and changed output geometry. Rebuild resources from confirmed state and resume near the saved position.
 
 **Exit check:** capture controlled transitions and loop boundaries to detect black frames. Test rapid switching, forced software decode, failed preload and simulated device loss. Verify old readers, textures and handles return to a steady range after warm-up.
 
-## Phase 2 â€” WPF bridge and supervisor
+## Phase 2 — WPF bridge and supervisor
 
 The [v1 dispatcher](rust/crates/turbo-protocol/src/lib.rs) passed [transcript replay](rust/crates/turbo-protocol/tests/replay.rs) against both Phase 0 captures, and the [bridge crate](rust/crates/turbo-bridge/Cargo.toml) (`turbo-daemon.exe` 0.53 MiB, `turbo-supervisor.exe` 0.38 MiB) passed [isolated end-to-end verification](rust/verify-bridge.ps1) with `-Heartbeat`, WPF adoption (`ReopenIsolatedBridge`), and zero `d3dcompiler` imports.
 
@@ -119,7 +119,7 @@ The [v1 dispatcher](rust/crates/turbo-protocol/src/lib.rs) passed [transcript re
 1. [x] Replay v1 transcripts against both engines. Preserve `ping`, `is-ready`, `swap`, `pause`, `play`, `mem`, `layout`, `pause-mode`, `mute` and `ui-pid`. Preserve enum values and error text. Keep `mem` as a trim command. Add separate capability and telemetry requests.
 2. [x] Keep per-launch pipe names, the 150 ms connection limit, 1,500 ms response limit, 10 s first-frame budget and 60 s heartbeat. Check indexed readiness and `active_state.json` together. Handle the existing five- and ten-minute freshness rules separately.
 3. [x] Put engine choice behind an opt-in WPF service setting. Validate PID, executable path, pipe, index and first frame before reconnecting. Preserve the old launch path as a rollback option.
-4. [x] Implement the zero-polling supervisor using process handles, events and one-shot deadlines. Follow the real detached child. Preserve engine and UI mutexes. Target â‰¤2 MiB private working set after warm-up.
+4. [x] Implement the zero-polling supervisor using process handles, events and one-shot deadlines. Follow the real detached child. Preserve engine and UI mutexes. Target ≤2 MiB private working set after warm-up.
 5. [x] Disarm WPF's visibility watchdog and pending relaunch callbacks before supervised playback. The daemon repairs windows. The supervisor alone restarts processes. WPF remains the settings writer.
 
 | Failure or action | Required outcome |
@@ -132,20 +132,20 @@ The [v1 dispatcher](rust/crates/turbo-protocol/src/lib.rs) passed [transcript re
 
 **Exit check:** with WPF closed, inject a crash and repeated failures. Verify exactly one engine, retained mute and layout, correct adoption after reopening, no restart after intentional stop and no runaway retries.
 
-## Phase 3 â€” Parity and reliability
+## Phase 3 — Parity and reliability
 
-Phase 3 slices 1â€“4 implemented the entire Phase 3 engine & reliability feature set: 5-reason pause policy (`turbo-protocol::policy`), acknowledged power-policy handoff (`power-policy` / `ack: power-policy`), event-driven Win32 watchdog (`SetWinEventHook`, `WTSRegisterSessionNotification`, `WM_POWERBROADCAST`, `SHQueryUserNotificationState`, `DWMWA_CLOAKED`/`DWMWA_EXTENDED_FRAME_BOUNDS`), supervisor unattended battery gating, multi-monitor arrangements (`turbo-protocol::display`, `MultiHost`, per-monitor swapchains & obscuration, `arrangement` extension), shared-mode WASAPI audio (`turbo-media::audio::AudioEngine`, `volume`, `audio-auto-mute`, audio-clock video pacing, endpoint switching, concurrent-session auto-mute), reusable hardware HEVC `IMFTransform` (eliminating the Store HEVC MFT semaphore handle leak), DXGI VRAM telemetry, `turbo-bench`, `scripts/verify-phase3.ps1`, and `-Baseline Rust` support in `scripts/bench-baseline.ps1`. Automated live checks passed on Windows 11 Build 26320: pause-latency 5/5 (`73.5 ms` median / `88.5 ms` max, `0 FPS`, `0 decode`), `TaskbarCreated` Explorer recovery 3/3 (`218â€“284 ms`, `0` orphan HWNDs), 1,000 mixed swaps (`38.4 ms` median, `-0.589` handles/100, `-0.147` GUI/100, `-1.342` MiB VRAM/100, `0.723 MiB` max supervisor), 30 s soak 4/4, and 13/13 local fixtures (`111 ms` median ready, exact 25/30/60 fps pacing, `194.4 MiB` on 4K60 HEVC, `471.1 MiB` median WS vs `~711 MiB` in C#). Remaining Phase 3 gates are physical/long-duration runs: physical AC/DC laptop transitions, lock â†’ unplug â†’ unlock, sleep/wake, multi-monitor/Win10/native-4K hardware, the full 90-sample-per-fixture clean Rust baseline sweep, and the 24-hour soak.
+Phase 3 slices 1–4 implemented the entire Phase 3 engine & reliability feature set: 5-reason pause policy (`turbo-protocol::policy`), acknowledged power-policy handoff (`power-policy` / `ack: power-policy`), event-driven Win32 watchdog (`SetWinEventHook`, `WTSRegisterSessionNotification`, `WM_POWERBROADCAST`, `SHQueryUserNotificationState`, `DWMWA_CLOAKED`/`DWMWA_EXTENDED_FRAME_BOUNDS`), supervisor unattended battery gating, multi-monitor arrangements (`turbo-protocol::display`, `MultiHost`, per-monitor swapchains & obscuration, `arrangement` extension), shared-mode WASAPI audio (`turbo-media::audio::AudioEngine`, `volume`, `audio-auto-mute`, audio-clock video pacing, endpoint switching, concurrent-session auto-mute), reusable hardware HEVC `IMFTransform` (eliminating the Store HEVC MFT semaphore handle leak), DXGI VRAM telemetry, `turbo-bench`, `scripts/verify-phase3.ps1`, and `-Baseline Rust` support in `scripts/bench-baseline.ps1`. Automated live checks passed on Windows 11 Build 26320: pause-latency 5/5 (`73.5 ms` median / `88.5 ms` max, `0 FPS`, `0 decode`), `TaskbarCreated` Explorer recovery 3/3 (`218–284 ms`, `0` orphan HWNDs), 1,000 mixed swaps (`38.4 ms` median, `-0.589` handles/100, `-0.147` GUI/100, `-1.342` MiB VRAM/100, `0.723 MiB` max supervisor), 30 s soak 4/4, and 13/13 local fixtures (`111 ms` median ready, exact 25/30/60 fps pacing, `194.4 MiB` on 4K60 HEVC, `471.1 MiB` median WS vs `~711 MiB` in C#). Remaining Phase 3 gates are physical/long-duration runs: physical AC/DC laptop transitions, lock → unplug → unlock, sleep/wake, multi-monitor/Win10/native-4K hardware, the full 90-sample-per-fixture clean Rust baseline sweep, and the 24-hour soak.
 
 - [ ] Transfer power policy from WPF's PowerManagementService to the daemon only after it acknowledges ownership. Preserve AC/DC semantics. Track manual pause, visibility, battery, lock and suspend independently. Keep legacy gating available during rollback. *(Core implementation + unit/bridge tests done; physical AC/DC laptop test pending.)*
-- [ ] Handle foreground, minimize, coverage and session events. Preserve Focused, Maximized and None, the UI exclusion PID and three-second grace. Test lock â†’ unplug â†’ unlock, Explorer restart and sleep/wake. Do not rely on flip-model occlusion status. *(Event-driven watchdog, live pause-latency 5/5 `< 250 ms` (`73.5 ms` median / `88.5 ms` max, `0 FPS`, `0 decode`), and live `TaskbarCreated` Explorer recovery 3/3 (`218â€“284 ms`, `0` orphan HWNDs) verified; physical lock/unplug/unlock, sleep/wake, and exclusive-fullscreen ETW trace pending.)*
+- [ ] Handle foreground, minimize, coverage and session events. Preserve Focused, Maximized and None, the UI exclusion PID and three-second grace. Test lock → unplug → unlock, Explorer restart and sleep/wake. Do not rely on flip-model occlusion status. *(Event-driven watchdog, live pause-latency 5/5 `< 250 ms` (`73.5 ms` median / `88.5 ms` max, `0 FPS`, `0 decode`), and live `TaskbarCreated` Explorer recovery 3/3 (`218–284 ms`, `0` orphan HWNDs) verified; physical lock/unplug/unlock, sleep/wake, and exclusive-fullscreen ETW trace pending.)*
 - [ ] Support per-monitor, duplicate and span arrangements separately from wallpaper fit. Test negative coordinates, mixed refresh rates, portrait, hot-plug, DPI changes and multiple GPUs. Validate Windows 10 and current Windows 11 shell layouts. *(Core `MultiHost`, per-monitor swapchains, `Span` source cropping, per-monitor obscuration, `arrangement` IPC, and unit/bridge tests done; multi-monitor hardware, DPI/hot-plug, and Windows 10 shell validation pending.)*
 - [ ] Implement WASAPI audio, mute and volume, endpoint switching, audio clock sync and concurrent-audio policy. Verify mute persists through swaps and rollback. *(Shared-mode WASAPI `AudioEngine`, `volume`/`audio-auto-mute` extensions, `IAudioClock` pacing, `IAudioSessionManager2` auto-mute, endpoint hot-switch handling, and mute/volume persistence verified in unit & bridge tests; physical headset hot-swap validation pending.)*
 - [ ] Repeat the [baseline procedure](docs/rust-migration/BASELINE.md) for all 13 sources. Extend the collector to recognize Rust and account for supervisor memory separately. Test native 4K output on suitable hardware. *(`bench-baseline.ps1 -Baseline Rust` implemented with separate supervisor accounting, and sandboxed 13/13 compatibility/telemetry pass verified (`111 ms` median ready, exact 25/30/60 fps pacing, `471.1 MiB` median WS, `0.77 MiB` max supervisor); clean full 90-sample/fixture sweep without 2.1.0 running and native 4K output hardware test pending.)*
-- [ ] Run 1,000 mixed swaps and sample private memory, commit, handles and VRAM every 50 swaps. Run a 24-hour soak including session changes, display changes and Explorer restarts. *(1,000 mixed swaps â€” 4K H.264/HEVC, 1080p H.264, 1080p PNG, animated GIF â€” PASSED in 44.8 s with `-0.589` handles/100, `-0.147` GUI/100, `-1.342` MiB VRAM/100, `0.723 MiB` max supervisor, plus 30 s automated soak 4/4; full 24-hour soak via `verify-phase3.ps1 -SoakSeconds 86400` pending.)*
+- [ ] Run 1,000 mixed swaps and sample private memory, commit, handles and VRAM every 50 swaps. Run a 24-hour soak including session changes, display changes and Explorer restarts. *(1,000 mixed swaps — 4K H.264/HEVC, 1080p H.264, 1080p PNG, animated GIF — PASSED in 44.8 s with `-0.589` handles/100, `-0.147` GUI/100, `-1.342` MiB VRAM/100, `0.723 MiB` max supervisor, plus 30 s automated soak 4/4; full 24-hour soak via `verify-phase3.ps1 -SoakSeconds 86400` pending.)*
 
 **Exit check:** no progressive resource growth, crashes, orphan windows or duplicate playback. Verify foreground activation to last present under 250 ms, zero steady presents and zero decoder activity while covered. Capture event traces and real battery transitions. Record any hardware gaps before claiming parity.
 
-## Phase 4 â€” Hybrid release candidate
+## Phase 4 — Hybrid release candidate
 
 The local candidate uses Minimal only. Playback exposes the optional Rust engine, volume, auto-mute and monitor arrangement. Performance reports the active engine, resource usage, uptime and displays. AppRunner remains the default while hardware and endurance checks are open.
 
@@ -158,7 +158,7 @@ The self-contained x64 publish is 461.33 MiB across 432 files. AppRunner and ext
 
 **Exit check:** repeat unattended recovery with the installed package. Confirm the UI exits within two seconds, the desktop remains live and the updater can replace files safely. Report the size of the entire hybrid install, including fallback costs.
 
-## Phase 5 â€” Frontend comparison
+## Phase 5 — Frontend comparison
 
 - [x] Isolate the [frontend prototypes](ui-prototypes/README.md) from the engine workspace. Implement a shared 52-thumbnail input, four-column grid, still preview, keyboard selection and session-only title control in both candidates.
 - [x] Generate the shared 52-frame fixture set and launch both release candidates against an isolated preview host.
@@ -171,7 +171,7 @@ Compare startup to first interactive frame, complete process-tree memory, exit b
 
 **Exit check:** publish the matched results and a written decision. Choose the frontend only after reviewing performance, usability and maintenance tradeoffs. Retain the working WPF bridge throughout this comparison.
 
-## Phase 6 â€” Native engine and replacement UI
+## Phase 6 — Native engine and replacement UI
 
 - [ ] Gate native UI expansion on accessible controls, keyboard traversal, Narrator and mixed-DPI checks. Keep Tauri as a fallback if the native controls fail.
 - [ ] Complete Minimal in the chosen frontend. Restore import, library, history, preview, settings, display selection, GPU selection and power controls. Introduce versioned JSON IPC only if richer state needs it. Keep v1 adoption through the transition.
@@ -179,9 +179,9 @@ Compare startup to first interactive frame, complete process-tree memory, exit b
 - [ ] Port the updater. Preserve BOM-safe parsing, publisher signature verification, installer hash and size checks, safe staging and rollback. Verify upgrades from the hybrid release before removing WPF, .NET and bundled LibVLC.
 - [ ] Compare release optimization profiles using size and frame pacing. Test static CRT settings on executables separately from HyperGlass. Repeat Phase 3 stress tests on the final package.
 
-**Exit check:** target a daemon â‰¤3 MiB and core installer â‰¤5 MiB. Verify no required .NET runtime, no resident UI helpers after close, no user data loss and reliable recovery with the legacy stack absent. Disclose optional downloads and system prerequisites.
+**Exit check:** target a daemon ≤3 MiB and core installer ≤5 MiB. Verify no required .NET runtime, no resident UI helpers after close, no user data loss and reliable recovery with the legacy stack absent. Disclose optional downloads and system prerequisites.
 
-## Phase 7 â€” Distribution and release
+## Phase 7 — Distribution and release
 
 1. [ ] Reproduce the Release build in CI and locally. Run the full test suite and compare the final build against both Phase 0 baselines with matching workloads.
 2. [ ] Follow the [publishing guide](docs/PUBLISHING_GUIDE.md). Confirm the version and obtain approval for that version's What's New preview before implementation and packaging.
