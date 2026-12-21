@@ -309,7 +309,7 @@ public class TelemetryService
                         _metrics.IsGpuSampling = _missingGpuSamples is > 0 and <= 5;
                         _metrics.Fps = 0;
                         _metrics.IsFpsAvailable = false;
-                        _metrics.Renderer = "Unavailable";
+                        _metrics.Renderer = runner.ProcessName == "turbo-daemon" ? "Rust · Direct3D 11" : "Legacy · LibVLC";
                         _metrics.HardwareDecodeStatus = "Unavailable";
                     }
                 }

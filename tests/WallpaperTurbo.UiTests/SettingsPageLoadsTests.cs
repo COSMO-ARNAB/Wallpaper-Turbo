@@ -93,7 +93,6 @@ public class SettingsPageLoadsTests
                 resources.MergedDictionaries.Add(new ThemesDictionary { Theme = ApplicationTheme.Dark });
                 resources.MergedDictionaries.Add(new ControlsDictionary());
                 resources.MergedDictionaries.Add(LoadDictionary("Theme/NeonTechStyle.xaml"));
-                resources.MergedDictionaries.Add(LoadDictionary("Theme/TechieStyles.xaml"));
                 resources["BoolToVisConverter"] = new BooleanToVisibilityConverter();
                 app.Resources = resources;
                 _app = app;
@@ -111,12 +110,12 @@ public class SettingsPageLoadsTests
     }
 
     [Fact]
-    public void Notifications_UseNeutralColorsInBothLayouts()
+    public void Notifications_UseNeutralColorsInMinimal()
     {
         RunOnUiThread(() =>
         {
             GetApp();
-            foreach (UserControl layout in new UserControl[] { new TechieLayoutView(), new MinimalLayoutView() })
+            var layout = new MinimalLayoutView();
             {
                 var banner = Assert.IsType<Border>(layout.FindName("UpdateBanner"));
                 Assert.Null(banner.Effect);
@@ -135,11 +134,6 @@ public class SettingsPageLoadsTests
                 var indicator = Assert.IsType<Border>(progress.Template.FindName("PART_Indicator", progress));
                 Assert.True(progress.ActualWidth > 0);
                 Assert.Equal(progress.ActualWidth / 2, indicator.ActualWidth, 1);
-                if (layout is TechieLayoutView)
-                {
-                    var download = Assert.IsType<ProgressBar>(layout.FindName("DownloadProgress"));
-                    Assert.Equal(progress.Foreground.ToString(), download.Foreground.ToString());
-                }
             }
         });
     }
@@ -349,7 +343,7 @@ public class SettingsPageLoadsTests
     }
 
     [Fact]
-    public void MinimalSettings_FollowsTheWindowBackdropAndKeepsTechieSeparate()
+    public void MinimalSettings_FollowsTheWindowBackdrop()
     {
         RunOnUiThread(() =>
         {
@@ -358,16 +352,18 @@ public class SettingsPageLoadsTests
             var template = Assert.IsType<DataTemplate>(layout.Resources[new DataTemplateKey(typeof(SettingsViewModel))]);
             var settingsView = Assert.IsType<SettingsView>(template.LoadContent());
             Assert.True(settingsView.UseMinimalAppearance);
-            settingsView.DataContext = new
-            {
-                DetectedGpus = new[] { new { Name = "Test adapter", FormattedDriverInfo = "Driver 32.0" } }
-            };
+            settingsView.DataContext = new PreviewSwitchSettings();
 
             var presentation = new PreviewPresentation();
 
             var window = new Window
             {
-                DataContext = new { Presentation = presentation },
+                DataContext = new
+                {
+                    Presentation = presentation, ActiveRendererText = "Rust · Direct3D 11", UptimeText = "00:23:45",
+                    VramText = "0.18 GB", Telemetry = new { CpuText = "0.4%", GpuText = "2%", RamText = "210 MB" },
+                    Monitors = new[] { new { Number = 1, Type = "Primary", Resolution = "1920 × 1080" } }
+                },
                 Content = settingsView,
                 Width = 1100,
                 Height = 760,
@@ -396,22 +392,8 @@ public class SettingsPageLoadsTests
                 var openSurface = Assert.IsType<Border>(appearance.Template.FindName("SectionSurface", appearance));
                 Assert.Null(openSurface.Background);
                 Assert.Equal(new Thickness(0), openSurface.BorderThickness);
-                var previews = Assert.IsType<ListBox>(settingsView.FindName("LayoutChoices"));
-                Assert.True(previews.ActualHeight > 175);
-                foreach (var option in previews.Items.Cast<ListBoxItem>())
-                {
-                    previews.SelectedItem = option;
-                    window.UpdateLayout();
-                    var previewSample = Assert.Single(VisualDescendants(option).OfType<Viewbox>());
-                    Assert.Equal(Stretch.Uniform, previewSample.Stretch);
-                    Assert.True(previewSample.ActualWidth > 0 && previewSample.ActualHeight > 0);
-                    Assert.DoesNotContain(
-                        VisualDescendants(option).OfType<Image>(),
-                        img => img.Source?.ToString().Contains("/LayoutPreviews/", StringComparison.OrdinalIgnoreCase) == true);
-                    var check = Assert.IsType<Border>(option.Template.FindName("Check", option));
-                    Assert.True(check.IsVisible);
-                    Assert.Equal(option.Tag, previews.SelectedValue);
-                }
+                Assert.Null(settingsView.FindName("LayoutChoices"));
+                Assert.Equal(4, Assert.IsType<ListBox>(settingsView.FindName("BackdropChoices")).Items.Count);
 
                 Assert.IsType<RadioButton>(settingsView.FindName("PlaybackTab")).IsChecked = true;
                 window.UpdateLayout();
@@ -420,11 +402,28 @@ public class SettingsPageLoadsTests
                 Assert.Null(playbackSurface.Background);
                 Assert.Equal(new Thickness(0), playbackSurface.BorderThickness);
                 var visibleSwitches = VisualDescendants(playback).OfType<Wpf.Ui.Controls.ToggleSwitch>().Where(t => t.IsVisible).ToArray();
-                Assert.Equal(5, visibleSwitches.Length);
+                Assert.Equal(6, visibleSwitches.Length);
                 Assert.All(visibleSwitches, toggle => Assert.Equal(56, toggle.ActualWidth));
+                var rust = Assert.IsType<Wpf.Ui.Controls.ToggleSwitch>(settingsView.FindName("RustEngineSwitch"));
+                var volume = Assert.IsType<Slider>(settingsView.FindName("WallpaperVolume"));
+                Assert.False(volume.IsVisible);
+                rust.IsChecked = true;
+                window.UpdateLayout();
+                Assert.True(volume.IsVisible);
+                Assert.True(Assert.IsType<ComboBox>(settingsView.FindName("DisplayArrangement")).IsVisible);
+                Assert.Equal(65, volume.Value);
+                Assert.Equal("duplicate", Assert.IsType<ComboBox>(settingsView.FindName("DisplayArrangement")).SelectedValue);
+                UiDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                CaptureSettings(settingsView, "Playback");
 
                 Assert.IsType<RadioButton>(settingsView.FindName("PerformanceTab")).IsChecked = true;
                 window.UpdateLayout();
+                var diagnostics = Assert.IsType<StackPanel>(settingsView.FindName("EngineDiagnostics"));
+                var labels = VisualDescendants(diagnostics).OfType<TextBlock>().Select(label => label.Text).ToList();
+                Assert.Contains("Rust · Direct3D 11", labels);
+                Assert.Contains("00:23:45", labels);
+                Assert.Contains("0.18 GB", labels);
+                CaptureSettings(settingsView, "Performance");
                 var modes = Assert.IsType<ListBox>(settingsView.FindName("PerformanceModes"));
                 Assert.All(modes.Items.Cast<ListBoxItem>(), mode =>
                 {
@@ -600,7 +599,7 @@ public class SettingsPageLoadsTests
             try
             {
                 var switches = VisualDescendants(settings).OfType<Wpf.Ui.Controls.ToggleSwitch>().ToArray();
-                Assert.Equal(9, switches.Length);
+                Assert.Equal(10, switches.Length);
                 var startup = switches.Single(toggle => AutomationProperties.GetName(toggle) == "Start with Windows");
                 Assert.False(startup.IsVisible);
                 Assert.IsType<RadioButton>(settings.FindName("PlaybackTab")).IsChecked = true;
@@ -699,6 +698,17 @@ public class SettingsPageLoadsTests
 
     private sealed class PreviewSwitchSettings
     {
+        public bool UseRustEngine { get; set; }
+        public string DisplayArrangement { get; set; } = "duplicate";
+        public int WallpaperVolume { get; set; } = 65;
+        public bool AutoMuteConcurrent { get; set; } = true;
+        public bool UseHardwareAcceleration { get; set; }
+        public bool IsGpuSwitching { get; set; }
+        public string PerformanceMode { get; set; } = "Balanced";
+        public bool AutoStartWallpaperEngine { get; set; } = true;
+        public bool RememberLastWallpaper { get; set; } = true;
+        public WallpaperTurbo.Core.Hardware.GpuPreference SelectedGpuPreference { get; set; } = WallpaperTurbo.Core.Hardware.GpuPreference.Auto;
+        public object[] DetectedGpus { get; } = new object[] { new { Name = "Test adapter", FormattedDriverInfo = "Driver 32.0" } };
         public bool PauseOnFullscreen { get; set; } = true;
         public bool MuteWallpaperAudio { get; set; }
     }
@@ -1128,7 +1138,7 @@ public class SettingsPageLoadsTests
     }
 
     [Fact]
-    public void MinimalAppearance_UsesUnifiedBadgesAndLiveLayoutSamples()
+    public void MinimalAppearance_UsesUnifiedBackdropBadges()
     {
         RunOnUiThread(() =>
         {
@@ -1159,18 +1169,8 @@ public class SettingsPageLoadsTests
             window.Show();
             try
             {
-                var layoutChoices = Assert.IsType<ListBox>(settings.FindName("LayoutChoices"));
-                var minimalItem = layoutChoices.Items.Cast<ListBoxItem>().Single(item => Equals(item.Tag, "Minimal"));
-                var techieItem = layoutChoices.Items.Cast<ListBoxItem>().Single(item => Equals(item.Tag, "Techie"));
-                Assert.NotNull(minimalItem.Template.FindName("Check", minimalItem));
-                Assert.IsType<Border>(minimalItem.Template.FindName("Check", minimalItem));
-                Assert.Empty(VisualDescendants(layoutChoices).OfType<Image>().Where(img =>
-                    img.Source?.ToString().Contains("LayoutPreviews", StringComparison.OrdinalIgnoreCase) == true));
-                Assert.Contains(VisualDescendants(minimalItem).OfType<TextBlock>(), t => t.Text == "Into Blue");
-                var techieHeaderNav = VisualDescendants(techieItem).OfType<FrameworkElement>().Single(e => e.Name == "MinimalHeaderNav");
-                Assert.Equal(Visibility.Collapsed, techieHeaderNav.Visibility);
                 var backdrop = Assert.IsType<ListBox>(settings.FindName("BackdropChoices"));
-                foreach (var item in layoutChoices.Items.Cast<ListBoxItem>().Concat(backdrop.Items.Cast<ListBoxItem>()))
+                foreach (var item in backdrop.Items.Cast<ListBoxItem>())
                 {
                     var check = Assert.IsType<Border>(item.Template.FindName("Check", item));
                     var caption = Assert.IsType<StackPanel>(check.Parent);
@@ -1181,13 +1181,6 @@ public class SettingsPageLoadsTests
                     Assert.True(clip.RadiusX > 0);
                     Assert.Equal(outline.Child.RenderSize, clip.Rect.Size);
                 }
-                var texts = VisualDescendants(layoutChoices).OfType<TextBlock>().Select(t => t.Text).ToArray();
-                Assert.Contains("Good Morning", texts);
-                Assert.Contains("Display 2 · Secondary", texts);
-                Assert.Contains("ENGINE STOPPED", texts);
-                Assert.Contains("17%", texts);
-                Assert.Contains("00:23:45", texts);
-                Assert.DoesNotContain("OPTIMIZED", texts);
                 Assert.IsType<RadioButton>(settings.FindName("PerformanceTab")).IsChecked = true;
                 window.UpdateLayout();
                 var adapterPanel = Assert.IsType<Border>(settings.FindName("AdapterPanel"));
@@ -1229,52 +1222,35 @@ public class SettingsPageLoadsTests
         });
     }
 
+    private static void CaptureSettings(FrameworkElement view, string name)
+    {
+        if (Environment.GetEnvironmentVariable("WT_SETTINGS_CAPTURE") is not string directory) return;
+        var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        var surface = new DrawingVisual();
+        using (var context = surface.RenderOpen())
+            context.DrawRectangle(new SolidColorBrush(Color.FromRgb(28, 31, 38)), null, new Rect(view.RenderSize));
+        bitmap.Render(surface);
+        bitmap.Render(view);
+        var encoder = new System.Windows.Media.Imaging.PngBitmapEncoder();
+        encoder.Frames.Add(System.Windows.Media.Imaging.BitmapFrame.Create(bitmap));
+        using var output = System.IO.File.Create(System.IO.Path.Combine(directory, name + ".png"));
+        encoder.Save(output);
+    }
+
     [Fact]
-    public void TechieViews_FixNavigationControlsAndTelemetryBindings()
+    public void PlaybackAndPerformanceExposeAccessibleControls()
     {
         RunOnUiThread(() =>
         {
             GetApp();
-            var layout = new TechieLayoutView();
-            layout.Measure(new Size(1240, 780));
-            layout.Arrange(new Rect(0, 0, 1240, 780));
-            layout.UpdateLayout();
-            var navPanel = VisualDescendants(layout).OfType<StackPanel>()
-                .First(panel => VisualDescendants(panel).OfType<Button>().Any(b => Equals(b.Content, "Dashboard")));
-            Assert.Empty(VisualDescendants(navPanel).OfType<RadioButton>());
-            Assert.Contains(VisualDescendants(navPanel).OfType<Button>(), b => Equals(b.Content, "Dashboard"));
-            Assert.DoesNotContain(VisualDescendants(layout).OfType<TextBlock>(), t => t.Text == "01:24" || t.Text == "03:47");
-            var footerRes = VisualDescendants(layout).OfType<TextBlock>()
-                .FirstOrDefault(t => t.Text == "3840 x 2160");
-            Assert.Null(footerRes);
-
-            var dash = new TechieDashboardView();
-            var window = new Window
+            var settings = new SettingsView();
+            foreach (string name in new[] { "RustEngineSwitch", "WallpaperVolume", "ConcurrentAudioSwitch", "DisplayArrangement" })
             {
-                DataContext = new { HasWallpapers = true, IsLoading = false, UptimeText = "01:02:03", ActiveRendererText = "None" },
-                Content = dash,
-                Width = 1100,
-                Height = 760,
-                Left = -10000,
-                Top = -10000,
-                ShowActivated = false,
-                ShowInTaskbar = false
-            };
-            window.Show();
-            window.UpdateLayout();
-            try
-            {
-                var settingsButton = VisualDescendants(dash).OfType<Button>()
-                    .Single(b => VisualDescendants(b).OfType<TextBlock>().Any(t => t.Text == "Settings"));
-                Assert.Single(VisualDescendants(settingsButton).OfType<Wpf.Ui.Controls.SymbolIcon>());
-                Assert.All(VisualDescendants(dash).OfType<Wpf.Ui.Controls.ProgressRing>(),
-                    ring => Assert.Equal(Visibility.Visible, ring.CoverRingVisibility));
-                Assert.Contains(VisualDescendants(dash).OfType<TextBlock>(), t => t.Text == "01:02:03");
+                var control = Assert.IsAssignableFrom<Control>(settings.FindName(name));
+                Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(control)));
+                Assert.True(control.IsTabStop);
             }
-            finally
-            {
-                window.Close();
-            }
+            Assert.NotNull(settings.FindName("EngineDiagnostics"));
         });
     }
 }

@@ -456,7 +456,7 @@
                                 </Viewbox>
                                 <StackPanel>
                                     <TextBlock Style="{StaticResource AutumnHeading}" Text="Sharper previews &amp; icons"/>
-                                    <TextBlock Text="Appearance previews clip cleanly, Techie controls stay synced, and shortcuts show the new W icon." TextWrapping="Wrap"/>
+                                    <TextBlock Text="Appearance previews clip cleanly and shortcuts show the new W icon." TextWrapping="Wrap"/>
                                 </StackPanel>
                             </DockPanel>
                         </StackPanel>

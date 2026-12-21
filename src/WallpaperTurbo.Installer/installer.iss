@@ -7,6 +7,9 @@
 #endif
 #define MyAppPublisher "COSMO-ARNAB"
 #define MyAppExeName "WallpaperTurbo.UI.exe"
+#ifndef PublishRoot
+  #define PublishRoot "..\..\publish"
+#endif
 
 [Setup]
 AppId={{C7D4F608-9486-486A-BA60-DAFF6C2B3381}}
@@ -53,8 +56,12 @@ Name: "startup"; Description: "Start {#MyAppName} automatically on Windows start
 [Files]
 Source: "..\WallpaperTurbo.UI\Assets\Branding\wallpaper-turbo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Assets\MidnightOceanSetupBack.png"; Flags: dontcopy noencryption
-; Copy all published files from the local publish folder
-Source: "..\..\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+; Explicit entries make an incomplete hybrid publish fail at compile time.
+Source: "{#PublishRoot}\{#MyAppExeName}"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishRoot}\WallpaperTurbo.AppRunner.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishRoot}\turbo-daemon.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishRoot}\turbo-supervisor.exe"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#PublishRoot}\*"; Excludes: "\WallpaperTurbo.UI.exe,\WallpaperTurbo.AppRunner.exe,\turbo-daemon.exe,\turbo-supervisor.exe"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\wallpaper-turbo.ico"

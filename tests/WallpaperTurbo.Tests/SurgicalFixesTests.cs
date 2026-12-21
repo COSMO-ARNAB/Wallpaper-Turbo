@@ -315,6 +315,10 @@ public class SurgicalFixesTests
             Language = _settings.Language,
             PerformanceMode = _settings.PerformanceMode,
             PauseOnMaximized = _settings.PauseOnMaximized,
+            UseRustEngine = _settings.UseRustEngine,
+            WallpaperVolume = _settings.WallpaperVolume,
+            DisplayArrangement = _settings.DisplayArrangement,
+            AutoMuteConcurrent = _settings.AutoMuteConcurrent,
             MuteAudio = _settings.MuteAudio,
             StartWithWindows = _settings.StartWithWindows,
             LastRunVersion = _settings.LastRunVersion,
@@ -381,7 +385,7 @@ public class SurgicalFixesTests
             Layout = "Techie"
         });
         var wallpaperService = new WallpaperService(new FakeWallpaperLibraryService(), store, new FakeGpuPreferenceService());
-        var layoutStore = new MutableLayoutPreferenceStore(LayoutMode.Techie);
+        var layoutStore = new MutableLayoutPreferenceStore((LayoutMode)1);
         var layoutHostVm = new LayoutHostViewModel(layoutStore);
         var updaterVm = new UpdaterViewModel(
             new UpdateCoordinator(
@@ -399,9 +403,21 @@ public class SurgicalFixesTests
         Assert.Equal("HyperGlass", store.Load().GlassBackdrop);
         vm.SelectedGlassBackdrop = "Acrylic";
         Assert.Equal("Acrylic", store.Load().GlassBackdrop);
-        Assert.Equal(LayoutMode.Techie, layoutHostVm.CurrentLayout);
+        Assert.Equal(LayoutMode.Minimal, layoutHostVm.CurrentLayout);
+        vm.UseRustEngine = true;
+        vm.WallpaperVolume = 37;
+        vm.DisplayArrangement = "span";
+        vm.AutoMuteConcurrent = false;
+        Assert.True(store.Load().UseRustEngine);
+        Assert.Equal(37, store.Load().WallpaperVolume);
+        Assert.Equal("span", store.Load().DisplayArrangement);
+        Assert.False(store.Load().AutoMuteConcurrent);
 
         await vm.ResetAllSettingsCommand.ExecuteAsync(null);
+        Assert.False(vm.UseRustEngine);
+        Assert.Equal(100, vm.WallpaperVolume);
+        Assert.Equal("duplicate", vm.DisplayArrangement);
+        Assert.True(vm.AutoMuteConcurrent);
 
         Assert.True(vm.UseHardwareAcceleration);
         Assert.False(wallpaperService.UseSoftwareDecoding);

@@ -27,6 +27,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
     private int _gpuSwitchPendingCount = 0;
     private bool _disposed;
 
+    [ObservableProperty] private bool _useRustEngine;
+    [ObservableProperty] private int _wallpaperVolume = 100;
+    [ObservableProperty] private bool _autoMuteConcurrent = true;
+    [ObservableProperty] private string _displayArrangement = "duplicate";
     [ObservableProperty] private bool _useHardwareAcceleration = true;
     [ObservableProperty] private string _activePauseProfile = "Maximized";
     [ObservableProperty] private string _selectedLanguage = "English";
@@ -84,7 +88,7 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         try
         {
             _selectedTheme = settings.Theme;
-            _selectedLayout = settings.Layout;
+            _selectedLayout = "Minimal";
             _selectedLanguage = string.IsNullOrWhiteSpace(settings.Language) ? "English" : settings.Language;
             _performanceMode = string.IsNullOrWhiteSpace(settings.PerformanceMode) ? "Balanced" : settings.PerformanceMode;
             _selectedGlassBackdrop = NormalizeGlassBackdrop(settings.GlassBackdrop);
@@ -92,6 +96,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             _useHardwareAcceleration = settings.UseHardwareAcceleration;
             _wallpaperService.UseSoftwareDecoding = !settings.UseHardwareAcceleration;
             _pauseOnFullscreen = settings.PauseOnMaximized;
+            _useRustEngine = settings.UseRustEngine;
+            _wallpaperVolume = settings.WallpaperVolume;
+            _autoMuteConcurrent = settings.AutoMuteConcurrent;
+            _displayArrangement = settings.DisplayArrangement;
             _muteWallpaperAudio = settings.MuteAudio;
             _selectedGpuPreference = settings.GpuPreference;
             _autoStartWallpaperEngine = settings.AutoStartWallpaperEngine;
@@ -131,8 +139,11 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             _isSyncing = true;
             try
             {
+                UseRustEngine = newSettings.UseRustEngine;
+                WallpaperVolume = newSettings.WallpaperVolume;
+                AutoMuteConcurrent = newSettings.AutoMuteConcurrent;
+                DisplayArrangement = newSettings.DisplayArrangement;
                 if (SelectedTheme != newSettings.Theme) SelectedTheme = newSettings.Theme;
-                if (SelectedLayout != newSettings.Layout) SelectedLayout = newSettings.Layout;
                 var normalizedLanguage = string.IsNullOrWhiteSpace(newSettings.Language) ? "English" : newSettings.Language;
                 if (SelectedLanguage != normalizedLanguage) SelectedLanguage = normalizedLanguage;
                 var normalizedPerformance = string.IsNullOrWhiteSpace(newSettings.PerformanceMode) ? "Balanced" : newSettings.PerformanceMode;
@@ -177,6 +188,26 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         return string.Equals(backdrop, "HyperGlass", StringComparison.OrdinalIgnoreCase)
             ? "Glass"
             : backdrop;
+    }
+
+    partial void OnUseRustEngineChanged(bool value) => SavePlaybackOptions();
+    partial void OnWallpaperVolumeChanged(int value) => SavePlaybackOptions(nameof(AppSettings.WallpaperVolume));
+    partial void OnAutoMuteConcurrentChanged(bool value) => SavePlaybackOptions(nameof(AppSettings.AutoMuteConcurrent));
+    partial void OnDisplayArrangementChanged(string value)
+    {
+        if (!string.IsNullOrEmpty(value)) SavePlaybackOptions(nameof(AppSettings.DisplayArrangement));
+    }
+
+    private void SavePlaybackOptions(string? changed = null)
+    {
+        if (_isSyncing || _disposed) return;
+        var settings = _settingsStore.Load();
+        settings.UseRustEngine = UseRustEngine;
+        settings.WallpaperVolume = WallpaperVolume;
+        settings.AutoMuteConcurrent = AutoMuteConcurrent;
+        settings.DisplayArrangement = DisplayArrangement;
+        _settingsStore.Save(settings);
+        if (UseRustEngine) _ = _wallpaperService.SyncBridgeOptionsAsync(settings, changed);
     }
 
     partial void OnBatterySaverEnabledChanged(bool value)
@@ -362,20 +393,6 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
         _settingsStore.Save(settings);
     }
 
-    partial void OnSelectedLayoutChanged(string value)
-    {
-        if (_isSyncing) return;
-
-        if (Enum.TryParse<LayoutMode>(value, out var layoutMode))
-        {
-            _layoutHostViewModel.SwitchLayout(layoutMode);
-        }
-
-        var settings = _settingsStore.Load();
-        settings.Layout = value;
-        _settingsStore.Save(settings);
-    }
-
     partial void OnSelectedGlassBackdropChanged(string value)
     {
         if (_isSyncing) return;
@@ -537,6 +554,10 @@ public partial class SettingsViewModel : ObservableObject, IDisposable
             SelectedLanguage = defaultSettings.Language;
             SelectedGlassBackdrop = NormalizeGlassBackdrop(defaultSettings.GlassBackdrop);
             SelectedGlassOpacityPercent = (int)defaultSettings.GlassOpacity;
+            UseRustEngine = defaultSettings.UseRustEngine;
+            WallpaperVolume = defaultSettings.WallpaperVolume;
+            AutoMuteConcurrent = defaultSettings.AutoMuteConcurrent;
+            DisplayArrangement = defaultSettings.DisplayArrangement;
             MuteWallpaperAudio = defaultSettings.MuteAudio;
             SelectedGpuPreference = defaultSettings.GpuPreference;
             AutoStartWallpaperEngine = defaultSettings.AutoStartWallpaperEngine;

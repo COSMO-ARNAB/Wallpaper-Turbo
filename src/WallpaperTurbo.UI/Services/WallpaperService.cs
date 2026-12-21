@@ -1095,7 +1095,8 @@ public class WallpaperService
                     {
                         var syncSettings = _settingsStore.Load();
                         var registryPref = _gpuPreferenceService.GetGpuPreference(_appRunnerExePath);
-                        if (registryPref != syncSettings.GpuPreference)
+                        if (registryPref != syncSettings.GpuPreference ||
+                            (useBridge && _gpuPreferenceService.GetGpuPreference(Path.Combine(_appRunnerDir, "turbo-daemon.exe")) != syncSettings.GpuPreference))
                         {
                             SyncGpuPreferences(syncSettings.GpuPreference);
                         }
@@ -1184,6 +1185,7 @@ public class WallpaperService
                         string args = BuildAppRunnerArguments(index, mode, softDecode, isMuted, currentPid, launchPipe);
                         if (useBridge)
                         {
+                            args += BridgeOptions(launchSettings);
                             args += $" --battery-saver {batterySaverEnabled.ToString().ToLowerInvariant()}";
                         }
 
@@ -1521,6 +1523,33 @@ public class WallpaperService
     {
         DiagnosticsService.SetAction($"Wallpaper Service updating mute state to {isMuted} via IPC");
         return (await SendIpcCommandAsync($"mute {isMuted.ToString().ToLowerInvariant()}")) == "success";
+    }
+
+    internal static string BridgeOptions(AppSettings settings) =>
+        $" --volume {settings.WallpaperVolume} --audio-auto-mute {settings.AutoMuteConcurrent.ToString().ToLowerInvariant()} --arrangement {settings.DisplayArrangement}";
+
+    private readonly SemaphoreSlim _preferenceGate = new(1, 1);
+
+    internal async Task SyncBridgeOptionsAsync(AppSettings settings, string? changed = null)
+    {
+        if (!IsSupervised) return;
+        await _preferenceGate.WaitAsync();
+        try
+        {
+            var features = (await SendIpcCommandAsync("capabilities")).Split(' ');
+            if (features.FirstOrDefault() != "v1") return;
+            if (features.Contains("audio"))
+            {
+                if (changed is null or nameof(AppSettings.WallpaperVolume))
+                    await SendIpcCommandAsync($"volume {settings.WallpaperVolume}");
+                if (changed is null or nameof(AppSettings.AutoMuteConcurrent))
+                    await SendIpcCommandAsync($"audio-auto-mute {settings.AutoMuteConcurrent.ToString().ToLowerInvariant()}");
+            }
+            // Rebuilding per-output textures is unnecessary for audio-only edits.
+            if (features.Contains("arrangement") && changed is null or nameof(AppSettings.DisplayArrangement))
+                await SendIpcCommandAsync($"arrangement {settings.DisplayArrangement}");
+        }
+        finally { _preferenceGate.Release(); }
     }
 
     /// <summary>

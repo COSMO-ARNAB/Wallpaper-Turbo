@@ -15,7 +15,7 @@ public class SettingsStoreLayoutPreferenceStore : ILayoutPreferenceStore
     public LayoutMode GetSavedLayout()
     {
         var settings = _settingsStore.Load();
-        if (Enum.TryParse<LayoutMode>(settings.Layout, out var mode))
+        if (Enum.TryParse<LayoutMode>(settings.Layout, out var mode) && Enum.IsDefined(mode))
         {
             return mode;
         }

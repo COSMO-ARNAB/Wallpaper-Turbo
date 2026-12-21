@@ -23,12 +23,21 @@ foreach ($path in @($InstallerPath, $ManifestPath)) {
 
 $uiPath = Join-Path $PublishDir "WallpaperTurbo.UI.exe"
 $runnerPath = Join-Path $PublishDir "WallpaperTurbo.AppRunner.exe"
+$daemonPath = Join-Path $PublishDir "turbo-daemon.exe"
+$supervisorPath = Join-Path $PublishDir "turbo-supervisor.exe"
+$executables = @($uiPath, $runnerPath, $daemonPath, $supervisorPath)
 $cachePath = Join-Path $PublishDir 'libvlc\win-x64\plugins\plugins.dat'
 if (!(Test-Path -LiteralPath $cachePath -PathType Leaf) -or (Get-Item -LiteralPath $cachePath).Length -eq 0) {
     throw "Missing or empty VLC plugin cache: $cachePath"
 }
-foreach ($path in @($uiPath, $runnerPath)) {
-    if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing published executable: $path" }
+foreach ($path in $executables + @(
+    (Join-Path $PublishDir 'libvlc\win-x64\libvlc.dll'),
+    (Join-Path $PublishDir 'libvlc\win-x64\libvlccore.dll'),
+    (Join-Path $PublishDir 'wt_glass.dll')
+)) {
+    if (!(Test-Path -LiteralPath $path -PathType Leaf) -or (Get-Item -LiteralPath $path).Length -eq 0) {
+        throw "Missing or empty hybrid payload file: $path"
+    }
 }
 
 $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
@@ -59,6 +68,13 @@ if (-not $UnsignedValidationOnly) {
     $sig = Get-AuthenticodeSignature -LiteralPath $InstallerPath
     if ($sig.SignerCertificate.Thumbprint -ne '2C8B32077E239B40FA046C24694A28B6A561DA6D' -or
         $sig.Status -notin @('Valid','UnknownError','NotTrusted')) { throw 'Unexpected installer signer or damaged signature.' }
+    foreach ($path in $executables) {
+        $binarySignature = Get-AuthenticodeSignature -LiteralPath $path
+        if ($binarySignature.SignerCertificate.Thumbprint -ne $sig.SignerCertificate.Thumbprint -or
+            $binarySignature.Status -notin @('Valid','UnknownError','NotTrusted')) {
+            throw "Unexpected signer or damaged hybrid executable: $path"
+        }
+    }
     $key = [System.Security.Cryptography.X509Certificates.RSACertificateExtensions]::GetRSAPublicKey($sig.SignerCertificate)
     try {
         $payload = "WallpaperTurbo/v1|$expected|$($manifest.channel)|$($installer.Length)|$installerHash"

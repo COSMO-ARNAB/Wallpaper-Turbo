@@ -1,4 +1,19 @@
-# Standalone Rust playback prototype
+# Rust playback and the WPF bridge
+
+## Hybrid candidate
+
+Publish the x64 WPF project with the existing release flags to build the Rust daemon and supervisor next to AppRunner. In Settings → Playback, enable **Use Rust playback engine** and start or change the wallpaper. Disable it and start or change the wallpaper to return to unsupervised LibVLC. Performance reports the active engine separately from the preference. WPF owns settings and synchronizes audio and display options only when the engine advertises support.
+
+The settings store maps legacy layouts to Minimal on first read and preserves the prior file as `appsettings.json.pre-minimal.bak` beside `appsettings.json`. Existing wallpaper IDs and appearance preferences are retained.
+
+Run the following checks from the root with PowerShell 7. The payload check requires Inno Setup 6, a self-contained publish with a generated VLC cache and both baseline directories. It compiles the production installer in check-only mode, then uses its file rules in an unregistered test installer. It does not run the installed UI or exercise production startup, updater handoff or rollback.
+
+```powershell
+./rust/verify-bridge.ps1 -First .codex-build/a.mp4 -Second .codex-build/b.mp4
+./scripts/verify-phase4.ps1 -PublishDir .codex-build/p4-publish -RepositoryBaseline .codex-build/rustyturbo-215
+```
+
+## Standalone Rust playback prototype
 
 Run from the repository root on an interactive Windows x64 desktop with the MSVC toolchain and Media Foundation codecs installed.
 

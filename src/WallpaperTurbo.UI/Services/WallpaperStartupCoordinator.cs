@@ -320,6 +320,7 @@ public class WallpaperStartupCoordinator
             if (_wallpaperService.IsSupervised)
             {
                 await _wallpaperService.TransferPowerPolicyAsync(currentSettings.BatterySaverEnabled);
+                await _wallpaperService.SyncBridgeOptionsAsync(currentSettings);
             }
         }
         catch (Exception ex)

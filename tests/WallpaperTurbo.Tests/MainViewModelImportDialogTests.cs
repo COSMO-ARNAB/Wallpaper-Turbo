@@ -509,45 +509,15 @@ public class MainViewModelImportDialogTests
     }
 
     [Fact]
-    public void CheckForVersionUpdate_TechieLayout_ShowsStandardDialogWithMessage()
+    public void LegacyLayoutUsesMinimalVersionDialog()
     {
         var settings = new AppSettings { Layout = "Techie", LastRunVersion = "1.0.0" };
         using var fixture = new MainViewModelFixture(settings);
-
         InvokeCheckForVersionUpdate(fixture.MainViewModel);
-
-        Assert.False(fixture.MainViewModel.IsWhatsNewVisible);
-        Assert.True(fixture.MainViewModel.IsDialogVisible);
-        Assert.Contains("What's New in v", fixture.MainViewModel.DialogTitle);
-        Assert.Contains("• ", fixture.MainViewModel.DialogMessage);
+        Assert.True(fixture.MainViewModel.IsWhatsNewVisible);
+        Assert.False(fixture.MainViewModel.IsDialogVisible);
+        Assert.NotEmpty(fixture.MainViewModel.WhatsNewHighlights);
     }
-
-    [Fact]
-    public void CheckForVersionUpdate_SameHighlightsInBothLayouts()
-    {
-        // 1. Run Minimal layout
-        var minimalSettings = new AppSettings { Layout = "Minimal", LastRunVersion = "1.0.0" };
-        using var minimalFixture = new MainViewModelFixture(minimalSettings);
-        InvokeCheckForVersionUpdate(minimalFixture.MainViewModel);
-        var minimalHighlights = minimalFixture.MainViewModel.WhatsNewHighlights;
-
-        // 2. Run Techie layout
-        var techieSettings = new AppSettings { Layout = "Techie", LastRunVersion = "1.0.0" };
-        using var techieFixture = new MainViewModelFixture(techieSettings);
-        InvokeCheckForVersionUpdate(techieFixture.MainViewModel);
-        var techieMessage = techieFixture.MainViewModel.DialogMessage;
-
-        // 3. Verify that every highlight item in Minimal exists in the Techie multi-line string
-        Assert.NotNull(minimalHighlights);
-        Assert.NotEmpty(minimalHighlights);
-
-        foreach (var highlight in minimalHighlights)
-        {
-            Assert.Contains(highlight, techieMessage);
-        }
-    }
-
-    // ── Startup watchdog arming ─────────────────────────────────────────────
 
     [Fact]
     public void ApplyStartupResult_EngineRunningWithWallpaper_ArmsWatchdog()

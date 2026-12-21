@@ -54,7 +54,7 @@ public partial class MinimalLibraryView : UserControl
             Search.Width = width < 960 ? double.NaN : 288;
         };
         Categories.SelectionChanged += (_, _) => GalleryScroll.ScrollToTop();
-        // Keep display-title matching local to Minimal, without filtering Techie's view.
+        // Match the displayed library title.
         var results = (CollectionViewSource)Resources["LibraryResults"];
         var formatter = (DashboardTitleConverter)Resources["DisplayTitle"];
         results.Filter += (_, e) =>

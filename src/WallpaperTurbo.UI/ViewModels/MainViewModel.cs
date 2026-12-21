@@ -1043,7 +1043,6 @@ public partial class MainViewModel : ObservableObject, IDisposable
         "Matched rustyfiles dark surface washes across Minimal Glass and Appearance previews.",
         "Fixed rounded clipping and selection badge alignment for all five Appearance layout and backdrop previews.",
         "Connected Glass and Mica preview swatches to the backdrop opacity slider.",
-        "Bound Techie dashboard status, telemetry, playback, mute, and monitor labels directly to live dashboard state.",
         "Bundled the W icon in setup and pointed desktop and Start Menu shortcuts to it with Explorer icon refresh."
     };
 
@@ -1057,22 +1056,9 @@ public partial class MainViewModel : ObservableObject, IDisposable
 
             if (lastVersion != currentVersion)
             {
-                if (string.Equals(settings.Layout, "Minimal", StringComparison.OrdinalIgnoreCase))
-                {
-                    // Show the premium glassmorphic Minimal layout What's New modal
-                    WhatsNewVersion = currentVersion;
-                    WhatsNewHighlights = CurrentVersionHighlights;
-                    IsWhatsNewVisible = true;
-                }
-                else
-                {
-                    // Show the "What's New" dialog inside the standard reddish dialog for Techie layout
-                    DialogTitle = $"What's New in v{currentVersion}";
-                    DialogMessage = string.Join("\n", CurrentVersionHighlights.ConvertAll(h => $"• {h}"));
-                    IsDialogCancelVisible = false;
-                    DialogConfirmCommand = new RelayCommand(() => IsDialogVisible = false);
-                    IsDialogVisible = true;
-                }
+                WhatsNewVersion = currentVersion;
+                WhatsNewHighlights = CurrentVersionHighlights;
+                IsWhatsNewVisible = true;
 
                 // Persist the current version as LastRunVersion
                 settings.LastRunVersion = currentVersion;

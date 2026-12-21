@@ -402,14 +402,6 @@
                                                VerticalAlignment="Center"/>
                                 </DockPanel>
                             </UniformGrid>
-                            <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,8,16,0">
-                                <TextBlock Text="Layout" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
-                                <ListBox x:Name="LayoutChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Layout"
-                                         SelectedValue="{Binding SelectedLayout, Mode=TwoWay}">
-                                    <ListBoxItem Tag="Minimal" Content="Minimal" AutomationProperties.Name="Minimal" ContentTemplate="{DynamicResource LayoutSample}"/>
-                                    <ListBoxItem Tag="Techie" Content="Techie" AutomationProperties.Name="Techie" ContentTemplate="{DynamicResource LayoutSample}"/>
-                                </ListBox>
-                            </StackPanel>
                             <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,12,16,0">
                                 <TextBlock Text="Window backdrop" FontSize="20" Style="{StaticResource SettingsLabel}" FontWeight="SemiBold"/>
                                 <ListBox x:Name="BackdropChoices" Style="{DynamicResource SampleMode}" AutomationProperties.Name="Window backdrop"
@@ -426,13 +418,6 @@
                                     <ComboBoxItem Content="System" />
                                     <ComboBoxItem Content="Light" />
                                     <ComboBoxItem Content="Dark" />
-                                </ComboBox>
-                            </HeaderedContentControl>
-                            <HeaderedContentControl Header="Layout" Style="{StaticResource ClassicRow}">
-                                <ComboBox SelectedValue="{Binding SelectedLayout}" SelectedValuePath="Content"
-                                          Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Layout">
-                                    <ComboBoxItem Content="Minimal" />
-                                    <ComboBoxItem Content="Techie" />
                                 </ComboBox>
                             </HeaderedContentControl>
                             <HeaderedContentControl Header="Language" Style="{StaticResource ClassicRow}">
@@ -479,6 +464,37 @@
 
                     <GroupBox x:Name="PlaybackSection" Header="Playback" Tag="Play24" Style="{StaticResource OpenSettingsSection}">
                         <StackPanel>
+                            <StackPanel Margin="0,8,0,16">
+                                <HeaderedContentControl Header="Use Rust playback engine" BorderThickness="0" Style="{StaticResource PlaybackRow}">
+                                    <ui:ToggleSwitch x:Name="RustEngineSwitch" IsChecked="{Binding UseRustEngine, Mode=TwoWay}"
+                                                     AutomationProperties.Name="Use Rust playback engine"
+                                                     AutomationProperties.HelpText="Applies when you next start or change wallpaper. Legacy playback is available as a fallback."/>
+                                </HeaderedContentControl>
+                                <TextBlock Style="{StaticResource SettingsDetail}" Margin="16,0,16,8" TextWrapping="Wrap"
+                                           Text="Applies when you next start or change wallpaper. If Rust can’t play a file, Wallpaper Turbo tries LibVLC."/>
+                                <StackPanel Visibility="{Binding IsChecked, ElementName=RustEngineSwitch, Converter={StaticResource BoolToVisConverter}, FallbackValue=Collapsed}">
+                                    <HeaderedContentControl Header="Multiple displays" Style="{StaticResource PlaybackRow}" BorderThickness="0,1,0,0">
+                                        <ComboBox x:Name="DisplayArrangement" Style="{StaticResource SettingsCombo}" AutomationProperties.Name="Wallpaper arrangement"
+                                                  SelectedValue="{Binding DisplayArrangement, Mode=TwoWay}" SelectedValuePath="Tag" MinWidth="148">
+                                            <ComboBoxItem Tag="duplicate" Content="Duplicate"/>
+                                            <ComboBoxItem Tag="span" Content="Span"/>
+                                            <ComboBoxItem Tag="per-monitor" Content="Per monitor"/>
+                                        </ComboBox>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Header="Wallpaper volume" Style="{StaticResource PlaybackRow}" BorderThickness="0,1,0,0">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Slider x:Name="WallpaperVolume" Width="126" Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                    AutomationProperties.Name="Wallpaper volume" Value="{Binding WallpaperVolume, Mode=TwoWay, Delay=200}"/>
+                                            <TextBlock Width="52" VerticalAlignment="Center" TextAlignment="Right" Style="{StaticResource SettingsLabel}"
+                                                       Text="{Binding Value, ElementName=WallpaperVolume, StringFormat={}{0:0}%}"/>
+                                        </StackPanel>
+                                    </HeaderedContentControl>
+                                    <HeaderedContentControl Header="Mute when other apps play audio" Style="{StaticResource PlaybackRow}" BorderThickness="0,1,0,0">
+                                        <ui:ToggleSwitch x:Name="ConcurrentAudioSwitch" IsChecked="{Binding AutoMuteConcurrent, Mode=TwoWay}"
+                                                         AutomationProperties.Name="Mute when other apps play audio"/>
+                                    </HeaderedContentControl>
+                                </StackPanel>
+                            </StackPanel>
                             <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,14,16,6">
                                 <TextBlock Text="While playing" FontSize="21" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource SettingsLabel}"/>
                             </StackPanel>
@@ -512,6 +528,45 @@
                 <StackPanel x:Name="SecondarySections" Grid.Row="1">
                     <GroupBox x:Name="PerformanceSection" Header="Performance" Tag="TopSpeed24" Style="{StaticResource OpenSettingsSection}">
                         <StackPanel>
+                            <StackPanel x:Name="EngineDiagnostics" Margin="16,14,16,22"
+                                        DataContext="{Binding DataContext, RelativeSource={RelativeSource AncestorType=Window}}">
+                                <TextBlock Text="Playback details" FontSize="20" FontWeight="SemiBold" AutomationProperties.HeadingLevel="Level3" Style="{StaticResource SettingsLabel}"/>
+                                <UniformGrid Columns="3" Margin="0,14,0,8">
+                                    <StackPanel Margin="0,0,8,12">
+                                        <TextBlock Text="Engine" Style="{StaticResource SettingsDetail}"/>
+                                        <TextBlock Text="{Binding ActiveRendererText, FallbackValue=—}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,12">
+                                        <TextBlock Text="Uptime" Style="{StaticResource SettingsDetail}"/>
+                                        <TextBlock Text="{Binding UptimeText, FallbackValue=—}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,12">
+                                        <TextBlock Text="Video memory" Style="{StaticResource SettingsDetail}"/>
+                                        <TextBlock Text="{Binding VramText, FallbackValue=—}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,12">
+                                        <TextBlock Text="CPU" Style="{StaticResource SettingsDetail}"/>
+                                        <TextBlock Text="{Binding Telemetry.CpuText, FallbackValue=—}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,12">
+                                        <TextBlock Text="GPU" Style="{StaticResource SettingsDetail}"/>
+                                        <TextBlock Text="{Binding Telemetry.GpuText, FallbackValue=—}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                    <StackPanel Margin="0,0,8,12">
+                                        <TextBlock Text="Memory" Style="{StaticResource SettingsDetail}"/>
+                                        <TextBlock Text="{Binding Telemetry.RamText, FallbackValue=—}" Style="{StaticResource SettingsLabel}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+                                    </StackPanel>
+                                </UniformGrid>
+                                <ItemsControl ItemsSource="{Binding Monitors}" AutomationProperties.Name="Connected displays">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Style="{StaticResource SettingsDetail}" TextWrapping="Wrap">
+                                                <Run Text="{Binding Number, Mode=OneWay, StringFormat='Display {0}'}"/><Run Text=" · "/><Run Text="{Binding Type, Mode=OneWay}"/><Run Text=" · "/><Run Text="{Binding Resolution, Mode=OneWay}"/>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                             <StackPanel Style="{StaticResource MinimalOnly}" Margin="16,6,16,20">
                                 <ListBox x:Name="PerformanceModes" Style="{StaticResource Choices}" AutomationProperties.Name="Performance mode"
                                          SelectedValue="{Binding PerformanceMode, Mode=TwoWay}">

@@ -15,18 +15,20 @@ public partial class LayoutHostViewModel : ObservableObject
     private LayoutMode _currentLayout;
 
     public IReadOnlyList<LayoutMode> Layouts { get; } =
-        new[] { LayoutMode.Minimal, LayoutMode.Techie };
+        new[] { LayoutMode.Minimal };
 
     public LayoutHostViewModel(ILayoutPreferenceStore layoutPreferenceStore)
     {
         _layoutPreferenceStore = layoutPreferenceStore ?? throw new ArgumentNullException(nameof(layoutPreferenceStore));
-        CurrentLayout = _layoutPreferenceStore.GetSavedLayout();
+        CurrentLayout = LayoutMode.Minimal;
+        if (_layoutPreferenceStore.GetSavedLayout() != CurrentLayout)
+            _layoutPreferenceStore.SaveLayout(CurrentLayout);
     }
 
     [RelayCommand]
     public void SwitchLayout(LayoutMode layoutMode)
     {
-        if (CurrentLayout == layoutMode)
+        if (layoutMode != LayoutMode.Minimal || CurrentLayout == layoutMode)
             return;
 
         CurrentLayout = layoutMode;

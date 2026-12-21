@@ -38,6 +38,23 @@ public class JsonSettingsStore : ISettingsStore
                     var settings = JsonSerializer.Deserialize<AppSettings>(json);
                     if (settings != null)
                     {
+                        if (settings.Layout != "Minimal")
+                        {
+                            settings.Layout = "Minimal";
+                            try
+                            {
+                                var backup = _filePath + ".pre-minimal.bak";
+                                if (!File.Exists(backup)) File.Copy(_filePath, backup);
+                                // Change just the layout key on the first read.
+                                var document = System.Text.Json.Nodes.JsonNode.Parse(json)!.AsObject();
+                                document["Layout"] = "Minimal";
+                                WriteAtomic(document.ToJsonString(SerializerOptions));
+                            }
+                            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                            {
+                                System.Diagnostics.Debug.WriteLine($"Layout migration deferred: {ex.Message}");
+                            }
+                        }
                         _cachedSettings = settings;
                         return Clone(settings);
                     }
@@ -69,8 +86,8 @@ public class JsonSettingsStore : ISettingsStore
                     Directory.CreateDirectory(dir);
                 }
 
-                string json = JsonSerializer.Serialize(settings, SerializerOptions);
-                File.WriteAllText(_filePath, json);
+                string json = JsonSerializer.Serialize(Clone(settings), SerializerOptions);
+                WriteAtomic(json);
                 _cachedSettings = Clone(settings);
                 saved = true;
             }
@@ -87,12 +104,31 @@ public class JsonSettingsStore : ISettingsStore
         }
     }
 
+    private void WriteAtomic(string json)
+    {
+        var temp = _filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+            {
+                stream.Write(System.Text.Encoding.UTF8.GetBytes(json));
+                stream.Flush(true);
+            }
+            File.Move(temp, _filePath, overwrite: true);
+        }
+        finally { File.Delete(temp); }
+    }
+
     private static AppSettings Clone(AppSettings source)
     {
         return new AppSettings
         {
             Theme = source.Theme,
-            Layout = source.Layout,
+            Layout = "Minimal",
+            ExtraSettings = source.ExtraSettings == null ? null : new(source.ExtraSettings),
+            WallpaperVolume = source.WallpaperVolume,
+            DisplayArrangement = source.DisplayArrangement,
+            AutoMuteConcurrent = source.AutoMuteConcurrent,
             Language = source.Language,
             PerformanceMode = source.PerformanceMode,
             PauseOnMaximized = source.PauseOnMaximized,

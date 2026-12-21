@@ -14,6 +14,14 @@ On display or device invalidation release the worker, renderer and host before r
 
 Repeated Windows MKV source creation retained two process handles per open on the test host, even with explicit shutdown. For MKV only, a short-lived mode of the same executable copies the compressed video stream into a unique temporary MP4 with Media Foundation. It exits before playback. The slot owns the temporary file through reader teardown and removes it on drop. The original file stays intact. Unsupported streams fail before switching. The CLI is silent, so the temporary copy omits audio. The parent owns cancellation and limits import time. No persistent service or external codec tool is required.
 
+## Phase 4 hybrid candidate
+
+Minimal owns the only WPF shell. Retire the alternate XAML, preview and style dictionary. Normalize saved layout choices at the JSON boundary before view models initialize. Preserve unknown JSON, backdrop opacity, history and wallpaper IDs. Keep a pre-migration backup and use atomic writes. No wallpaper assets or manifests move.
+
+SettingsViewModel owns the playback preferences. WallpaperService supplies a bounded volume, validated arrangement and concurrent-audio flag to the supervisor on cold launch. Reconcile these preferences on Rust adoption and edits. Keep legacy v1 untouched. Engine selection applies on the next wallpaper launch. The active process, including a fallback, determines the runtime label. Minimal keeps CPU, GPU and RAM on the dashboard and shows engine, uptime, VRAM and monitor details in Performance.
+
+Keep the existing AppId, Run value, updater assembly in WPF, supervisor and LibVLC rollback payload. Both native executables must be present in the publish directory and included in signing and artifact checks. Validate the payload separately from the production install. Exercise upgrades and uninstall in isolated environments before release.
+
 ## Phase 2 protocol boundary
 
 The Windows-independent turbo-protocol crate handles one decoded v1 line at a time. Its caller supplies the index of the first frame actually on screen, or no index while loading. Ping and readiness queries have no side effects. Mutations are typed actions. A synchronous callback must report success or a specific command failure before a reply is written. A swap acknowledgement never changes readiness. The daemon will clear readiness when a swap starts and restore it on the matching first-frame event.

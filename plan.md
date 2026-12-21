@@ -1,6 +1,6 @@
 # Wallpaper Turbo — Rust migration plan
 
-**20 December 2026 · Branch `rustyturbo` · Phase 0–2 complete · Phase 3 in progress**
+**21 December 2026 · Branch `rustyturbo` · Phase 0–2 complete · Phase 3 hardware and endurance checks pending · Phase 4 in progress**
 
 Move Windows wallpaper playback from .NET 8 and LibVLC to a native Rust engine while keeping existing libraries, settings and startup behavior intact. Keep WPF operational until the Rust engine proves itself. Then choose the replacement for Minimal using two measured prototypes.
 
@@ -147,8 +147,13 @@ Phase 3 slices 1–4 implemented the entire Phase 3 engine & reliability feature
 
 ## Phase 4 — Hybrid release candidate
 
-- [ ] Remove Techie after migrating its useful controls and telemetry into Minimal. Map legacy layout selections to Minimal, preserve appearance preferences and test an empty library after deleting the last wallpaper.
-- [ ] Ship WPF, the C# updater, supervisor, Rust daemon and legacy fallback together. Keep existing startup registration and Inno AppId. Update process discovery, GPU registry paths, shutdown, signing and installer checks.
+The local candidate uses Minimal only. Playback exposes the optional Rust engine, volume, auto-mute and monitor arrangement. Performance reports the active engine, resource usage, uptime and displays. AppRunner remains the default while hardware and endurance checks are open.
+
+The self-contained x64 publish is 461.33 MiB across 432 files. AppRunner and external LibVLC account for 272.99 MiB. The daemon and supervisor together account for 1.08 MiB. These are uncompressed payload sizes before signing and installation. [Payload verification](scripts/verify-phase4.ps1) uses a disposable Inno product and skips registration and UI launch.
+
+- [x] Remove Techie after migrating its useful controls and telemetry into Minimal. Map legacy layout selections to Minimal, preserve appearance preferences and test an empty library after deleting the last wallpaper.
+- [x] Package WPF, the C# updater, supervisor, Rust daemon and legacy fallback together. Keep existing startup registration and Inno AppId. Update process discovery, GPU registry paths, shutdown, signing and installer checks.
+- [x] Verify the production Inno script compiles and rejects an incomplete publish. Compare all 432 files after clean deployment and upgrades over v2.1.0 and v2.1.5 copies. Verify the test uninstaller removes each payload.
 - [ ] Test clean installation, upgrades from both baselines, failed updates, rollback and uninstall in disposable environments. Verify manifests, stable IDs, history, thumbnails, settings and user media survive.
 
 **Exit check:** repeat unattended recovery with the installed package. Confirm the UI exits within two seconds, the desktop remains live and the updater can replace files safely. Report the size of the entire hybrid install, including fallback costs.

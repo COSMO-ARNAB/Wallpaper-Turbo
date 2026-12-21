@@ -16,6 +16,22 @@ public class AppSettings
     public string PerformanceMode { get; set; } = "Balanced";
     public bool PauseOnMaximized { get; set; } = true;
     public bool UseRustEngine { get; set; }
+    private int _wallpaperVolume = 100;
+    private string _arrangement = "duplicate";
+    public int WallpaperVolume
+    {
+        get => _wallpaperVolume;
+        set => _wallpaperVolume = Math.Clamp(value, 0, 100);
+    }
+    public bool AutoMuteConcurrent { get; set; } = true;
+    public string DisplayArrangement
+    {
+        get => _arrangement;
+        set => _arrangement = value is "span" or "per-monitor" ? value : "duplicate";
+    }
+
+    [JsonExtensionData]
+    public System.Collections.Generic.Dictionary<string, JsonElement>? ExtraSettings { get; set; }
     public bool MuteAudio { get; set; } = true;
     public bool StartWithWindows { get; set; } = true;
 

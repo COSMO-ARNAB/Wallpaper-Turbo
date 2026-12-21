@@ -60,6 +60,32 @@ public class HybridEngineTests
         return path;
     }
 
+    [Fact]
+    public void LegacyLayoutMigratesWithoutLosingAppearanceOrUnknownData()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(path, """{"Layout":"Techie","GlassBackdrop":"Acrylic","GlassOpacity":0.23,"LastActiveWallpaperId":"abc","future":{"nested":42}}""", new System.Text.UTF8Encoding(true));
+            var store = new JsonSettingsStore(path);
+            var settings = store.Load();
+            Assert.Equal("Minimal", settings.Layout);
+            Assert.Equal("Acrylic", settings.GlassBackdrop);
+            Assert.Equal(23, settings.GlassOpacity);
+            Assert.Equal("abc", settings.LastActiveWallpaperId);
+            Assert.Contains("Techie", File.ReadAllText(path + ".pre-minimal.bak"));
+            store.Save(settings);
+            using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(42, json.RootElement.GetProperty("future").GetProperty("nested").GetInt32());
+            Assert.Equal("Minimal", json.RootElement.GetProperty("Layout").GetString());
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".pre-minimal.bak");
+        }
+    }
+
     [Theory]
     [InlineData("absent", true, false)]
     [InlineData("invalid", true, false)]
@@ -125,6 +151,34 @@ public class HybridEngineTests
             Assert.True(new JsonSettingsStore(path).Load().UseRustEngine);
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task HybridPreferencesAreBoundedAndRequireCapabilities()
+    {
+        var prefs = new AppSettings { WallpaperVolume = 150, DisplayArrangement = "span --bad", AutoMuteConcurrent = false };
+        Assert.Equal(" --volume 100 --audio-auto-mute false --arrangement duplicate", WallpaperService.BridgeOptions(prefs));
+        var sent = new List<string>();
+        var service = new WallpaperService(new StubLibraryService(), new StubSettingsStore(prefs), new StubGpuPreferenceService())
+        {
+            SupervisorProbe = () => true,
+            IpcCommandOverride = cmd =>
+            {
+                sent.Add(cmd);
+                return Task.FromResult(cmd == "capabilities" ? "v1 telemetry arrangement audio" : "success");
+            }
+        };
+        prefs.DisplayArrangement = "span";
+        prefs.WallpaperVolume = 34;
+        await service.SyncBridgeOptionsAsync(prefs);
+        Assert.Equal(new[] { "capabilities", "volume 34", "audio-auto-mute false", "arrangement span" }, sent);
+        sent.Clear();
+        await service.SyncBridgeOptionsAsync(prefs, nameof(AppSettings.WallpaperVolume));
+        Assert.Equal(new[] { "capabilities", "volume 34" }, sent);
+        sent.Clear();
+        service.IpcCommandOverride = cmd => { sent.Add(cmd); return Task.FromResult("error: unknown command"); };
+        await service.SyncBridgeOptionsAsync(prefs);
+        Assert.Equal(new[] { "capabilities" }, sent);
     }
 
     [Theory]
